@@ -1,0 +1,160 @@
+# FreedoomVPN: one-time creation of the Android release signing key.
+#
+# Run once from the Actions tab ("Generate signing key" -> "Run workflow").
+# It needs two repository secrets set by the owner beforehand:
+#   BACKUP_PASSPHRASE - password that encrypts the backup archive of the key;
+#   KEYGEN_PAT        - fine-grained token of this repository with
+#                       "Secrets: Read and write"; delete it after the run.
+# It writes ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (the names build.yml reads) and
+# uploads the encrypted backup as the artifact "freedoomvpn-signing-key"
+# for one day. If ANDROID_KEYSTORE_BASE64 already exists it stops without
+# changing anything: a second key would break updates of installed apps.
+
+name: Generate signing key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keygen
+  cancel-in-progress: false
+
+jobs:
+  keygen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check secrets
+        env:
+          EXISTING_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          KEYGEN_PAT: ${{ secrets.KEYGEN_PAT }}
+        run: |
+          if [ -n "$EXISTING_KEYSTORE" ]; then
+            echo "::error::Секрет ANDROID_KEYSTORE_BASE64 уже есть: ключ подписи создан раньше. Ничего не изменено."
+            exit 1
+          fi
+          if [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Нет секрета BACKUP_PASSPHRASE (пароль резервной копии ключа)."
+            exit 1
+          fi
+          if [ ${#BACKUP_PASSPHRASE} -lt 12 ]; then
+            echo "::error::BACKUP_PASSPHRASE короче 12 символов. Задайте пароль длиннее."
+            exit 1
+          fi
+          if [ -z "$KEYGEN_PAT" ]; then
+            echo "::error::Нет секрета KEYGEN_PAT (временный токен с правом Secrets: Read and write)."
+            exit 1
+          fi
+
+      - name: Check the token can write secrets
+        env:
+          GH_TOKEN: ${{ secrets.KEYGEN_PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          if ! gh api "repos/$REPO/actions/secrets/public-key" > /dev/null; then
+            echo "::error::Токен KEYGEN_PAT не может записывать секреты этого репозитория. Проверьте: срок не истёк, выбран репозиторий $REPO, право Secrets: Read and write."
+            exit 1
+          fi
+
+      - name: Create the key
+        id: key
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/keygen"
+          mkdir -p "$work"
+          password="$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 40)"
+          echo "::add-mask::$password"
+          alias_name="freedoomvpn"
+          # PKCS12 keeps one password for the store and the key.
+          keytool -genkeypair -noprompt \
+            -keystore "$work/freedoomvpn-release.p12" -storetype PKCS12 \
+            -alias "$alias_name" -keyalg RSA -keysize 4096 -validity 10950 \
+            -dname "CN=FreedoomVPN, O=FreedoomVPN" \
+            -storepass "$password" -keypass "$password"
+          {
+            echo "FreedoomVPN Android release signing key"
+            echo "Created: $(date -u +%Y-%m-%dT%H:%M:%SZ) by $GITHUB_REPOSITORY run $GITHUB_RUN_ID"
+            echo "File: freedoomvpn-release.p12 (PKCS12)"
+            echo "ANDROID_KEY_ALIAS=$alias_name"
+            echo "ANDROID_KEYSTORE_PASSWORD=$password"
+            echo "ANDROID_KEY_PASSWORD=$password"
+            echo
+            keytool -list -v -keystore "$work/freedoomvpn-release.p12" -storetype PKCS12 \
+              -storepass "$password" -alias "$alias_name" | grep -E 'SHA1:|SHA256:|Valid from|Owner'
+          } > "$work/README-key.txt"
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+          echo "alias=$alias_name" >> "$GITHUB_OUTPUT"
+          printf '%s' "$password" > "$work/password"
+
+      - name: Encrypt the backup
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          WORK: ${{ steps.key.outputs.work }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK/out"
+          cd "$WORK"
+          # AES-256 zip: opens with ZArchiver (Android), 7-Zip, or `7z x` on a server.
+          7z a -tzip -mem=AES256 -p"$BACKUP_PASSPHRASE" \
+            "$WORK/out/freedoomvpn-signing-key.zip" freedoomvpn-release.p12 README-key.txt > /dev/null
+          # The archive must open with the passphrase before any secret is written.
+          mkdir -p "$WORK/check"
+          7z x -p"$BACKUP_PASSPHRASE" -o"$WORK/check" "$WORK/out/freedoomvpn-signing-key.zip" > /dev/null
+          cmp "$WORK/check/freedoomvpn-release.p12" "$WORK/freedoomvpn-release.p12"
+          rm -rf "$WORK/check"
+
+      - name: Upload the encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: freedoomvpn-signing-key
+          path: ${{ steps.key.outputs.work }}/out/freedoomvpn-signing-key.zip
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Write repository secrets
+        env:
+          GH_TOKEN: ${{ secrets.KEYGEN_PAT }}
+          REPO: ${{ github.repository }}
+          WORK: ${{ steps.key.outputs.work }}
+          ALIAS_NAME: ${{ steps.key.outputs.alias }}
+        run: |
+          set -euo pipefail
+          base64 -w0 "$WORK/freedoomvpn-release.p12" | gh secret set ANDROID_KEYSTORE_BASE64 -R "$REPO"
+          gh secret set ANDROID_KEYSTORE_PASSWORD -R "$REPO" < "$WORK/password"
+          gh secret set ANDROID_KEY_PASSWORD -R "$REPO" < "$WORK/password"
+          printf '%s' "$ALIAS_NAME" | gh secret set ANDROID_KEY_ALIAS -R "$REPO"
+
+      - name: Summary
+        env:
+          WORK: ${{ steps.key.outputs.work }}
+        run: |
+          {
+            echo "## Ключ подписи создан"
+            echo
+            echo "Секреты записаны: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            echo
+            echo "Скачайте артефакт **freedoomvpn-signing-key** (хранится 1 день) и сохраните копию:"
+            echo "на веб-сервер в /opt/freedoomvpn-signing-key.zip и в «Избранное» Telegram."
+            echo "Затем удалите секрет KEYGEN_PAT и сам токен."
+            echo
+            echo "Отпечатки сертификата (не секрет, понадобятся для App Links):"
+            echo '```'
+            grep -E 'SHA1:|SHA256:|Valid from' "$WORK/README-key.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean up
+        if: always()
+        env:
+          WORK: ${{ steps.key.outputs.work }}
+        run: |
+          if [ -n "${WORK:-}" ] && [ -d "$WORK" ]; then
+            find "$WORK" -type f -exec shred -u {} + || true
+            rm -rf "$WORK"
+          fi
