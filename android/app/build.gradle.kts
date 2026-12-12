@@ -31,15 +31,16 @@ android {
     }
 
     defaultConfig {
-        applicationId = "net.yuandev.onexray"
-        minSdk = 29
+        applicationId = "org.freedoomvpn.app"
+        // Android 7.0: the lowest level Flutter supports (owner decision 12.12.2026).
+        minSdk = 24
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         if (!splitPerAbi) {
             ndk {
                 abiFilters.clear()
-                abiFilters += listOf("arm64-v8a", "x86_64")
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
             }
         }
     }
@@ -50,7 +51,7 @@ android {
                 reset()
                 isEnable = true
                 isUniversalApk = false
-                include("arm64-v8a", "x86_64")
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
             }
         }
     }
@@ -120,7 +121,8 @@ dependencies {
     implementation("com.github.getActivity:XXPermissions:28.3")
     implementation("com.elvishew:xlog:1.11.1")
 
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // The nio variant adds java.nio.file (used by RuntimeLogFiles) below API 26.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar", "*.aar"))))
 }

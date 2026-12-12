@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon for Android 7.x (API 24-25), which has no adaptive icons.
+     Android 8+ uses mipmap-anydpi-v26/ic_launcher.xml. Same two layers. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_background" />
+    <item android:drawable="@drawable/ic_foreground" />
+</layer-list>

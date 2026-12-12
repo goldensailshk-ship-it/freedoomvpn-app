@@ -1,7 +1,6 @@
 package net.yuandev.onexray.vpn
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -246,10 +245,7 @@ class OneVpnService : VpnService() {
     private fun initService() {
         XLog.init()
         val appName = getString(R.string.quick_settings_tile_label)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("net.yuandev.onexray", appName, NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = appName }
-        )
+        AppNotifications.ensureChannel(this, appName)
     }
 
     private fun startTun(startId: Int) {
@@ -359,7 +355,6 @@ class OneVpnService : VpnService() {
 
     private fun makeNotification(sample: TrafficSample? = null): Notification {
         val appName = getString(R.string.quick_settings_tile_label)
-        val channelId = "net.yuandev.onexray"
 
         val openPendingIntent = PendingIntent.getActivity(
             this,
@@ -383,7 +378,7 @@ class OneVpnService : VpnService() {
         val details = if (running)
             "$text\n${getString(R.string.traffic_this_connection)}: ${TrafficSample.sessionText(sample)}"
             else text
-        return Notification.Builder(this, channelId)
+        return AppNotifications.builder(this)
             .setContentTitle(appName)
             .setSubText(if (running) getString(R.string.notification_vpn_connected) else null)
             .setContentText(text)
@@ -467,11 +462,21 @@ class OneVpnService : VpnService() {
     }
 
     private fun setPerAppVpn(tun: TunJson, builder: Builder) {
-        tun.perAppVPNMode?.let {
-            when (it) {
-                PerAppVPNMode.ALLOW -> addAllowedApplication(tun.allowAppList, builder)
-                PerAppVPNMode.DISALLOW -> addDisallowedApplication(tun.disallowAppList, builder)
+        // FreedoomVPN: the app itself never goes through its own tunnel. Its API requests,
+        // node quality checks and update downloads must use the physical network, so node
+        // measurements do not depend on whether the VPN is on. Allowed and disallowed lists
+        // cannot be mixed in one Builder: in "only selected apps" mode the app is simply
+        // left out of the allowed list; in every other mode it is disallowed explicitly.
+        when (tun.perAppVPNMode) {
+            PerAppVPNMode.ALLOW -> addAllowedApplication(
+                tun.allowAppList?.filter { it != packageName },
+                builder,
+            )
+            PerAppVPNMode.DISALLOW -> {
+                addDisallowedApplication(tun.disallowAppList?.filter { it != packageName }, builder)
+                builder.addDisallowedApplication(packageName)
             }
+            null -> builder.addDisallowedApplication(packageName)
         }
     }
 

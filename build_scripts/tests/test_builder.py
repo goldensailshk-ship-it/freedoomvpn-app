@@ -66,18 +66,18 @@ class BuilderTest(unittest.TestCase):
                 events.append("ffi")
                 if fail == "ffi":
                     raise RuntimeError("generation failed")
-            elif "appbundle" in args:
-                self.assertEqual(events, ["native", "pigeon", "ffi"])
-                aab = self.root / "build/app/outputs/bundle/release/app-release.aab"
-                aab.parent.mkdir(parents=True, exist_ok=True)
-                aab.write_bytes(b"release bundle")
-                (aab.parent / "unrelated.log").write_bytes(b"do not collect")
+            elif args[:3] == [args[0], "build", "apk"]:
+                self.assertEqual(events[:3], ["native", "pigeon", "ffi"])
+                self.assertIn("android-arm,android-arm64,android-x64", args)
+                apk_dir = self.root / "build/app/outputs/flutter-apk"
+                apk_dir.mkdir(parents=True, exist_ok=True)
+                if "--split-per-abi" in args:
+                    for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                        (apk_dir / f"app-{abi}-release.apk").write_bytes(abi.encode())
+                else:
+                    (apk_dir / "app-release.apk").write_bytes(b"universal")
+                (apk_dir / "unrelated.log").write_bytes(b"do not collect")
                 events.append("flutter")
-            elif args[0] == "fastlane":
-                self.assertEqual(kwargs["env"], {"ONEXRAY_BUILD_NUMBER": "401"})
-                (self.workspace / "output/OneXray-android-universal.apk").write_bytes(
-                    b"downloaded APK"
-                )
 
         for fail in (None, "pigeon", "ffi"):
             events.clear()
@@ -95,10 +95,22 @@ class BuilderTest(unittest.TestCase):
                     )
                 else:
                     build("OneXray", "android", str(self.root / "build_scripts"))
+                    names = {path.name for path in (self.workspace / "output").iterdir()}
                     self.assertEqual(
-                        {path.name for path in (self.workspace / "output").iterdir()},
-                        {"app-release.aab", "OneXray-android-universal.apk"},
+                        names,
+                        {
+                            "FreedoomVPN-26.8.5-android-arm64-v8a.apk",
+                            "FreedoomVPN-26.8.5-android-armeabi-v7a.apk",
+                            "FreedoomVPN-26.8.5-android-x86_64.apk",
+                            "FreedoomVPN-26.8.5-android-universal.apk",
+                            "FreedoomVPN-26.8.5-android.sha256",
+                        },
                     )
+                    sums = (
+                        self.workspace / "output/FreedoomVPN-26.8.5-android.sha256"
+                    ).read_text().splitlines()
+                    self.assertEqual(len(sums), 4)
+                    self.assertTrue(all(len(line.split("  ")[0]) == 64 for line in sums))
                 self.assertEqual(self.pubspec.read_bytes(), self.original)
 
     def test_core_build_copies_native_library_binary_and_complete_geodata(self):

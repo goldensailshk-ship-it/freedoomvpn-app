@@ -1,44 +1,34 @@
 #
-# Builds OneXray across all supported platforms.
+# FreedoomVPN build (fork of OneXray).
 #
 # Trigger:
-#   - workflow_dispatch: manually builds all or one operating system
-#     (`macos` builds both the MAS and Developer ID variants)
-#   - push to a tag matching `v*`: builds release artifacts
+#   - workflow_dispatch: builds Android, Windows or both by hand
+#   - push to a tag matching `v*`: builds release artifacts and publishes a
+#     GitHub Release with the APKs and their SHA-256 sums
 #
-# Required repository secrets (set under Settings → Secrets and variables → Actions):
+# Platforms (owner decision 12.12.2026): Android first, then Windows. macOS and
+# Linux are kept but disabled: their jobs run only when the repository
+# variables ENABLE_MACOS / ENABLE_LINUX are "true". iOS is not built. Nothing
+# is uploaded to app stores.
 #
-# Convention: secrets whose value is a file or a multi-line string are stored
-# base64-encoded (suffix `_BASE64`) so GitHub's secret editor never mangles
-# newlines or whitespace. Simple single-line identifiers / passwords are stored
-# as plain strings.
+# Windows runs on tag pushes only when the repository variable ENABLE_WINDOWS
+# is "true" (stage 6); by hand it can always be built.
 #
-#   Apple (iOS / macOS / macos_se):
-#     FASTLANE_ASC_KEY_ID               App Store Connect API key id
-#     FASTLANE_ASC_ISSUER_ID            ASC issuer id (UUID)
-#     FASTLANE_ASC_KEY_BASE64           base64-encoded .p8 contents
-#     FASTLANE_MAS_INSTALLER_CERT       full subject of the 3rd Party Mac Developer Installer cert
-#     APPLE_DISTRIBUTION_P12_BASE64     base64 of the Apple Distribution .p12
-#                                       (shared by iOS and Mac App Store app signing)
-#     APPLE_MAC_INSTALLER_P12_BASE64    base64 of the 3rd Party Mac Developer Installer .p12
-#     APPLE_DEVELOPER_ID_APPLICATION_P12_BASE64
-#                                       base64 of the Developer ID Application .p12
-#     KEYCHAIN_PASSWORD                 password used by the .p12 files and temporary build keychain
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   ANDROID_KEYSTORE_BASE64     base64 of the release keystore (keygen.yml)
+#   ANDROID_KEYSTORE_PASSWORD   store password (keygen.yml)
+#   ANDROID_KEY_PASSWORD        key password (keygen.yml)
+#   ANDROID_KEY_ALIAS           key alias (keygen.yml)
+#   macOS secrets are listed in the macos jobs and needed only with ENABLE_MACOS.
 #
-#   Android:
-#     ANDROID_KEYSTORE_BASE64           base64 of the upload keystore (.jks)
-#     ANDROID_KEYSTORE_PASSWORD         store password
-#     ANDROID_KEY_PASSWORD              key password
-#     ANDROID_KEY_ALIAS                 key alias
-#     ANDROID_PLAY_SERVICE_JSON_BASE64  base64 of fastlane service account JSON
+# Core: XTLS/libXray pinned to LIBXRAY_REF below. Xray-core in that commit must
+# not be older than on the nodes (now v26.11.9, 676eaf6). Change it only through
+# a reviewed PR with the e2e node check.
 #
 # Layout:
 #   build_scripts/app/builder.py#build_core expects XTLS/libXray as a sibling
 #   of this repo. Every platform build job checks out this repo to `OneXray/`
 #   and libXray to `libXray/` at the workspace root.
-#   The standard libXray build provides the native library and the Windows/Linux
-#   OneXrayCore binary. Windows downloads architecture-matched Vole UWP binaries.
-#   Outputs remain under `<workspace>/output`.
 
 name: Build
 run-name: Build ${{ inputs.target || 'all' }} · ${{ github.ref_name }}
@@ -54,7 +44,6 @@ on:
         options:
           - all
           - android
-          - ios
           - macos
           - windows
           - linux
@@ -68,7 +57,10 @@ concurrency:
 
 env:
   NDK_VERSION: r30
-  LIBXRAY_REF: main
+  # libXray 69def19 (2026-12-08) = Xray-core v26.11.9 (676eaf6), same as the nodes.
+  LIBXRAY_REF: 69def19be2028c4f7f2b638dc46c359808bae525
+  # Android 7.0 is the minimum (Flutter's floor); the libXray AAR must match.
+  LIBXRAY_ANDROID_API: "24"
   BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
@@ -112,84 +104,12 @@ jobs:
           if-no-files-found: error
 
   # =================================================================
-  # iOS — uploads to App Store Connect (TestFlight) via fastlane
-  # =================================================================
-  ios:
-    needs: release_metadata
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'ios'
-    runs-on: xcode-27 # macOS 27 ARM64 (public preview)
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: OneXray
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: OneXray
-
-      - uses: actions/checkout@v7
-        with:
-          repository: XTLS/libXray
-          ref: ${{ needs.release_metadata.outputs.libxray_sha }}
-          path: libXray
-
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version: stable
-          check-latest: true
-          cache-dependency-path: libXray/go.sum
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-          check-latest: true
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.x"
-          enable-cache: false
-
-      - name: Setup Flutter
-        uses: ./OneXray/.github/actions/setup-flutter
-
-      - name: Restore App Store Connect API key
-        env:
-          ASC_KEY_B64: ${{ secrets.FASTLANE_ASC_KEY_BASE64 }}
-        run: echo "$ASC_KEY_B64" | base64 -d > ios/fastlane/AuthKey.p8
-
-      - name: Import Apple Distribution certificate
-        uses: apple-actions/import-codesign-certs@v7
-        with:
-          p12-file-base64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
-          p12-password: ${{ secrets.KEYCHAIN_PASSWORD }}
-          keychain-password: ${{ secrets.KEYCHAIN_PASSWORD }}
-          keychain: signing_temp
-
-      - name: Build & upload
-        env:
-          FASTLANE_ASC_KEY_ID: ${{ secrets.FASTLANE_ASC_KEY_ID }}
-          FASTLANE_ASC_ISSUER_ID: ${{ secrets.FASTLANE_ASC_ISSUER_ID }}
-        run: uv run --project build_scripts python build_scripts/main.py OneXray ios
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: ios
-          path: output/OneXray-ios*.ipa
-          if-no-files-found: error
-
-  # =================================================================
   # macOS (MAS) — universal binary, uploads to App Store Connect
   # =================================================================
   macos:
     needs: release_metadata
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'macos'
+    # Kept for later; disabled until the repository variable ENABLE_MACOS is "true".
+    if: vars.ENABLE_MACOS == 'true' && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'macos')
     runs-on: xcode-27 # macOS 27 ARM64 (public preview)
     timeout-minutes: 60
     defaults:
@@ -266,7 +186,7 @@ jobs:
   # =================================================================
   macos_se:
     needs: release_metadata
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'macos'
+    if: vars.ENABLE_MACOS == 'true' && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'macos')
     runs-on: xcode-27 # macOS 27 ARM64 (public preview)
     timeout-minutes: 60
     defaults:
@@ -335,7 +255,7 @@ jobs:
           if-no-files-found: error
 
   # =================================================================
-  # Android — uploads AAB to Play Store via fastlane
+  # Android — signed APKs per ABI + universal, SHA-256 sums (no Play Store)
   # =================================================================
   android:
     needs: release_metadata
@@ -398,11 +318,6 @@ jobs:
           ndk-version: ${{ env.NDK_VERSION }}
           add-to-path: true
 
-      - name: Restore Play Store service account
-        env:
-          PLAY_SA_B64: ${{ secrets.ANDROID_PLAY_SERVICE_JSON_BASE64 }}
-        run: echo "$PLAY_SA_B64" | base64 -d > android/fastlane/playservice.json
-
       - name: Restore keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -419,10 +334,16 @@ jobs:
           keyAlias=$KEY_ALIAS
           EOF
 
-      - name: Install fastlane
-        run: sudo gem install fastlane --no-document
+      - name: Check signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Нет секрета ANDROID_KEYSTORE_BASE64: APK был бы подписан отладочным ключом. Создайте ключ workflow «Generate signing key»."
+            exit 1
+          fi
 
-      - name: Build & upload
+      - name: Build
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: uv run --project build_scripts python build_scripts/main.py OneXray android
@@ -430,9 +351,50 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: android-universal
-          path: output/OneXray-android-universal*.apk
+          name: android-apk
+          path: |
+            output/FreedoomVPN-*-android-*.apk
+            output/FreedoomVPN-*-android.sha256
           if-no-files-found: error
+
+  # =================================================================
+  # GitHub Release — tag builds only. Attaches the Android APKs and their
+  # SHA-256 sums (and Windows installers when ENABLE_WINDOWS is on). The
+  # release is the GPL "corresponding source" point for every published build.
+  # =================================================================
+  github_release:
+    needs: [release_metadata, android, windows]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.android.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          LIBXRAY_SHA: ${{ needs.release_metadata.outputs.libxray_sha }}
+        run: |
+          set -euo pipefail
+          files=$(find artifacts -type f \( -name 'FreedoomVPN-*.apk' -o -name 'FreedoomVPN-*.sha256' -o -name '*.exe' -o -name '*.zip' \) ! -path '*/release-metadata/*' | sort)
+          test -n "$files"
+          prerelease=""
+          case "$TAG" in *-beta*|*-rc*) prerelease="--prerelease" ;; esac
+          {
+            echo "FreedoomVPN $TAG"
+            echo
+            echo "Основано на OneXray (https://github.com/YuanDevTeam/OneXray), ядро Xray-core через XTLS/libXray $LIBXRAY_SHA."
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat artifacts/*/FreedoomVPN-*-android.sha256
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" $files -R "$GITHUB_REPOSITORY" --title "FreedoomVPN $TAG" --notes-file notes.md $prerelease
 
   # =================================================================
   # Windows x64 and arm64 × EXE / MSIX.
@@ -443,12 +405,13 @@ jobs:
   # =================================================================
   windows:
     needs: release_metadata
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'windows'
+    if: (github.event_name == 'push' && vars.ENABLE_WINDOWS == 'true') || inputs.target == 'all' || inputs.target == 'windows'
     strategy:
       fail-fast: false
       matrix:
         arch: [x64, arm64]
-        mode: [exe, msix]
+        # EXE installer only; the Microsoft Store (MSIX) is not used.
+        mode: [exe]
         include:
           - arch: x64
             goarch: amd64
@@ -576,14 +539,6 @@ jobs:
       - name: Build
         run: uv run --project build_scripts python build_scripts/main.py OneXray windows --windows-mode ${{ matrix.mode }}
 
-      - name: Upload Microsoft Store artifact
-        if: matrix.mode == 'msix'
-        uses: actions/upload-artifact@v7
-        with:
-          name: windows-store-${{ matrix.arch }}
-          path: output/OneXray-${{ matrix.package_suffix }}.msix
-          if-no-files-found: error
-
       - name: Upload EXE and ZIP artifacts
         if: matrix.mode == 'exe'
         uses: actions/upload-artifact@v7
@@ -605,7 +560,8 @@ jobs:
   # =================================================================
   linux:
     needs: release_metadata
-    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'linux'
+    # Kept for later; disabled until the repository variable ENABLE_LINUX is "true".
+    if: vars.ENABLE_LINUX == 'true' && (github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'linux')
     strategy:
       fail-fast: false
       matrix:

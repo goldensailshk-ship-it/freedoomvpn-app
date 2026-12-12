@@ -2,7 +2,6 @@ package net.yuandev.onexray.vpn
 
 import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
@@ -66,7 +65,8 @@ object VpnController {
 
     fun buildShortcutStartIntent(context: Context): Intent {
         // Missing configuration or permission still goes through the App coordinator.
-        val shortcutIntent = try {
+        // App shortcuts exist since Android 7.1 (API 25); Android 7.0 opens the App.
+        val shortcutIntent = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) null else try {
             context.getSystemService(ShortcutManager::class.java)
                 ?.dynamicShortcuts?.firstOrNull { it.id == "startVpn" }
                 ?.intent?.let { Intent(it) }
@@ -157,16 +157,13 @@ object VpnController {
         if (showToast) Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         try {
             val manager = context.getSystemService(NotificationManager::class.java)
-            val channel = "net.yuandev.onexray"
-            manager.createNotificationChannel(NotificationChannel(
-                channel, context.getString(R.string.quick_settings_tile_label), NotificationManager.IMPORTANCE_DEFAULT,
-            ))
+            AppNotifications.ensureChannel(context, context.getString(R.string.quick_settings_tile_label))
             val openApp = PendingIntent.getActivity(
                 context, 3, Intent(context, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            manager.notify(if (showToast && !stopping) OneVpnService.NOTIFICATION_ID else 4, Notification.Builder(context, channel)
+            manager.notify(if (showToast && !stopping) OneVpnService.NOTIFICATION_ID else 4, AppNotifications.builder(context)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle(title)
                 .setContentText(text)

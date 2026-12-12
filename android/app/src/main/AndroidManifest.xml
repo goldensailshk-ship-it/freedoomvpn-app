@@ -22,7 +22,7 @@
         android:name="${applicationName}"
         android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="OneXray"
+        android:label="FreedoomVPN"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         tools:targetApi="tiramisu">
@@ -58,20 +58,11 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:host="onexray.com"
-                    android:scheme="onexray" />
+                <!-- FreedoomVPN deep links only: freedoomvpn://access, login-done, open, notifications.
+                     Third-party schemes (vless, vmess, onexray, ...) are not handled. -->
+                <data android:scheme="freedoomvpn" />
             </intent-filter>
         </activity>
-        <receiver
-            android:name=".automation.VpnAutomationReceiver"
-            android:exported="true"
-            android:process=":native">
-            <intent-filter>
-                <action android:name="net.yuandev.onexray.action.START_VPN" />
-                <action android:name="net.yuandev.onexray.action.STOP_VPN" />
-            </intent-filter>
-        </receiver>
         <receiver
             android:name=".widget.TrafficWidgetProvider"
             android:exported="false"

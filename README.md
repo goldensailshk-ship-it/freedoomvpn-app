@@ -1,63 +1,27 @@
-<p align="center">
-  <img src="./assets/logo.png" width="96" alt="OneXray logo">
-</p>
+# FreedoomVPN
 
-<h1 align="center">OneXray</h1>
+VPN-клиент сервиса FreedoomVPN для Android (затем Windows). Работает только с подпиской FreedoomVPN: конфигурацию получает из API сервиса, чужие ссылки и конфигурации не принимает.
 
-<p align="center">
-  An open-source Xray-core client for phones, tablets and desktops.
-</p>
+## Основа и лицензия
 
-<p align="center">
-  English · <a href="./readme/README.zh_CN.md">简体中文</a> · <a href="./readme/README.ru.md">Русский</a>
-</p>
+FreedoomVPN основан на **OneXray** — https://github.com/YuanDevTeam/OneXray (© Yuan Dev Team). Оригинальный README OneXray: [readme/README.OneXray.md](readme/README.OneXray.md).
 
-<p align="center"><strong>Download from the official stores</strong></p>
+- Код распространяется по [GPL-3.0](LICENSE) с [OneXray VPN Provider Exception](LICENSE-EXCEPTION). Условия исключения соблюдаются: клиент подключается только к сервису FreedoomVPN, добавить чужие конфигурации или подписки нельзя, на экране «О приложении» указано «Основано на OneXray» со ссылкой на проект.
+- Ядро — [Xray-core](https://github.com/XTLS/Xray-core) (MPL-2.0) через [XTLS/libXray](https://github.com/XTLS/libXray) (MIT); их уведомления об авторских правах сохранены.
+- Исходный код каждого релиза — тег `v*` этого репозитория и соответствующий GitHub Release.
 
-<p align="center">
-  <a href="https://apps.apple.com/us/app/onexray/id6745748773"><img src="./readme/store-badges/en/app-store.svg" height="48" align="middle" alt="Download on the App Store"></a>&nbsp;
-  <a href="https://play.google.com/store/apps/details?id=net.yuandev.onexray"><img src="./readme/store-badges/en/google-play.png" height="72" align="middle" alt="Get it on Google Play"></a>&nbsp;
-  <a href="https://apps.microsoft.com/detail/9NJ0MVHW215D"><img src="./readme/store-badges/en/microsoft-store.svg" height="48" align="middle" alt="Get it from Microsoft Store"></a>
-</p>
+## Изменения относительно OneXray
 
-<p align="center">
-  <a href="https://onexray.com/docs/">Documentation</a> · <a href="https://onexray.com/docs/install/">Installation</a> · <a href="https://onexray.com/docs/system-requirements/">System requirements</a>
-</p>
+| Дата | Изменение |
+| --- | --- |
+| 2026-12-13 | Workflow `keygen.yml`: однократное создание ключа подписи APK в GitHub Actions |
+| 2026-12-13 | applicationId `org.freedoomvpn.app`, название FreedoomVPN, схема ссылок `freedoomvpn://` вместо `onexray://` |
+| 2026-12-13 | Android 7.0 (API 24) как минимальная версия, 32-битная сборка `armeabi-v7a`; совместимость уведомлений и плитки с Android 7.x |
+| 2026-12-13 | Само приложение исключено из своего VPN: проверка серверов и запросы к API не идут через туннель |
+| 2026-12-13 | Удалён открытый для других приложений приёмник команд START_VPN / STOP_VPN |
+| 2026-12-13 | libXray закреплён на коммите с Xray-core v26.11.9; сборка APK по архитектурам с SHA-256 и GitHub Release вместо Google Play |
+| 2026-12-13 | Удалены iOS, публикация в App Store, Google Play, Microsoft Store и winget; macOS и Linux сохранены, их сборка выключена |
 
-<p align="center">
-  <a href="https://github.com/YuanDevTeam/OneXray"><img src="https://img.shields.io/github/stars/YuanDevTeam/OneXray?style=social" alt="GitHub stars"></a>
-  <a href="https://github.com/YuanDevTeam/OneXray/releases/latest"><img src="https://img.shields.io/github/v/release/YuanDevTeam/OneXray?display_name=tag&sort=semver" alt="Latest release"></a>
-</p>
+## Сборка
 
-**Bring your own servers or subscription.** OneXray does not provide VPN access or proxy servers.
-
-[![OneXray running on Mac, iPad and iPhone](https://onexray.com/images/screenshots/devices-en.png?v=20261113)](https://onexray.com/images/screenshots/devices-en.png?v=20261113)
-
-## Features
-
-- iPhone, iPad, Mac, Android, Windows and Linux, with light/dark themes and five interface languages.
-- Share links, Xray JSON, subscriptions, manual groups and server testing.
-- Smart and Custom Routing, Raw JSON and complete provider configurations, including Remnawave.
-- No accounts, advertising, analytics or tracking. [Privacy policy](https://onexray.com/docs/privacy/).
-
-## Downloads
-
-Use the official store buttons above. See the [system requirements](https://onexray.com/docs/system-requirements/) and [installation guide](https://onexray.com/docs/install/) for supported devices, standalone packages and updates.
-
-- **Linux:** [DEB and ZIP](https://onexray.com/docs/install/#linux) · [Fedora ZIP](https://onexray.com/docs/install/#linux-zip-fedora) · [Arch Linux ZIP](https://onexray.com/docs/install/#linux-zip-arch).
-- **OneXraySE for macOS:** [Homebrew](https://formulae.brew.sh/cask/onexrayse) · [System Extension setup](https://onexray.com/docs/install/#macos).
-- **APK, IPA and Windows installers:** [Installation guide](https://onexray.com/docs/install/) · [All releases](https://github.com/YuanDevTeam/OneXray/releases).
-
-## Documentation and support
-
-[First connection](https://onexray.com/docs/getting-started/) · [Import servers](https://onexray.com/docs/servers/import/) · [Routing](https://onexray.com/docs/connect/smart-routing/) · [Configure with AI](https://onexray.com/docs/ai/) · [All documentation](https://onexray.com/docs/)
-
-[Report a bug or request a feature](https://github.com/YuanDevTeam/OneXray/issues) with your App/Core versions and reproduction steps; remove credentials from configurations and logs. Join the [Telegram community](https://t.me/YuanDevTeam).
-
-Contributions are welcome: [development setup](./readme/FIRST_RUN.md) · [build guide](./build_scripts/README.md) · [App contracts](./docs/README.md).
-
-## License
-
-[GPL-3.0](./LICENSE), with the [VPN Provider Exception](./LICENSE-EXCEPTION). The exception permits dedicated closed-source clients only for the provider's own VPN service, without general-purpose third-party configuration or subscription support, and requires visible in-app OneXray attribution and a project link. See the full exception for all conditions and third-party obligations.
-
-Business inquiries: [yuan@yuandev.net](mailto:yuan@yuandev.net).
+Только через GitHub Actions: вкладка Actions → **Build** → Run workflow (или тег `v*`). Подробности — в документации проекта FreedoomVPN (`приложение/СБОРКА.md`).

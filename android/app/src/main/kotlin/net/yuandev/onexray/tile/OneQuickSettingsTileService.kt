@@ -132,7 +132,8 @@ class OneQuickSettingsTileService : TileService() {
     ) {
         val tile = qsTile ?: return
         tile.label = getString(R.string.quick_settings_tile_label)
-        tile.subtitle = subtitle
+        // Tile subtitles exist since Android 10 (API 29).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = subtitle
         tile.state = state
         tile.icon = Icon.createWithResource(this, iconRes)
         tile.updateTile()
