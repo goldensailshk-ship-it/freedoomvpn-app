@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -33,12 +32,7 @@ void main() {
         File('android/app/src/main/res/drawable/$icon.xml').existsSync(),
         isTrue,
       );
-      final imageset = 'ios/Runner/Assets.xcassets/$icon.imageset';
-      final asset = jsonDecode(
-        File('$imageset/Contents.json').readAsStringSync(),
-      );
-      expect(asset['properties']['template-rendering-intent'], 'template');
-      expect(File('$imageset/$icon.svg').existsSync(), isTrue);
+      // FreedoomVPN: iOS is not built, so only the Android icons are checked.
     }
   });
 
