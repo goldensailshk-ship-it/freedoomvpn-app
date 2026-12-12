@@ -110,7 +110,7 @@ jobs:
           rm -rf "$WORK/check"
 
       - name: Upload the encrypted backup
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: freedoomvpn-signing-key
           path: ${{ steps.key.outputs.work }}/out/freedoomvpn-signing-key.zip

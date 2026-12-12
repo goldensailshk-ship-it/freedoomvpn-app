@@ -1,5 +1,6 @@
 PROJECT_CONFIG = {
     "OneXray": {
+        "app.name": "FreedoomVPN",
         "build_number.base": 400,
         "core.dir": "libXray",
         "core.lib.src.files.ios": ["LibXray.xcframework"],
