@@ -1,0 +1,24 @@
+/// Constants shared with the FreedoomVPN backend, site and bots (section 11
+/// of the spec; names agreed by the main chat on 12.12.2026).
+class FreedoomConstants {
+  FreedoomConstants._();
+
+  static const appName = 'FreedoomVPN';
+
+  /// Own deep link scheme; third-party schemes are not handled.
+  static const scheme = 'freedoomvpn';
+
+  /// Request headers sent to the API with every call.
+  static const headerHwid = 'X-HWID';
+  static const headerDeviceOs = 'X-Device-OS';
+  static const headerOsVersion = 'X-Ver-OS';
+  static const headerDeviceModel = 'X-Device-Model';
+  static const headerInstallId = 'X-Install-Id';
+
+  /// `FreedoomVPN/<version> (<os>; xray <version>)`.
+  static String userAgent({
+    required String appVersion,
+    required String os,
+    required String xrayVersion,
+  }) => '$appName/$appVersion ($os; xray $xrayVersion)';
+}
