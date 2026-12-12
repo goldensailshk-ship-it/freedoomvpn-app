@@ -21,6 +21,7 @@ FreedoomVPN основан на **OneXray** — https://github.com/YuanDevTeam/O
 | 2026-12-13 | Удалён открытый для других приложений приёмник команд START_VPN / STOP_VPN |
 | 2026-12-13 | libXray закреплён на коммите с Xray-core v26.11.9; сборка APK по архитектурам с SHA-256 и GitHub Release вместо Google Play |
 | 2026-12-13 | Удалены iOS, публикация в App Store, Google Play, Microsoft Store и winget; macOS и Linux сохранены, их сборка выключена |
+| 2026-12-13 | Проверка подписи Ed25519 конфигураций и списков адресов, клиент API FreedoomVPN с запасными адресами, заглушка API `tools/mock_api`, самопроверка `tests/check_app.py` |
 
 ## Сборка
 
