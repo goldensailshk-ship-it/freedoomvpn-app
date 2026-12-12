@@ -27,10 +27,8 @@ class FreedoomSigningKeys {
   static const bool mockApiEnabled = bool.fromEnvironment('FREEDOOM_MOCK_API');
 
   /// Keys this build accepts.
-  static Map<String, Uint8List> get active => build(
-    production: productionHex,
-    includeMock: mockApiEnabled,
-  );
+  static Map<String, Uint8List> get active =>
+      build(production: productionHex, includeMock: mockApiEnabled);
 
   /// Decodes [production] keys and, if [includeMock], adds the mock key.
   /// Invalid entries are skipped.
