@@ -65,7 +65,8 @@ object VpnController {
 
     fun buildShortcutStartIntent(context: Context): Intent {
         // Missing configuration or permission still goes through the App coordinator.
-        val shortcutIntent = try {
+        // App shortcuts exist since Android 7.1 (API 25); Android 7.0 opens the App.
+        val shortcutIntent = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) null else try {
             context.getSystemService(ShortcutManager::class.java)
                 ?.dynamicShortcuts?.firstOrNull { it.id == "startVpn" }
                 ?.intent?.let { Intent(it) }
