@@ -1,0 +1,319 @@
+import 'dart:convert';
+
+/// Builds runnable Xray configurations from the per-node Xray JSON that
+/// Remnawave sends (one configuration per host).
+///
+/// Rules (decision of 13.12.2026): `routing` and `dns` come from the panel
+/// unchanged. The only rewrite is the proxy outbound of a node: every rule
+/// that leads to it leads to the auto-select balancer [balancerTag] instead,
+/// so the App can move new connections to another node without a restart.
+/// Nodes whose remaining configuration is equal share one configuration
+/// ("group"); different panel rules give separate groups.
+abstract final class FreedoomRouteGroups {
+  static const balancerTag = 'fv-auto';
+
+  /// Protocols of outbounds that carry traffic to a node.
+  static const proxyProtocols = {
+    'vless',
+    'vmess',
+    'trojan',
+    'shadowsocks',
+    'hysteria',
+    'hysteria2',
+    'wireguard',
+    'socks',
+    'http',
+  };
+
+  /// Catch-all rule appended when the panel's default route (the first
+  /// outbound) is the proxy: Xray sends unmatched traffic to the first
+  /// outbound and has no default balancer.
+  static const catchAllRule = {
+    'type': 'field',
+    'network': 'tcp,udp',
+    'balancerTag': balancerTag,
+  };
+
+  /// Groups [nodes] (the `xray` array of the signed configuration, in panel
+  /// order). Throws [FormatException] when a node has no proxy outbound.
+  static List<FreedoomRouteGroup> build(List<Map<String, dynamic>> nodes) {
+    final groups = <String, _GroupBuilder>{};
+    for (var index = 0; index < nodes.length; index++) {
+      final node = _NodeParts.split(nodes[index], index);
+      groups.putIfAbsent(node.key, () => _GroupBuilder(node)).add(node);
+    }
+    return [for (final group in groups.values) group.build()];
+  }
+
+  /// Whether [compiled] keeps [panel]'s `routing` and `dns`: equal except the
+  /// proxy tag replaced with the balancer (and the catch-all rule when the
+  /// panel's default route was the proxy). Used by tests and e2e.
+  static bool keepsPanelRouting(
+    Map<String, dynamic> panel,
+    Map<String, dynamic> compiled,
+  ) {
+    final node = _NodeParts.split(panel, 0);
+    final expected = _routing(node.routing, catchAll: node.defaultIsProxy);
+    final actual = Map<String, dynamic>.from(
+      compiled['routing'] as Map? ?? const {},
+    )..remove('balancers');
+    final panelBalancers = (node.routing['balancers'] as List?) ?? const [];
+    final compiledBalancers =
+        ((compiled['routing'] as Map?)?['balancers'] as List?) ?? const [];
+    final otherBalancers = [
+      for (final balancer in compiledBalancers)
+        if (balancer is Map && balancer['tag'] != balancerTag) balancer,
+    ];
+    expected.remove('balancers');
+    return _canonical(expected) == _canonical(actual) &&
+        _canonical(panelBalancers) == _canonical(otherBalancers) &&
+        _canonical(panel['dns']) == _canonical(compiled['dns']);
+  }
+
+  static Map<String, dynamic> _routing(
+    Map<String, dynamic> routing, {
+    required bool catchAll,
+  }) {
+    final rules = [...(routing['rules'] as List? ?? const [])];
+    if (catchAll) {
+      rules.add(Map<String, dynamic>.of(catchAllRule));
+    }
+    return {...routing, 'rules': rules};
+  }
+}
+
+/// One runnable configuration and the nodes its balancer chooses from.
+class FreedoomRouteGroup {
+  const FreedoomRouteGroup({required this.config, required this.members});
+
+  /// Complete Xray JSON (panel inbounds, routing, dns; balancer added).
+  final Map<String, dynamic> config;
+
+  /// Proxy outbounds in panel order.
+  final List<FreedoomRouteMember> members;
+}
+
+class FreedoomRouteMember {
+  const FreedoomRouteMember({
+    required this.node,
+    required this.tag,
+    required this.name,
+  });
+
+  /// Index of the node in the signed `xray` array.
+  final int node;
+
+  /// Outbound tag inside [FreedoomRouteGroup.config]; the balancer target.
+  final String tag;
+
+  /// Host name from the panel (`remarks`).
+  final String name;
+}
+
+class _NodeParts {
+  _NodeParts({
+    required this.index,
+    required this.source,
+    required this.name,
+    required this.proxies,
+    required this.chains,
+    required this.shared,
+    required this.routing,
+    required this.defaultIsProxy,
+    required this.key,
+  });
+
+  final int index;
+  final Map<String, dynamic> source;
+  final String name;
+
+  /// Proxy outbounds that rules (or the default route) lead to.
+  final List<Map<String, dynamic>> proxies;
+
+  /// Outbounds the proxies dial through (`sockopt.dialerProxy`), node-owned.
+  final List<Map<String, dynamic>> chains;
+
+  /// Other outbounds (direct, block, dns...), in panel order.
+  final List<Map<String, dynamic>> shared;
+
+  /// Panel routing with proxy tags replaced by the balancer.
+  final Map<String, dynamic> routing;
+  final bool defaultIsProxy;
+
+  /// Equal for nodes that can share one configuration.
+  final String key;
+
+  factory _NodeParts.split(Map<String, dynamic> source, int index) {
+    final outbounds = [
+      for (final value in source['outbounds'] as List? ?? const [])
+        if (value is Map<String, dynamic>) value,
+    ];
+    final routing = Map<String, dynamic>.from(
+      source['routing'] as Map? ?? const {},
+    );
+    final rules = [
+      for (final value in routing['rules'] as List? ?? const [])
+        if (value is Map<String, dynamic>) value,
+    ];
+    bool isProxy(Map<String, dynamic> outbound) =>
+        FreedoomRouteGroups.proxyProtocols.contains(outbound['protocol']);
+
+    final proxyTags = <String>{
+      for (final rule in rules)
+        if (rule['outboundTag'] case final String tag
+            when outbounds.any((o) => o['tag'] == tag && isProxy(o)))
+          tag,
+    };
+    final defaultIsProxy = outbounds.isNotEmpty && isProxy(outbounds.first);
+    if (defaultIsProxy && outbounds.first['tag'] is String) {
+      proxyTags.add(outbounds.first['tag'] as String);
+    }
+    if (proxyTags.isEmpty) {
+      throw FormatException('node $index has no proxy outbound');
+    }
+
+    final chainTags = <String>{};
+    void collectChains(Map<String, dynamic> outbound) {
+      final dialer =
+          ((outbound['streamSettings'] as Map?)?['sockopt']
+              as Map?)?['dialerProxy'];
+      if (dialer is String && chainTags.add(dialer)) {
+        for (final next in outbounds.where((o) => o['tag'] == dialer)) {
+          collectChains(next);
+        }
+      }
+    }
+
+    final proxies = [
+      for (final outbound in outbounds)
+        if (proxyTags.contains(outbound['tag'])) outbound,
+    ];
+    proxies.forEach(collectChains);
+    chainTags.removeAll(proxyTags);
+    final chains = [
+      for (final outbound in outbounds)
+        if (chainTags.contains(outbound['tag'])) outbound,
+    ];
+    final shared = [
+      for (final outbound in outbounds)
+        if (!proxyTags.contains(outbound['tag']) &&
+            !chainTags.contains(outbound['tag']))
+          outbound,
+    ];
+
+    routing['rules'] = [
+      for (final rule in rules)
+        if (proxyTags.contains(rule['outboundTag']))
+          ({...rule}
+            ..remove('outboundTag')
+            ..['balancerTag'] = FreedoomRouteGroups.balancerTag)
+        else
+          rule,
+    ];
+
+    final rest = Map<String, dynamic>.of(source)
+      ..remove('remarks')
+      ..remove('outbounds')
+      ..['routing'] = routing;
+    final key = _canonical({
+      'rest': rest,
+      'shared': shared,
+      'defaultIsProxy': defaultIsProxy,
+    });
+    final remarks = source['remarks'];
+    return _NodeParts(
+      index: index,
+      source: source,
+      name: remarks is String && remarks.trim().isNotEmpty
+          ? remarks.trim()
+          : 'Node ${index + 1}',
+      proxies: proxies,
+      chains: chains,
+      shared: shared,
+      routing: routing,
+      defaultIsProxy: defaultIsProxy,
+      key: key,
+    );
+  }
+}
+
+class _GroupBuilder {
+  _GroupBuilder(this.base);
+
+  final _NodeParts base;
+  final _nodes = <_NodeParts>[];
+
+  void add(_NodeParts node) => _nodes.add(node);
+
+  FreedoomRouteGroup build() {
+    final members = <FreedoomRouteMember>[];
+    final nodeOutbounds = <Map<String, dynamic>>[];
+    for (final node in _nodes) {
+      // Tags are made unique per node; dialerProxy links follow the rename.
+      final rename = <String, String>{};
+      for (var i = 0; i < node.proxies.length; i++) {
+        rename[node.proxies[i]['tag'] as String] = 'fv-n${node.index}-$i';
+      }
+      for (var i = 0; i < node.chains.length; i++) {
+        rename[node.chains[i]['tag'] as String] = 'fv-n${node.index}-c$i';
+      }
+      for (final outbound in [...node.proxies, ...node.chains]) {
+        final copy = _copy(outbound);
+        copy['tag'] = rename[outbound['tag']];
+        final sockopt = (copy['streamSettings'] as Map?)?['sockopt'] as Map?;
+        final dialer = sockopt?['dialerProxy'];
+        if (dialer is String && rename.containsKey(dialer)) {
+          sockopt!['dialerProxy'] = rename[dialer];
+        }
+        nodeOutbounds.add(copy);
+      }
+      for (final proxy in node.proxies) {
+        members.add(
+          FreedoomRouteMember(
+            node: node.index,
+            tag: rename[proxy['tag']]!,
+            name: node.name,
+          ),
+        );
+      }
+    }
+
+    final config = _copy(base.source)..remove('remarks');
+    final routing = FreedoomRouteGroups._routing(
+      _copy(base.routing),
+      catchAll: base.defaultIsProxy,
+    );
+    routing['balancers'] = [
+      ...(routing['balancers'] as List? ?? const []),
+      {
+        'tag': FreedoomRouteGroups.balancerTag,
+        'selector': [for (final member in members) member.tag],
+      },
+    ];
+    config['routing'] = routing;
+    final shared = [for (final outbound in base.shared) _copy(outbound)];
+    // The panel's first outbound stays first: it is Xray's default route.
+    config['outbounds'] = base.defaultIsProxy
+        ? [...nodeOutbounds, ...shared]
+        : [...shared, ...nodeOutbounds];
+    return FreedoomRouteGroup(
+      config: config,
+      members: List.unmodifiable(members),
+    );
+  }
+}
+
+Map<String, dynamic> _copy(Map<String, dynamic> value) =>
+    jsonDecode(jsonEncode(value)) as Map<String, dynamic>;
+
+/// JSON with sorted map keys, so equal content compares equal.
+String _canonical(Object? value) => jsonEncode(_sorted(value));
+
+Object? _sorted(Object? value) => switch (value) {
+  final Map<dynamic, dynamic> map => {
+    for (final key in map.keys.map((k) => '$k').toList()..sort())
+      key: _sorted(map[key]),
+  },
+  final List<dynamic> list => [for (final item in list) _sorted(item)],
+  _ => value,
+};
