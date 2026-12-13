@@ -51,6 +51,7 @@ void main() {
       '/setup',
       '/setup/privacy',
       '/setup/region',
+      '/freedoom',
       '/privacy',
       '/firstRun',
       '/advanced',
