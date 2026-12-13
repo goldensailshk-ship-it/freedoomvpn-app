@@ -76,9 +76,7 @@ class FreedoomUnreachableException implements Exception {
 
 /// Endpoint list in use and the address that answered last.
 class EndpointBook {
-  EndpointBook({required FreedoomEndpoints endpoints, Uri? lastWorking})
-    : _endpoints = endpoints,
-      _lastWorking = lastWorking;
+  EndpointBook({required this._endpoints, this._lastWorking});
 
   FreedoomEndpoints _endpoints;
   Uri? _lastWorking;
@@ -116,14 +114,13 @@ class EndpointBook {
 /// when nothing answers, refreshes the endpoint list from GitHub once.
 class FreedoomApiClient {
   FreedoomApiClient({
-    required Dio direct,
+    required this._direct,
     required this.book,
     required this.signingKeys,
     required this.headers,
-    Dio? viaVpn,
+    this._viaVpn,
     this.vpnAvailable = _never,
-  }) : _direct = direct,
-       _viaVpn = viaVpn;
+  });
 
   static const apiPrefix = '/api/v1';
 
