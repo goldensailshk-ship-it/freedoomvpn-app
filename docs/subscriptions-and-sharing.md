@@ -208,3 +208,7 @@ the `fv-auto` balancer). The source is provider-managed; its expiry comes
 from the configuration's `expires_at`. Login screens call
 `FreedoomSubscriptionSource.sync`, which creates the source once and
 refreshes it afterwards.
+After a successful sync the connection selection becomes the FreedoomVPN
+source (`ServerSelection.source`, not expert mode), so the App connects through
+the provider profiles without a manual choice; an unchanged selection is not
+written again.

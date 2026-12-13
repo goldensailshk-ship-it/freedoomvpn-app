@@ -10,6 +10,8 @@ import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/constants.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/network/client.dart';
+import 'package:onexray/service/connect/runtime.dart';
+import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/servers/subscription/model.dart';
@@ -61,6 +63,21 @@ ConfigPayload _payload(List<Map<String, dynamic>> nodes) => ConfigPayload(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('the source becomes the automatic selection once', () {
+    final stored = ConnectionConfiguration(
+      connection: ConnectionSettings.fromJson({
+        'expert': true,
+        'selection': const ServerSelection.server(7).toJson(),
+      }),
+    );
+    final next = freedoomSelection(stored, 3)!;
+    expect(next.connection.expert, isFalse);
+    expect(next.connection.selection.kind, SelectionKind.source);
+    expect(next.connection.selection.id, 3);
+    expect(next.policy.toJson(), stored.policy.toJson());
+    expect(freedoomSelection(next, 3), isNull);
+  });
+
   test('one route group is named after the brand', () {
     final content = FreedoomSubscriptionSource.content(
       _payload([
@@ -98,6 +115,7 @@ void main() {
     late SubscriptionService service;
     late Future<FreedoomSourceContent> Function() load;
     late List<String> downloads;
+    late List<int> selected;
 
     setUp(() {
       final bus = AppEventBus();
@@ -105,6 +123,7 @@ void main() {
       database = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(database.close);
       downloads = [];
+      selected = [];
       final client = Dio()..httpClientAdapter = _NoDownload(downloads);
       addTearDown(client.close);
       service = SubscriptionService.forTesting(
@@ -126,7 +145,10 @@ void main() {
       load = () async => FreedoomSubscriptionSource.content(
         _payload([_node('A', 'n1.example.org'), _node('B', 'n2.example.org')]),
       );
-      await FreedoomSubscriptionSource.sync(service);
+      await FreedoomSubscriptionSource.sync(
+        service,
+        (id) async => selected.add(id),
+      );
 
       final source = (await service.findByUrl(
         FreedoomConstants.subscriptionSourceUrl,
@@ -151,7 +173,10 @@ void main() {
           _node('B', 'n2.example.org', ruRoute: 'direct'),
         ]),
       );
-      await FreedoomSubscriptionSource.sync(service);
+      await FreedoomSubscriptionSource.sync(
+        service,
+        (id) async => selected.add(id),
+      );
       rows = await database.coreConfigDao.allActiveServerRows();
       expect(
         rows
@@ -162,6 +187,7 @@ void main() {
       );
       expect(await database.subscriptionDao.allRows, hasLength(1));
       expect(downloads, isEmpty);
+      expect(selected, [source.id, source.id]);
     });
 
     test('API errors reach the screens unchanged', () async {
@@ -172,10 +198,14 @@ void main() {
       );
       load = () async => throw error;
       await expectLater(
-        FreedoomSubscriptionSource.sync(service),
+        FreedoomSubscriptionSource.sync(
+          service,
+          (id) async => selected.add(id),
+        ),
         throwsA(same(error)),
       );
       expect(await database.subscriptionDao.allRows, isEmpty);
+      expect(selected, isEmpty);
     });
   });
 }
