@@ -133,7 +133,12 @@ abstract final class RouterPath {
             path: 'telegram',
             builder: (_, _) => const FreedoomTelegramPage(),
           ),
-          GoRoute(path: 'code', builder: (_, _) => const FreedoomCodePage()),
+          GoRoute(
+            path: 'code',
+            builder: (_, state) => FreedoomCodePage(
+              initial: state.extra is String ? state.extra as String : null,
+            ),
+          ),
           GoRoute(path: 'email', builder: (_, _) => const FreedoomEmailPage()),
           GoRoute(
             path: 'result',
@@ -208,6 +213,7 @@ List<GoRoute> buildScopedPageRoutes({bool? desktop, bool? android}) {
   return _pageRoutes
       .where(
         (route) =>
+            route.destination.enabled &&
             (onDesktop || route.destination != AppPageDestination.localApi) &&
             (onAndroid ||
                 route.destination != AppPageDestination.androidAutomation),

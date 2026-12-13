@@ -4,12 +4,16 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/db/database/enum.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/launch/bootstrap.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
@@ -569,8 +573,24 @@ class ConnectController extends PageCubit<ConnectPageState> with ServerLabels {
     }
   }
 
-  Future<void> addServers(BuildContext context) =>
-      context.pushScoped(AppPageDestination.serversImport);
+  /// FreedoomVPN: no foreign servers. Without a session the welcome screen
+  /// offers the trial and logins; with one the subscription is reloaded.
+  Future<void> addServers(BuildContext context) async {
+    if (!await LaunchBootstrapService.hasFreedoomSession()) {
+      if (context.mounted) context.go(FreedoomPath.welcome);
+      return;
+    }
+    try {
+      await FreedoomSubscriptionSource.sync();
+    } on Exception catch (error) {
+      if (context.mounted) {
+        ContextAlert.showToast(
+          context,
+          freedoomErrorText(AppLocalizations.of(context)!, error),
+        );
+      }
+    }
+  }
 
   Future<void> chooseProviderConfigurations(BuildContext context) async {
     if (connectionView.busy || pendingChange != null) return;

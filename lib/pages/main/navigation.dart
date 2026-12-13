@@ -18,6 +18,14 @@ enum AppPrimaryDestination {
 
   String get rootPath => "/${page.segment}";
 
+  /// FreedoomVPN: routing comes only from the panel, Xray settings are not
+  /// for users, the OneXray server catalog (import, editing, groups) is
+  /// replaced by the FreedoomVPN server screen. Their branches stay
+  /// registered (indexes), the tabs are hidden.
+  static const freedoomHidden = {servers, routing, xray};
+
+  bool get visible => !freedoomHidden.contains(this);
+
   static AppPrimaryDestination fromPath(String path) {
     for (final destination in values) {
       if (path == destination.rootPath ||
@@ -87,6 +95,34 @@ enum AppPageDestination {
   const AppPageDestination(this.segment);
 
   static const adaptiveDialogs = {share};
+
+  /// FreedoomVPN: OneXray pages for foreign servers, subscriptions, links,
+  /// routing editors, backups, the local API, the Android command receiver
+  /// and the OneXray updater. Not registered as routes and their entry
+  /// points are hidden; the code stays for upstream merges.
+  static const freedoomDisabled = {
+    serversImport,
+    serverEditor,
+    rawEditor,
+    serverManualGroups,
+    manualServerOrder,
+    smartRouting,
+    directRegions,
+    customRouting,
+    advancedRouting,
+    customRule,
+    routingDataAdd,
+    routingDataFile,
+    share,
+    subscriptionEdit,
+    localApi,
+    backup,
+    androidAutomation,
+    autoUpdate,
+    appUpdate,
+  };
+
+  bool get enabled => !freedoomDisabled.contains(this);
 }
 
 extension AppNavigationContext on BuildContext {

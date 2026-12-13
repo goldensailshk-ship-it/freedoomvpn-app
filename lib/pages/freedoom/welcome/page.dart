@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -10,6 +12,7 @@ import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/pages/shared/widgets/button_progress.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/shared/share/service.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 
@@ -96,23 +99,75 @@ class FreedoomWelcomePage extends StatelessWidget {
   const FreedoomWelcomePage({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (_) => WelcomeController(FreedoomServices.instance.session),
-    child: BlocBuilder<WelcomeController, WelcomeState>(
-      builder: (context, state) => FreedoomWelcomeView(
-        state: state,
-        onTrial: () async {
-          final controller = context.read<WelcomeController>();
-          if (await controller.startTrial() && context.mounted) {
-            context.go(RouterPath.connect);
-          }
-        },
-        onTelegram: () => context.push(FreedoomPath.telegram),
-        onCode: () => context.push(FreedoomPath.code),
-        onEmail: () => context.push(FreedoomPath.email),
+  Widget build(BuildContext context) => FreedoomAppLinkGate(
+    child: BlocProvider(
+      create: (_) => WelcomeController(FreedoomServices.instance.session),
+      child: BlocBuilder<WelcomeController, WelcomeState>(
+        builder: (context, state) => FreedoomWelcomeView(
+          state: state,
+          onTrial: () async {
+            final controller = context.read<WelcomeController>();
+            if (await controller.startTrial() && context.mounted) {
+              context.go(RouterPath.connect);
+            }
+          },
+          onTelegram: () => context.push(FreedoomPath.telegram),
+          onCode: () => context.push(FreedoomPath.code),
+          onEmail: () => context.push(FreedoomPath.email),
+        ),
       ),
     ),
   );
+}
+
+/// Opens a link that started the App (family link, `freedoomvpn://`) on the
+/// code screen before a session exists; the main shell handles them later.
+class FreedoomAppLinkGate extends StatefulWidget {
+  const FreedoomAppLinkGate({super.key, required this.child, this.share});
+
+  final Widget child;
+  final ShareService? share;
+
+  @override
+  State<FreedoomAppLinkGate> createState() => _FreedoomAppLinkGateState();
+}
+
+class _FreedoomAppLinkGateState extends State<FreedoomAppLinkGate> {
+  late final _share = widget.share ?? ShareService();
+  StreamSubscription<void>? _changes;
+  IncomingAppLink? _active;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes = _share.pendingAppLinksChanged.listen((_) => _drain());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _drain());
+  }
+
+  Future<void> _drain() async {
+    if (!mounted || _active != null) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    final event = _share.claimNextAppLink();
+    if (event == null) return;
+    _active = event;
+    try {
+      await context.push(FreedoomPath.code, extra: event.uri.toString());
+    } finally {
+      _share.finishAppLink(event);
+      _active = null;
+      if (mounted) unawaited(_drain());
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_changes?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class FreedoomWelcomeView extends StatelessWidget {

@@ -43,6 +43,7 @@ class ConnectionTargetPicker extends StatefulWidget {
     required this.raws,
     required this.candidateCount,
     required this.selectionName,
+    this.manageable = false,
   }) : _providerOnly = false,
        _providerSourceId = null;
 
@@ -54,11 +55,16 @@ class ConnectionTargetPicker extends StatefulWidget {
   }) : raws = const [],
        candidateCount = null,
        selectionName = null,
+       manageable = false,
        _providerOnly = true,
        _providerSourceId = sourceId;
 
   final ConnectionSettings settings;
   final ServerCatalog catalog;
+
+  /// OneXray's "Servers" button to the server catalog. FreedoomVPN has no
+  /// catalog to manage, so the App leaves it off.
+  final bool manageable;
   final List<CoreConfigData> raws;
   final int Function(ServerSelection)? candidateCount;
   final String Function(ServerSelection)? selectionName;
@@ -293,7 +299,8 @@ class _ConnectionTargetPickerState extends State<ConnectionTargetPicker> {
               child: Text(l.prototypeCancel),
             ),
           );
-          if (widget._providerOnly) return cancel;
+          // FreedoomVPN: no OneXray server catalog to manage.
+          if (widget._providerOnly || !widget.manageable) return cancel;
           final cancelStyle =
               ShadTheme.of(context).outlineButtonTheme.textStyle ??
               theme.textTheme.labelLarge!;

@@ -76,7 +76,8 @@ class PageEmptyState extends StatelessWidget {
                     icon: const Icon(LucideIcons.plus, size: 18),
                     label: Text(l.prototypeAddServers),
                   ),
-                  if (BackupService.supported) ...[
+                  if (BackupService.supported &&
+                      AppPageDestination.backup.enabled) ...[
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: () =>

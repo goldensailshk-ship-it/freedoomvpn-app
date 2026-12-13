@@ -485,3 +485,23 @@ WidgetKit 负责刷新调度，不承诺 App 退出后持续更新。展示不�
 连接页、托盘与快捷方式复用失败解释；后台入口额外通知。托盘节点不足仅通知、不抢占窗口，
 授权等需处理的问题显示窗口。取消不通知失败，停止/退出失败保留重试入口。
 订阅、Geodata 和清理的事务保护见 [数据管理](data-management.md)，不增加全局错误弹窗。
+
+## FreedoomVPN trims
+
+The App serves only FreedoomVPN subscriptions. OneXray product features stay
+in the code for upstream merges but are switched off:
+
+- `AppPageDestination.freedoomDisabled` pages are not registered as routes:
+  server import and editors, manual groups and order, routing editors and
+  routing data, sharing, subscription editing, backups, the local HTTP API,
+  the Android command receiver and the OneXray updater. Their entry points
+  (Settings backup row, empty-state restore, the target picker's "Servers"
+  button) are hidden.
+- `AppPrimaryDestination.freedoomHidden` tabs (Servers, Routing, Xray) keep
+  their branches but are not shown in the mobile bar or desktop sidebar.
+- Service start does not run `LocalApiService` or the OneXray update check.
+- Incoming links open the FreedoomVPN code screen (`/freedoom/code`), which
+  accepts only FreedoomVPN codes and subscription links; before a session the
+  welcome screen opens them (`FreedoomAppLinkGate`).
+- "Add servers" on the main screen opens the welcome screen without a session
+  and reloads the FreedoomVPN subscription with one.

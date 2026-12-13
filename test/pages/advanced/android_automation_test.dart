@@ -68,9 +68,10 @@ void main() {
         isNot(contains(segment)),
       );
     }
+    // FreedoomVPN: the command receiver is removed on Android too.
     expect(
       buildScopedPageRoutes(desktop: false, android: true).map((r) => r.path),
-      contains(segment),
+      isNot(contains(segment)),
     );
   });
 

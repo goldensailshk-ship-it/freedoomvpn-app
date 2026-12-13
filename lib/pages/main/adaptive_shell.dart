@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/tools/logger.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/main/desktop_window.dart';
 import 'package:onexray/pages/main/menu_actions.dart';
@@ -87,10 +88,9 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
     if (event == null) return;
     _activeAppLink = event;
     try {
-      await context.pushScoped(
-        AppPageDestination.serversImport,
-        extra: event.uri.toString(),
-      );
+      // FreedoomVPN: links open the code screen, which accepts only
+      // FreedoomVPN codes and subscription links.
+      await context.push(FreedoomPath.code, extra: event.uri.toString());
     } catch (_) {
       ygLogger('open incoming share failed');
     } finally {
@@ -303,7 +303,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (final primary in AppPrimaryDestination.values.where(
-                        (p) => p != AppPrimaryDestination.settings,
+                        (p) => p != AppPrimaryDestination.settings && p.visible,
                       ))
                         Expanded(
                           child: Padding(
@@ -497,14 +497,14 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                     AppPrimaryDestination.servers,
                     AppPrimaryDestination.routing,
                   ])
-                    _desktopDestination(context, primary),
+                    if (primary.visible) _desktopDestination(context, primary),
                   const SizedBox(height: 22),
                   _sidebarLabel(context, localizations.navigationSystemAndCore),
                   for (final primary in const [
                     AppPrimaryDestination.tunnel,
                     AppPrimaryDestination.xray,
                   ])
-                    _desktopDestination(context, primary),
+                    if (primary.visible) _desktopDestination(context, primary),
                 ],
               ),
               Column(

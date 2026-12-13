@@ -162,7 +162,7 @@ void main() {
             final navigationBounds = tester.getRect(navigation);
             for (final (destination, label) in [
               (AppPrimaryDestination.tunnel, l.prototypeVpnTunnel),
-              (AppPrimaryDestination.xray, 'Xray'),
+              // FreedoomVPN: the Xray tab is hidden.
             ]) {
               final item = find.byKey(
                 ValueKey('primary-navigation-${destination.name}'),

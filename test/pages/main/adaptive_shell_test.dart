@@ -67,6 +67,7 @@ void main() {
           AppPageDestination.values
               .where(
                 (route) =>
+                    route.enabled &&
                     (AppPlatform.isAndroid ||
                         route != AppPageDestination.androidAutomation) &&
                     (AppPlatform.isDesktop ||
@@ -264,14 +265,14 @@ void main() {
           .size,
       18,
     );
-    router.go('/servers/details');
+    router.go('/tunnel/details');
     await tester.pumpAndSettle();
     await tester.tap(desktopConnect);
     await tester.pumpAndSettle();
     unawaited(router.push<void>('/connect/details'));
     await tester.pumpAndSettle();
     for (final primary in [
-      AppPrimaryDestination.servers,
+      AppPrimaryDestination.tunnel,
       AppPrimaryDestination.connect,
     ]) {
       await tester.tap(
@@ -313,7 +314,11 @@ void main() {
     expect(decoration.borderRadius, BorderRadius.circular(22));
     expect(
       find.descendant(of: navigation, matching: find.byType(InkWell)),
-      findsNWidgets(5),
+      findsNWidgets(
+        AppPrimaryDestination.values
+            .where((p) => p != AppPrimaryDestination.settings && p.visible)
+            .length,
+      ),
     );
     expect(
       find.byKey(const ValueKey('primary-navigation-settings')),
@@ -481,7 +486,8 @@ void main() {
             locale.languageCode == 'fa' ? TextDirection.rtl : TextDirection.ltr,
           );
           final destinations = AppPrimaryDestination.values.where(
-            (primary) => primary != AppPrimaryDestination.settings,
+            (primary) =>
+                primary != AppPrimaryDestination.settings && primary.visible,
           );
           for (final primary in destinations) {
             final destination = find.byKey(
@@ -572,7 +578,7 @@ void main() {
               greaterThan(
                 tester
                     .getCenter(
-                      find.byKey(const ValueKey('primary-navigation-xray')),
+                      find.byKey(const ValueKey('primary-navigation-tunnel')),
                     )
                     .dx,
               ),
@@ -687,7 +693,9 @@ void main() {
           lessThan(50 * scale),
         );
 
-        for (final primary in AppPrimaryDestination.values) {
+        for (final primary in AppPrimaryDestination.values.where(
+          (primary) => primary.visible,
+        )) {
           final destination = find.byKey(
             ValueKey('primary-navigation-${primary.name}'),
           );
@@ -1034,7 +1042,7 @@ void main() {
       await tester.pumpAndSettle();
 
       for (final primary in AppPrimaryDestination.values) {
-        if (primary == AppPrimaryDestination.settings) {
+        if (primary == AppPrimaryDestination.settings || !primary.visible) {
           router.go(primary.rootPath);
         } else {
           await tester.tap(
@@ -1064,7 +1072,7 @@ void main() {
             find.byKey(const ValueKey('primary-mobile-navigation')),
             findsNothing,
           );
-        } else {
+        } else if (primary.visible) {
           expect(
             tester
                 .widget<Semantics>(
