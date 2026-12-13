@@ -81,8 +81,9 @@ class ConnectionResolver {
     Future<void>? cancelled,
   }) async => (await _resolve(settings, custom, cancelled)).entries;
 
-  /// Automatic and source selection prefer sufficient readable ordinary nodes,
-  /// then the first locally readable provider profile by ID within that scope.
+  /// Automatic selection prefers sufficient readable ordinary nodes, then the
+  /// first locally readable provider profile by ID. A source with provider
+  /// profiles always uses its first readable profile (FreedoomVPN).
   /// Cached successful delays rank first; all other candidates rank by ID.
   /// Resolution never starts or waits for a node probe.
   Future<ResolvedConnectionTarget> resolveTarget(
@@ -156,6 +157,21 @@ class ConnectionResolver {
           }
         }
         fail(reason, available);
+      }
+
+      // FreedoomVPN: a source with provider profiles connects through them,
+      // so the panel's routing and DNS are used, never the App-compiled
+      // routing over the source's ordinary node rows. Unreadable profiles
+      // fail the selection instead of falling back to those nodes.
+      if (allowProfiles &&
+          settings.selection.kind == SelectionKind.source &&
+          rows.any(
+            (row) =>
+                row.type == CoreConfigType.Remnawave.name &&
+                _inScope(row, settings.selection),
+          )) {
+        unavailable(ConnectionResolutionFailure.selectionUnavailable);
+        return;
       }
 
       final seen = <int>{};

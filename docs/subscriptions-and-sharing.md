@@ -212,3 +212,7 @@ After a successful sync the connection selection becomes the FreedoomVPN
 source (`ServerSelection.source`, not expert mode), so the App connects through
 the provider profiles without a manual choice; an unchanged selection is not
 written again.
+A source that has provider profiles always connects through its first
+readable profile, even when its ordinary node rows would be enough; the node
+rows only feed lists and latency. An unreadable profile fails the selection
+instead of falling back to App-compiled routing.
