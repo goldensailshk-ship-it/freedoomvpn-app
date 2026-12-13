@@ -9,6 +9,7 @@ import 'package:onexray/pages/main/url.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 
 class LinksState {
   const LinksState({this.busyNumber, this.error, this.done = false});
@@ -20,16 +21,24 @@ class LinksState {
 }
 
 class LinksController extends PageCubit<LinksState> {
-  LinksController(this.session) : super(const LinksState());
+  LinksController(
+    this.session, {
+    this._syncSource = FreedoomSubscriptionSource.sync,
+  }) : super(const LinksState());
 
   final FreedoomSessionService session;
+
+  /// Saves the signed configuration as the App's provider profiles.
+  final Future<void> Function() _syncSource;
+
+  Future<void> syncSource() => _syncSource();
 
   /// Remembers the link for this device and fetches its configuration.
   Future<void> choose(int number) async {
     emit(LinksState(busyNumber: number));
     try {
       await session.chooseLink(number);
-      await session.refreshConfig();
+      await syncSource();
       emit(const LinksState(done: true));
     } on Exception catch (error) {
       emit(LinksState(error: error));

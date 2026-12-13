@@ -10,6 +10,7 @@ import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/pages/shared/widgets/button_progress.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Where to go after the login result.
@@ -49,11 +50,19 @@ class ResultState {
 }
 
 class ResultController extends PageCubit<ResultState> {
-  ResultController(this.session) : super(const ResultState()) {
+  ResultController(
+    this.session, {
+    this._syncSource = FreedoomSubscriptionSource.sync,
+  }) : super(const ResultState()) {
     _loadConfig();
   }
 
   final FreedoomSessionService session;
+
+  /// Saves the signed configuration as the App's provider profiles.
+  final Future<void> Function() _syncSource;
+
+  Future<void> syncSource() => _syncSource();
 
   Future<void> _loadConfig() async {
     try {
@@ -78,7 +87,7 @@ class ResultController extends PageCubit<ResultState> {
           await session.chooseLink(info.links.single.number);
         }
       }
-      await session.refreshConfig();
+      await syncSource();
       emit(state.copyWith(next: const ResultToConnect()));
     } on Exception catch (error) {
       emit(state.copyWith(error: error));

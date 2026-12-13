@@ -1,0 +1,201 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/db/database/database.dart';
+import 'package:onexray/core/db/database/enum.dart';
+import 'package:onexray/core/freedoom/config_payload.dart';
+import 'package:onexray/core/freedoom/constants.dart';
+import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/network/client.dart';
+import 'package:onexray/service/freedoom/api_client.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/servers/subscription/model.dart';
+import 'package:onexray/service/servers/subscription/reader.dart';
+import 'package:onexray/service/servers/subscription/service.dart';
+import 'package:onexray/service/shared/event_bus/service.dart';
+
+Map<String, dynamic> _node(String name, String address, {String? ruRoute}) => {
+  'remarks': name,
+  'dns': {
+    'servers': ['1.1.1.1'],
+  },
+  'inbounds': [
+    {'tag': 'socks', 'protocol': 'socks', 'port': 10808},
+  ],
+  'outbounds': [
+    {
+      'tag': 'proxy',
+      'protocol': 'vless',
+      'settings': {
+        'vnext': [
+          {'address': address, 'port': 443},
+        ],
+      },
+    },
+    {'tag': 'direct', 'protocol': 'freedom'},
+  ],
+  'routing': {
+    'rules': [
+      {
+        'type': 'field',
+        'domain': ['geosite:category-ru'],
+        'outboundTag': ruRoute ?? 'proxy',
+      },
+    ],
+  },
+};
+
+ConfigPayload _payload(List<Map<String, dynamic>> nodes) => ConfigPayload(
+  hwid: 'h',
+  scope: ConfigScope.account,
+  linkNumber: null,
+  issuedAt: DateTime.utc(2026, 12, 13),
+  expiresAt: DateTime.utc(2027, 1, 13),
+  state: SubscriptionState.active,
+  xray: nodes,
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('one route group is named after the brand', () {
+    final content = FreedoomSubscriptionSource.content(
+      _payload([
+        _node('🇷🇺 Moscow', 'n1.example.org'),
+        _node('🇩🇪 Berlin', 'n2.example.org'),
+      ]),
+    );
+    final configs = jsonDecode(content.text) as List;
+    expect(configs, hasLength(1));
+    expect(configs.single['remarks'], FreedoomConstants.appName);
+    expect(
+      (configs.single['routing'] as Map)['balancers'][0]['tag'],
+      FreedoomRouteGroups.balancerTag,
+    );
+    expect(
+      content.userInfo.expireTimestamp,
+      DateTime.utc(2027, 1, 13).millisecondsSinceEpoch ~/ 1000,
+    );
+  });
+
+  test('several route groups are named after their nodes', () {
+    final content = FreedoomSubscriptionSource.content(
+      _payload([
+        _node('A', 'n1.example.org'),
+        _node('B', 'n2.example.org', ruRoute: 'direct'),
+        _node('C', 'n3.example.org'),
+      ]),
+    );
+    final configs = jsonDecode(content.text) as List;
+    expect(configs.map((c) => c['remarks']), ['A, C', 'B']);
+  });
+
+  group('stored source', () {
+    late AppDatabase database;
+    late SubscriptionService service;
+    late Future<FreedoomSourceContent> Function() load;
+    late List<String> downloads;
+
+    setUp(() {
+      final bus = AppEventBus();
+      addTearDown(bus.close);
+      database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      downloads = [];
+      final client = Dio()..httpClientAdapter = _NoDownload(downloads);
+      addTearDown(client.close);
+      service = SubscriptionService.forTesting(
+        database: database,
+        client: NetClient.forTesting(client),
+        configurationReader: SubscriptionConfigurationReader(
+          decode: (text, {ageSecretKey}) async => text,
+          validate: (_) async => '',
+          readNodes: (_) async => throw StateError('ordinary parser'),
+          withFiles: (action) => action(),
+        ),
+        schedulePing: (_) {},
+        readReferences: () => const SubscriptionNodeReferences(),
+        loadFreedoom: () => load(),
+      );
+    });
+
+    test('sync creates and refreshes provider profiles from the API', () async {
+      load = () async => FreedoomSubscriptionSource.content(
+        _payload([_node('A', 'n1.example.org'), _node('B', 'n2.example.org')]),
+      );
+      await FreedoomSubscriptionSource.sync(service);
+
+      final source = (await service.findByUrl(
+        FreedoomConstants.subscriptionSourceUrl,
+      ))!;
+      expect(source.name, FreedoomConstants.appName);
+      expect(source.mode, SubscriptionMode.providerManaged.name);
+      expect(
+        source.expireTimestamp,
+        DateTime.utc(2027, 1, 13).millisecondsSinceEpoch ~/ 1000,
+      );
+      var rows = await database.coreConfigDao.allActiveServerRows();
+      expect(
+        rows
+            .where((row) => row.type == CoreConfigType.Remnawave.name)
+            .map((r) => r.name),
+        [FreedoomConstants.appName],
+      );
+
+      load = () async => FreedoomSubscriptionSource.content(
+        _payload([
+          _node('A', 'n1.example.org'),
+          _node('B', 'n2.example.org', ruRoute: 'direct'),
+        ]),
+      );
+      await FreedoomSubscriptionSource.sync(service);
+      rows = await database.coreConfigDao.allActiveServerRows();
+      expect(
+        rows
+            .where((row) => row.type == CoreConfigType.Remnawave.name)
+            .map((r) => r.name)
+            .toSet(),
+        {'A', 'B'},
+      );
+      expect(await database.subscriptionDao.allRows, hasLength(1));
+      expect(downloads, isEmpty);
+    });
+
+    test('API errors reach the screens unchanged', () async {
+      const error = FreedoomApiException(
+        statusCode: 403,
+        code: 'trial_device_used',
+        message: '',
+      );
+      load = () async => throw error;
+      await expectLater(
+        FreedoomSubscriptionSource.sync(service),
+        throwsA(same(error)),
+      );
+      expect(await database.subscriptionDao.allRows, isEmpty);
+    });
+  });
+}
+
+/// The FreedoomVPN source must never be downloaded as a plain URL.
+class _NoDownload implements HttpClientAdapter {
+  _NoDownload(this.downloads);
+
+  final List<String> downloads;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    downloads.add(options.uri.toString());
+    return ResponseBody.fromString('', 404);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}

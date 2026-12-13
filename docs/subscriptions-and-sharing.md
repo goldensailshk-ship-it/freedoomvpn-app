@@ -194,3 +194,17 @@ Linux 显式复制，不使用邮件回退。标题/主题用显示名称，空�
 抛异常保留具体原因。Linux 复制成功显示两秒 toast 并留在页面，不增加全局分享队列或轮询。
 
 真实提供方、安装包升级、系统分享与输入法等平台检查遵循 [验证边界](validation.md)；自动测试不代替这些验收。
+
+## FreedoomVPN source
+
+The App keeps one subscription source with the URL
+`FreedoomConstants.subscriptionSourceUrl`. It is an identifier, not a download
+address: `SubscriptionService` reads its content through
+`FreedoomSubscriptionSource.load`, which takes the signed configuration from
+the FreedoomVPN API (session, fallback addresses, Ed25519 check) and turns the
+panel's per-node Xray JSON into provider profiles with
+`FreedoomRouteGroups` (panel routing and DNS unchanged, proxy rules led to
+the `fv-auto` balancer). The source is provider-managed; its expiry comes
+from the configuration's `expires_at`. Login screens call
+`FreedoomSubscriptionSource.sync`, which creates the source once and
+refreshes it afterwards.
