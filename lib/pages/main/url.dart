@@ -44,6 +44,7 @@ import 'package:onexray/pages/freedoom/code/page.dart';
 import 'package:onexray/pages/freedoom/email/page.dart';
 import 'package:onexray/pages/freedoom/links/page.dart';
 import 'package:onexray/pages/freedoom/result/page.dart';
+import 'package:onexray/pages/freedoom/servers/page.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/freedoom/telegram/page.dart';
 import 'package:onexray/pages/freedoom/welcome/page.dart';
@@ -147,6 +148,10 @@ abstract final class RouterPath {
                   ? state.extra as TrialTransfer
                   : null,
             ),
+          ),
+          GoRoute(
+            path: 'servers',
+            builder: (_, _) => const FreedoomServersPage(),
           ),
           GoRoute(
             path: 'links',

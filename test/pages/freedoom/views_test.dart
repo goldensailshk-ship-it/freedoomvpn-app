@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/pages/freedoom/code/page.dart';
 import 'package:onexray/pages/freedoom/links/page.dart';
 import 'package:onexray/pages/freedoom/result/page.dart';
+import 'package:onexray/pages/freedoom/servers/page.dart';
 import 'package:onexray/pages/freedoom/welcome/page.dart';
 import 'package:onexray/pages/theme/theme.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
@@ -190,5 +192,53 @@ void main() {
     expect(find.text('Мама'), findsOneWidget);
     await tester.tap(find.text('Мама'));
     expect(chosen, [2]);
+  });
+
+  testWidgets('servers sort by latency and mark the choice', (tester) async {
+    final selected = <String?>[];
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['Москва', 'Берлин', 'Рига', 'Хельсинки'],
+            choice: 'Рига',
+            delays: {
+              'Москва': 300,
+              'Берлин': 80,
+              'Хельсинки': PingDelayConstants.error,
+            },
+          ),
+          onRefresh: _noop,
+          onSelect: selected.add,
+        ),
+      ),
+    );
+    final titles = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.title! as Text).data)
+        .toList();
+    expect(titles, ['Автоматически', 'Берлин', 'Москва', 'Рига', 'Хельсинки']);
+    expect(find.text('80 мс'), findsOneWidget);
+    expect(find.text('нет ответа'), findsOneWidget);
+    await tester.tap(find.text('Берлин'));
+    await tester.tap(find.byKey(const ValueKey('freedoom-server-auto')));
+    expect(selected, ['Берлин', null]);
+  });
+
+  testWidgets('servers without a configuration explain why', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(loaded: true),
+          onRefresh: _noop,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-empty')),
+      findsOneWidget,
+    );
   });
 }

@@ -1107,5 +1107,13 @@
   "fvErrorUnreachable": "Нет связи с FreedoomVPN. Проверьте интернет и попробуйте ещё раз.",
   "fvErrorGeneric": "Что-то пошло не так. Попробуйте ещё раз.",
   "fvErrorConfig": "Ответ сервера не прошёл проверку.",
-  "fvSessionExpired": "Войдите снова."
+  "fvSessionExpired": "Войдите снова.",
+  "fvServersTitle": "Серверы",
+  "fvServersAuto": "Автоматически",
+  "fvServersAutoHint": "Приложение само выбирает самый быстрый сервер",
+  "fvServersRefresh": "Проверить скорость",
+  "fvServersDelay": "{ms} мс",
+  "fvServersNoAnswer": "нет ответа",
+  "fvServersEmpty": "Список серверов появится после входа.",
+  "fvServersApplied": "Применится при следующем подключении"
 }

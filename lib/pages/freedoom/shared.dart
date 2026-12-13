@@ -12,6 +12,7 @@ abstract final class FreedoomPath {
   static const email = '/freedoom/email';
   static const result = '/freedoom/result';
   static const links = '/freedoom/links';
+  static const servers = '/freedoom/servers';
 }
 
 /// Text for an error of the FreedoomVPN API or session.
