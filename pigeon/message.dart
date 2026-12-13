@@ -137,6 +137,24 @@ class BackupLocation {
   final String label;
 }
 
+/// FreedoomVPN: raw device data for the HWID and the device headers.
+/// `deviceId` is ANDROID_ID; the App hashes it before sending anything.
+class FreedoomDeviceInfo {
+  FreedoomDeviceInfo({
+    required this.deviceId,
+    required this.model,
+    required this.osVersion,
+  });
+  final String deviceId;
+  final String model;
+  final String osVersion;
+}
+
+@HostApi()
+abstract class FreedoomDeviceHostApi {
+  FreedoomDeviceInfo read();
+}
+
 @HostApi()
 abstract class FileExportHostApi {
   @asyncCallback

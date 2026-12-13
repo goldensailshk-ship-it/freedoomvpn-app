@@ -235,6 +235,62 @@ class BackupLocation {
   }
 }
 
+/// FreedoomVPN: raw device data for the HWID and the device headers.
+/// `deviceId` is ANDROID_ID; the App hashes it before sending anything.
+class FreedoomDeviceInfo {
+  FreedoomDeviceInfo({
+    required this.deviceId,
+    required this.model,
+    required this.osVersion,
+  });
+
+  String deviceId;
+
+  String model;
+
+  String osVersion;
+
+  List<Object?> _toList() {
+    return <Object?>[deviceId, model, osVersion];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static FreedoomDeviceInfo decode(Object result) {
+    result as List<Object?>;
+    return FreedoomDeviceInfo(
+      deviceId: result[0]! as String,
+      model: result[1]! as String,
+      osVersion: result[2]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! FreedoomDeviceInfo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(deviceId, other.deviceId) &&
+        _deepEquals(model, other.model) &&
+        _deepEquals(osVersion, other.osVersion);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'FreedoomDeviceInfo(deviceId: $deviceId, model: $model, osVersion: $osVersion)';
+  }
+}
+
 class AppleVpnCapabilities {
   AppleVpnCapabilities({
     required this.serviceExclusions,
@@ -539,20 +595,23 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is BackupLocation) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is AppleVpnCapabilities) {
+    } else if (value is FreedoomDeviceInfo) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is NativeLaunchAtLoginResult) {
+    } else if (value is AppleVpnCapabilities) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is PlatformPermissionResult) {
+    } else if (value is NativeLaunchAtLoginResult) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is NativeVpnCommandResult) {
+    } else if (value is PlatformPermissionResult) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is AndroidAppInfo) {
+    } else if (value is NativeVpnCommandResult) {
       buffer.putUint8(141);
+      writeValue(buffer, value.encode());
+    } else if (value is AndroidAppInfo) {
+      buffer.putUint8(142);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -585,14 +644,16 @@ class _PigeonCodec extends StandardMessageCodec {
       case 136:
         return BackupLocation.decode(readValue(buffer)!);
       case 137:
-        return AppleVpnCapabilities.decode(readValue(buffer)!);
+        return FreedoomDeviceInfo.decode(readValue(buffer)!);
       case 138:
-        return NativeLaunchAtLoginResult.decode(readValue(buffer)!);
+        return AppleVpnCapabilities.decode(readValue(buffer)!);
       case 139:
-        return PlatformPermissionResult.decode(readValue(buffer)!);
+        return NativeLaunchAtLoginResult.decode(readValue(buffer)!);
       case 140:
-        return NativeVpnCommandResult.decode(readValue(buffer)!);
+        return PlatformPermissionResult.decode(readValue(buffer)!);
       case 141:
+        return NativeVpnCommandResult.decode(readValue(buffer)!);
+      case 142:
         return AndroidAppInfo.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1248,6 +1309,42 @@ class AndroidAutomationHostApi {
       pigeonVar_channelName,
       isNullValid: true,
     );
+  }
+}
+
+class FreedoomDeviceHostApi {
+  /// Constructor for [FreedoomDeviceHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  FreedoomDeviceHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  Future<FreedoomDeviceInfo> read() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.read$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as FreedoomDeviceInfo;
   }
 }
 

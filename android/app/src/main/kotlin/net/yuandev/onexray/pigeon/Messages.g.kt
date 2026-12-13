@@ -368,6 +368,56 @@ data class BackupLocation (
   }
 }
 
+/**
+ * FreedoomVPN: raw device data for the HWID and the device headers.
+ * `deviceId` is ANDROID_ID; the App hashes it before sending anything.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class FreedoomDeviceInfo (
+  val deviceId: String,
+  val model: String,
+  val osVersion: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): FreedoomDeviceInfo {
+      val deviceId = pigeonVar_list[0] as String
+      val model = pigeonVar_list[1] as String
+      val osVersion = pigeonVar_list[2] as String
+      return FreedoomDeviceInfo(deviceId, model, osVersion)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      deviceId,
+      model,
+      osVersion,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as FreedoomDeviceInfo
+    return MessagesPigeonUtils.deepEquals(this.deviceId, other.deviceId) && MessagesPigeonUtils.deepEquals(this.model, other.model) && MessagesPigeonUtils.deepEquals(this.osVersion, other.osVersion)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.deviceId)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.model)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.osVersion)
+    return result
+  }
+  override fun toString(): String {
+    return "FreedoomDeviceInfo(deviceId=$deviceId, model=$model, osVersion=$osVersion)"
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class AppleVpnCapabilities (
   val serviceExclusions: Boolean,
@@ -637,25 +687,30 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
       }
       137.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          AppleVpnCapabilities.fromList(it)
+          FreedoomDeviceInfo.fromList(it)
         }
       }
       138.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          NativeLaunchAtLoginResult.fromList(it)
+          AppleVpnCapabilities.fromList(it)
         }
       }
       139.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          PlatformPermissionResult.fromList(it)
+          NativeLaunchAtLoginResult.fromList(it)
         }
       }
       140.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
-          NativeVpnCommandResult.fromList(it)
+          PlatformPermissionResult.fromList(it)
         }
       }
       141.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          NativeVpnCommandResult.fromList(it)
+        }
+      }
+      142.toByte() -> {
         (readValue(buffer) as? List<Any?>)?.let {
           AndroidAppInfo.fromList(it)
         }
@@ -697,24 +752,28 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is AppleVpnCapabilities -> {
+      is FreedoomDeviceInfo -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is NativeLaunchAtLoginResult -> {
+      is AppleVpnCapabilities -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is PlatformPermissionResult -> {
+      is NativeLaunchAtLoginResult -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is NativeVpnCommandResult -> {
+      is PlatformPermissionResult -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is AndroidAppInfo -> {
+      is NativeVpnCommandResult -> {
         stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is AndroidAppInfo -> {
+        stream.write(142)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1386,6 +1445,37 @@ interface AndroidAutomationHostApi {
                 reply.reply(MessagesPigeonUtils.wrapResult(null))
               }
             }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/** Generated interface from Pigeon that represents a handler of messages from Flutter. */
+interface FreedoomDeviceHostApi {
+  fun read(): FreedoomDeviceInfo
+
+  companion object {
+    /** The codec used by FreedoomDeviceHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+    /** Sets up an instance of `FreedoomDeviceHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: FreedoomDeviceHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.read$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.read())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
