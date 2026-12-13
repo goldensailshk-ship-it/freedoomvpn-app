@@ -39,7 +39,16 @@ import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/shared/widgets/adaptive_dialog.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/pages/theme/color.dart';
+import 'package:onexray/core/freedoom/api_models.dart';
+import 'package:onexray/pages/freedoom/code/page.dart';
+import 'package:onexray/pages/freedoom/email/page.dart';
+import 'package:onexray/pages/freedoom/links/page.dart';
+import 'package:onexray/pages/freedoom/result/page.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
+import 'package:onexray/pages/freedoom/telegram/page.dart';
+import 'package:onexray/pages/freedoom/welcome/page.dart';
 import 'package:onexray/pages/launch/setup/page.dart';
+import 'package:onexray/service/launch/bootstrap.dart';
 import 'package:onexray/pages/servers/import/page.dart';
 import 'package:onexray/pages/servers/page.dart';
 import 'package:onexray/pages/servers/details.dart';
@@ -108,6 +117,41 @@ abstract final class RouterPath {
             state.extra is List<String> ? null : RouterPath.setup,
         builder: (_, state) =>
             DirectRegionsPage(selectedCodes: state.extra as List<String>),
+      ),
+      // FreedoomVPN: device trial and logins. The welcome leads to the main
+      // screen when a session already exists.
+      GoRoute(
+        path: FreedoomPath.welcome,
+        redirect: (_, state) async =>
+            state.uri.path == FreedoomPath.welcome &&
+                await LaunchBootstrapService.hasFreedoomSession()
+            ? RouterPath.connect
+            : null,
+        builder: (_, _) => const FreedoomWelcomePage(),
+        routes: [
+          GoRoute(
+            path: 'telegram',
+            builder: (_, _) => const FreedoomTelegramPage(),
+          ),
+          GoRoute(path: 'code', builder: (_, _) => const FreedoomCodePage()),
+          GoRoute(path: 'email', builder: (_, _) => const FreedoomEmailPage()),
+          GoRoute(
+            path: 'result',
+            builder: (_, state) => FreedoomResultPage(
+              transfer: state.extra is TrialTransfer
+                  ? state.extra as TrialTransfer
+                  : null,
+            ),
+          ),
+          GoRoute(
+            path: 'links',
+            redirect: (_, state) => state.extra is List<SubscriptionLink>
+                ? null
+                : FreedoomPath.welcome,
+            builder: (_, state) =>
+                FreedoomLinksPage(links: state.extra as List<SubscriptionLink>),
+          ),
+        ],
       ),
       GoRoute(path: RouterPath.privacy, redirect: (_, _) => RouterPath.setup),
       GoRoute(path: RouterPath.firstRun, redirect: (_, _) => RouterPath.setup),

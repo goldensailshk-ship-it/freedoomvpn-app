@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/constants/preferences.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/launch/route.dart';
 import 'package:onexray/pages/main/url.dart';
 import 'package:onexray/service/launch/bootstrap.dart';
@@ -52,7 +53,9 @@ void main() {
         await preferences.saveThemeCode('dark');
         await preferences.saveLanguageCode('en');
 
-        final destination = await LaunchBootstrapService().resolveDestination();
+        final destination = await LaunchBootstrapService(
+          hasFreedoomSession: () async => true,
+        ).resolveDestination();
 
         expect(destination, scenario.destination);
         expect(
@@ -73,6 +76,17 @@ void main() {
       },
     );
   }
+
+  test('without a FreedoomVPN session the App opens the welcome', () async {
+    final preferences = PreferencesKey();
+    await preferences.savePrivacyAccepted(true);
+    await preferences.saveFirstRun(false);
+    final destination = await LaunchBootstrapService(
+      hasFreedoomSession: () async => false,
+    ).resolveDestination();
+    expect(destination, LaunchDestination.freedoom);
+    expect(destination.route, FreedoomPath.welcome);
+  });
 }
 
 final class _Preferences extends InMemorySharedPreferencesAsync {
