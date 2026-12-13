@@ -272,6 +272,30 @@ void main() {
     },
   );
 
+  test('a source with profiles uses them even with enough nodes', () async {
+    final resolver = _oneShot([
+      _profile(5).copyWith(data: const Value('bad')),
+      _profile(6),
+      _row(30).copyWith(subId: 7),
+      _row(31).copyWith(subId: 7),
+    ]);
+    final target = await resolver.resolveTarget(
+      ConnectionSettings(selection: const ServerSelection.source(7)),
+    );
+    expect(target.entries, isEmpty);
+    expect(target.profile?.id, 6);
+
+    await expectLater(
+      _oneShot([
+        _profile(5).copyWith(data: const Value('bad')),
+        _row(30).copyWith(subId: 7),
+      ]).resolveTarget(
+        ConnectionSettings(selection: const ServerSelection.source(7)),
+      ),
+      _fails(ConnectionResolutionFailure.selectionUnavailable),
+    );
+  });
+
   test(
     'fixed failed nodes remain fixed; fixed and Raw never acquire a provider',
     () async {
