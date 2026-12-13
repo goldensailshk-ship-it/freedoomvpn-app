@@ -1,0 +1,51 @@
+name: Publish CI report
+description: >-
+  Commits a report file to the `ci-reports` branch (reports/<name>), creating
+  the branch if needed. Needs `contents: write`.
+inputs:
+  file:
+    description: Report file to publish
+    required: true
+  name:
+    description: File name under reports/ (branch slashes become dashes)
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        REPORT_FILE: ${{ inputs.file }}
+        REPORT_NAME: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "$REPORT_FILE" ]; then
+          printf '# Report missing\n\nThe job stopped before writing %s.\nRun: %s/%s/actions/runs/%s\n' \
+            "$REPORT_NAME" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$REPORT_FILE"
+        fi
+        name="${REPORT_NAME//\//-}"
+        dir="$RUNNER_TEMP/ci-reports"
+        rm -rf "$dir"
+        url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+        for attempt in 1 2 3 4 5; do
+          rm -rf "$dir"
+          if git clone --quiet --depth 1 --branch ci-reports "$url" "$dir" 2>/dev/null; then
+            :
+          else
+            git init --quiet "$dir"
+            git -C "$dir" checkout --quiet --orphan ci-reports
+            git -C "$dir" remote add origin "$url"
+          fi
+          mkdir -p "$dir/reports"
+          cp "$REPORT_FILE" "$dir/reports/$name"
+          printf '\nRun: %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$dir/reports/$name"
+          git -C "$dir" add reports
+          git -C "$dir" -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "report: $name" || exit 0
+          if git -C "$dir" push --quiet origin ci-reports; then
+            exit 0
+          fi
+          sleep $((attempt * 3))
+        done
+        echo "::warning::Could not publish the report to ci-reports"

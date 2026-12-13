@@ -1,0 +1,237 @@
+# FreedoomVPN dev toolchain for work branches.
+#
+# The developer (Claude) writes code without a local Flutter/Pub/Go toolchain.
+# On every push to a work branch this workflow:
+#   1. runs `flutter pub get`, code generation and `dart format`, and commits
+#      the results back to the branch (pubspec.lock, generated sources,
+#      formatting) as "chore(bot): ...";
+#   2. runs the Validate checks (layer rules, analyze, native model contract,
+#      tests) and writes a report to the branch `ci-reports`, file
+#      reports/<branch>.md, so results are readable with git alone;
+#   3. if the head commit message contains "[android]", builds the signed
+#      Android APKs and adds that result to the report.
+# Commits pushed by this workflow do not trigger workflows again (GitHub rule
+# for GITHUB_TOKEN), so there is no loop. Validate on the pull request stays
+# the check that gates merging.
+
+name: Dev toolchain
+
+on:
+  push:
+    branches:
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "ci/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-toolchain-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: r30
+  LIBXRAY_REF: 69def19be2028c4f7f2b638dc46c359808bae525
+  LIBXRAY_ANDROID_API: "24"
+
+jobs:
+  dart:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Setup Flutter
+        uses: ./.github/actions/setup-flutter
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang pkg-config libgtk-3-dev libx11-dev libxi-dev
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Prepare generated asset paths
+        run: |
+          mkdir -p assets/dat
+          touch assets/dat/{geoip.dat,geoip.json,geosite.dat,geosite.json,timestamp.txt}
+
+      - name: Generate sources
+        run: |
+          flutter gen-l10n
+          dart run tool/generate_pigeon.dart
+          dart run build_runner build
+          dart run tool/ffigen.dart
+
+      - name: Format
+        run: |
+          find lib test tool -name '*.dart' \
+            ! -name '*.g.dart' \
+            ! -path 'lib/gen/*' \
+            ! -path 'lib/l10n/*' \
+            ! -path 'lib/core/pigeon/messages.g.dart' \
+            ! -path 'lib/core/ffi/generated_bindings.dart' \
+            -print0 | xargs -0 dart format
+
+      - name: Commit tool results
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!assets/dat'
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git diff --cached --stat
+            git commit -m "chore(bot): pub get, generated sources, dart format"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Checks
+        id: checks
+        continue-on-error: true
+        run: |
+          python tool/ci/report.py "$RUNNER_TEMP/dart.md" \
+            "Dev toolchain: ${GITHUB_REF_NAME} @ $(git rev-parse --short HEAD)" -- \
+            "Self-check::python tests/check_app.py" \
+            "Layer dependencies::dart run tool/check_layer_dependencies.dart" \
+            "Analyze::flutter analyze" \
+            "Native JSON model contract::dart run tool/check_native_model_contract.dart" \
+            "Test::flutter test --reporter failures-only"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dart-report
+          path: ${{ runner.temp }}/dart.md
+          if-no-files-found: warn
+
+      - name: Publish report
+        if: always()
+        uses: ./.github/actions/publish-report
+        with:
+          file: ${{ runner.temp }}/dart.md
+          name: ${{ github.ref_name }}.md
+
+      - name: Fail on check errors
+        if: steps.checks.outcome == 'failure'
+        run: exit 1
+
+  android:
+    needs: dart
+    if: contains(github.event.head_commit.message, '[android]')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: OneXray
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.dart.outputs.sha }}
+          path: OneXray
+
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: ${{ env.LIBXRAY_REF }}
+          path: libXray
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "27"
+          check-latest: true
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+          cache-dependency-path: libXray/go.sum
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.x"
+          enable-cache: false
+
+      - name: Setup Flutter
+        uses: ./OneXray/.github/actions/setup-flutter
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang pkg-config libgtk-3-dev libx11-dev libxi-dev
+
+      - name: Setup Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+
+      - name: Restore keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          mkdir -p android/keystore
+          echo "$KEYSTORE_B64" | base64 -d > android/keystore/upload.jks
+          cat > android/keystore/keystore.properties <<EOF
+          storeFile=../keystore/upload.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          EOF
+
+      - name: Build
+        id: build
+        continue-on-error: true
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          python tool/ci/report.py "$RUNNER_TEMP/android.md" \
+            "Android build: ${GITHUB_REF_NAME} @ $(git rev-parse --short HEAD)" -- \
+            "Android APK::uv run --project build_scripts python build_scripts/main.py OneXray android"
+
+      - name: Upload APKs
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk-dev
+          path: |
+            output/FreedoomVPN-*-android-*.apk
+            output/FreedoomVPN-*-android.sha256
+          retention-days: 7
+
+      - name: Publish report
+        if: always()
+        uses: ./OneXray/.github/actions/publish-report
+        with:
+          file: ${{ runner.temp }}/android.md
+          name: ${{ github.ref_name }}.android.md
+
+      - name: Fail on build errors
+        if: steps.build.outcome == 'failure'
+        run: exit 1
