@@ -11,6 +11,7 @@ import 'package:onexray/pages/shared/widgets/button_progress.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 
 class WelcomeState {
   const WelcomeState({
@@ -43,11 +44,19 @@ class WelcomeState {
 }
 
 class WelcomeController extends PageCubit<WelcomeState> {
-  WelcomeController(this.session) : super(const WelcomeState()) {
+  WelcomeController(
+    this.session, {
+    this._syncSource = FreedoomSubscriptionSource.sync,
+  }) : super(const WelcomeState()) {
     _loadConfig();
   }
 
   final FreedoomSessionService session;
+
+  /// Saves the signed configuration as the App's provider profiles.
+  final Future<void> Function() _syncSource;
+
+  Future<void> syncSource() => _syncSource();
 
   Future<void> _loadConfig() async {
     try {
@@ -62,7 +71,8 @@ class WelcomeController extends PageCubit<WelcomeState> {
   Future<bool> startTrial() async {
     emit(state.copyWith(trialBusy: true, clearError: true));
     try {
-      await session.startDeviceTrial();
+      // Without a session the source download starts the device trial.
+      await syncSource();
       emit(state.copyWith(trialBusy: false));
       return true;
     } on FreedoomApiException catch (error) {

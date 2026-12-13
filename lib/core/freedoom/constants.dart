@@ -9,6 +9,12 @@ class FreedoomConstants {
   /// nodes run the same version (checked 13.12.2026).
   static const xrayVersion = '26.11.9';
 
+  /// Identifier of the App's subscription source in the OneXray database.
+  /// Not downloaded directly: the content comes from the signed
+  /// configuration through the API client and its fallback addresses.
+  static const subscriptionSourceUrl =
+      'https://api.freedoomnetwork.org/api/v1/app/subscription-config';
+
   /// Own deep link scheme; third-party schemes are not handled.
   static const scheme = 'freedoomvpn';
 

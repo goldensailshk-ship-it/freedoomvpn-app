@@ -14,6 +14,7 @@ import 'package:onexray/core/pigeon/model.dart';
 import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/service/advanced/xray/data_update/state.dart';
 import 'package:onexray/service/connect/settings.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/shared/db/config_writer.dart';
 import 'package:onexray/service/shared/event_bus/service.dart';
 import 'package:onexray/service/shared/in_flight_operations.dart';
@@ -97,6 +98,7 @@ class SubscriptionService {
     : _databaseOverride = null,
       _loadRowsOverride = null,
       _configurationReaderOverride = null,
+      _freedoomOverride = null,
       _client = NetClient(),
       _pingOverride = null {
     referenceReader = _storedReferences;
@@ -110,7 +112,9 @@ class SubscriptionService {
     SubscriptionConfigurationReader? configurationReader,
     required void Function(int) schedulePing,
     SubscriptionReferenceReader? readReferences,
+    Future<FreedoomSourceContent> Function()? loadFreedoom,
   }) : _databaseOverride = database,
+       _freedoomOverride = loadFreedoom,
        _loadRowsOverride = loadRows,
        _configurationReaderOverride = configurationReader,
        _client = client ?? NetClient(),
@@ -123,6 +127,7 @@ class SubscriptionService {
   final Future<SubscriptionLoadResult> Function(SubscriptionInput)?
   _loadRowsOverride;
   final SubscriptionConfigurationReader? _configurationReaderOverride;
+  final Future<FreedoomSourceContent> Function()? _freedoomOverride;
   final void Function(int)? _pingOverride;
   final _generations = <int, int>{};
   final _refreshes = <int, _PendingSubscriptionRefresh>{};
@@ -691,40 +696,41 @@ class SubscriptionService {
     if (loadRows != null) {
       return save(await loadRows(input));
     }
-    final ageContext = input.normalizedAgeContext;
-
-    final Response<String> response;
-    try {
-      response = await _client.getTextResponse(
-        input.url,
-        httpsOnly: true,
-        requestHeaders: DownloadRequestHeaders(
-          userAgent: input.normalizedUserAgent,
-          agePublicKey: ageContext?.publicKey,
-          hwid: input.hwidEnabled ? input.hwid : null,
-        ),
-      );
-    } catch (error) {
-      if (error is DioException) {
-        final denied = _hwidErrorStatus(error.response?.headers);
-        if (denied != null) return fail(denied);
+    final String body;
+    final List<String>? routingHeaders;
+    final SubscriptionUserInfo? userInfo;
+    if (FreedoomSubscriptionSource.isSource(input.url)) {
+      // FreedoomVPN: signed configuration from the API, not a plain download.
+      try {
+        final content =
+            await (_freedoomOverride ?? FreedoomSubscriptionSource.load)();
+        body = content.text;
+        userInfo = content.userInfo;
+      } catch (error) {
+        return fail(SubscriptionUpdateResult.downloadFailed, error: error);
       }
-      return fail(SubscriptionUpdateResult.downloadFailed, error: error);
+      routingHeaders = null;
+    } else {
+      final downloaded = await _download(input);
+      if (downloaded.$1 case final SubscriptionUpdateResult status) {
+        return fail(status, error: downloaded.$2);
+      }
+      final response = downloaded.$3!;
+      body = response.data ?? '';
+      routingHeaders = response.headers['routing'];
+      userInfo = SubscriptionUserInfo.parse(
+        response.headers['subscription-userinfo']?.join(';'),
+        updatedAt: DateTime.now(),
+      );
     }
-    final denied = _hwidErrorStatus(response.headers);
-    if (denied != null) return fail(denied);
-    final userInfo = SubscriptionUserInfo.parse(
-      response.headers['subscription-userinfo']?.join(';'),
-      updatedAt: DateTime.now(),
-    );
     var saving = false;
     try {
       final reader =
           _configurationReaderOverride ?? SubscriptionConfigurationReader();
       return await reader.readAndSave(
-        response.data ?? '',
+        body,
         input,
-        routingHeaders: response.headers['routing'],
+        routingHeaders: routingHeaders,
         confirmOrdinary: confirmOrdinary,
         save: (result) {
           saving = true;
@@ -758,6 +764,42 @@ class SubscriptionService {
       }
       return fail(SubscriptionUpdateResult.invalidContent, error: error);
     }
+  }
+
+  /// (status on failure, error, response on success).
+  Future<(SubscriptionUpdateResult?, Object?, Response<String>?)> _download(
+    SubscriptionInput input,
+  ) async {
+    final ageContext = input.normalizedAgeContext;
+    final Response<String> response;
+    try {
+      response = await _client.getTextResponse(
+        input.url,
+        httpsOnly: true,
+        requestHeaders: DownloadRequestHeaders(
+          userAgent: input.normalizedUserAgent,
+          agePublicKey: ageContext?.publicKey,
+          hwid: input.hwidEnabled ? input.hwid : null,
+        ),
+      );
+    } catch (error) {
+      if (error is DioException) {
+        final denied = _hwidErrorStatus(error.response?.headers);
+        if (denied != null) return (denied, null, null);
+      }
+      return (SubscriptionUpdateResult.downloadFailed, error, null);
+    }
+    final denied = _hwidErrorStatus(response.headers);
+    if (denied != null) return (denied, null, null);
+    return (null, null, response);
+  }
+
+  /// The stored source with exactly [url], if any.
+  Future<SubscriptionData?> findByUrl(String url) async {
+    for (final row in await _database.subscriptionDao.allRows) {
+      if (row.url == url) return row;
+    }
+    return null;
   }
 
   static SubscriptionUpdateResult? _hwidErrorStatus(Headers? headers) {
