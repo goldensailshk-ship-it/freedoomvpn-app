@@ -600,11 +600,11 @@ void main() {
         await tester.tap(dns);
         await tester.pump();
         await tester.tap(
-          find.byKey(const ValueKey('primary-navigation-servers')),
+          find.byKey(const ValueKey('primary-navigation-connect')),
         );
         if (returnToTunnel) {
           await tester.pumpAndSettle();
-          expect(find.text('servers'), findsOneWidget);
+          expect(find.text('connect'), findsOneWidget);
           await tester.tap(
             find.byKey(const ValueKey('primary-navigation-tunnel')),
           );
@@ -614,7 +614,7 @@ void main() {
         read.complete();
         await tester.pumpAndSettle();
         expect(find.text('DNS detail'), findsNothing);
-        expect(returnToTunnel ? dns : find.text('servers'), findsOneWidget);
+        expect(returnToTunnel ? dns : find.text('connect'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();

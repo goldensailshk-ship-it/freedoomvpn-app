@@ -133,6 +133,7 @@ void main() {
                                   )
                                   .length,
                           selectionName: scopeName,
+                          manageable: true,
                         ),
                 );
                 completions++;

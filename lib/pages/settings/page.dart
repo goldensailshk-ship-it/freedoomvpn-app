@@ -125,7 +125,8 @@ class SettingsPage extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   dividerIndent: 0,
                   children: [
-                    if (BackupService.supported)
+                    if (BackupService.supported &&
+                        AppPageDestination.backup.enabled)
                       SettingsBackupSummaryRow(
                         minHeight: rowHeight,
                         contentPadding: rowPadding,

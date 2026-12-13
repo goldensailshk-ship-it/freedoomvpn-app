@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/adaptive_shell.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/main/modal_route_observer.dart';
@@ -38,6 +39,17 @@ void main() {
       initialLocation: '/connect',
       observers: [modalObserver],
       routes: [
+        // FreedoomVPN: links open the code screen outside the tabs.
+        GoRoute(
+          path: FreedoomPath.code,
+          builder: (_, state) => _ImportDraftPage(
+            input: state.extra! as String,
+            onOpened: (input) {
+              importCount++;
+              received.add(input);
+            },
+          ),
+        ),
         StatefulShellRoute.indexedStack(
           builder: (_, _, shell) => AdaptiveMainShell(
             navigationShell: shell,
@@ -56,18 +68,6 @@ void main() {
                   GoRoute(
                     path: primary.rootPath,
                     builder: (_, _) => const Text('home'),
-                    routes: [
-                      GoRoute(
-                        path: AppPageDestination.serversImport.segment,
-                        builder: (_, state) => _ImportDraftPage(
-                          input: state.extra! as String,
-                          onOpened: (input) {
-                            importCount++;
-                            received.add(input);
-                          },
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
@@ -110,7 +110,7 @@ void main() {
     expect(importCount, 2);
 
     // A manually opened import must finish before the cached link opens.
-    unawaited(router.push('/connect/servers-import', extra: 'manual'));
+    unawaited(router.push(FreedoomPath.code, extra: 'manual'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('import-draft')),

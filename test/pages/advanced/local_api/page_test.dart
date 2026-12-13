@@ -88,11 +88,11 @@ void _viewport(WidgetTester tester, [Size size = const Size(1160, 950)]) {
 }
 
 void main() {
-  test('local API routes exist only on desktop within the shared registry', () {
+  test('FreedoomVPN registers no local API route on any platform', () {
     final desktop = buildScopedPageRoutes(desktop: true);
     final mobile = buildScopedPageRoutes(desktop: false);
     final segment = AppPageDestination.localApi.segment;
-    expect(desktop.where((route) => route.path == segment), hasLength(1));
+    expect(desktop.where((route) => route.path == segment), isEmpty);
     expect(mobile.where((route) => route.path == segment), isEmpty);
     expect(
       mobile.where((route) => route.path == AppPageDestination.ping.segment),

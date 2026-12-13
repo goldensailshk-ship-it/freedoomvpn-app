@@ -804,29 +804,11 @@ void main() {
       expect(coordinator.saved.encode(), before);
       expect(coordinator.applyCount, 0);
       expect(router.canPop(), isFalse);
+      // FreedoomVPN: the picker offers no OneXray server catalog.
       await tester.tap(find.text('location-action'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Servers'));
-      await tester.pumpAndSettle();
-      expect(
-        GoRouterState.of(tester.element(find.text('servers-browser'))).uri.path,
-        '/connect/servers',
-      );
-      expect(router.canPop(), true);
-      await tester.tap(find.text('servers-browser'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('use-group'));
-      await tester.pumpAndSettle();
-      expect(
-        GoRouterState.of(tester.element(find.text('use-group'))).uri.path,
-        '/connect/server-group',
-      );
-      expect(find.text('use-group'), findsOneWidget);
-      expect(coordinator.saved.connection.expert, false);
-      router.pop();
-      await tester.pumpAndSettle();
-      expect(find.text('servers-browser'), findsOneWidget);
-      router.pop();
+      expect(find.widgetWithText(OutlinedButton, 'Servers'), findsNothing);
+      await tester.tap(find.widgetWithText(ShadButton, 'Cancel'));
       await tester.pumpAndSettle();
       expect(find.text('connection-home'), findsOneWidget);
       expect(router.canPop(), false);

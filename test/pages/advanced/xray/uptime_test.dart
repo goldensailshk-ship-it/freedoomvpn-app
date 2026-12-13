@@ -191,7 +191,8 @@ void main() {
       expect(find.text('tunnel-content'), findsOneWidget);
       expect(controller.state.uptime, '0:01:01');
 
-      await tester.tap(find.byKey(const ValueKey('primary-navigation-xray')));
+      // FreedoomVPN hides the Xray tab; its branch is still reachable.
+      router.go(AppPrimaryDestination.xray.rootPath);
       await tester.pumpAndSettle();
       expect(controller.state.uptime, '0:01:04');
 

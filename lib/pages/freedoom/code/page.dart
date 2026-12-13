@@ -64,14 +64,18 @@ class CodeController extends PageCubit<CodeState> {
 
 /// Family member: code, QR or subscription link from the payer.
 class FreedoomCodePage extends StatefulWidget {
-  const FreedoomCodePage({super.key});
+  const FreedoomCodePage({super.key, this.initial});
+
+  /// Link that opened the App (`freedoomvpn://`, family link); filled in for
+  /// the user to confirm.
+  final String? initial;
 
   @override
   State<FreedoomCodePage> createState() => _FreedoomCodePageState();
 }
 
 class _FreedoomCodePageState extends State<FreedoomCodePage> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initial);
 
   @override
   void dispose() {
