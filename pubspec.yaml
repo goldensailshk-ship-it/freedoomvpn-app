@@ -87,6 +87,7 @@ dependencies:
   window_manager: ^0.7.2
   macos_window_utils: ^1.9.1
   win32: ^6.4.0
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
