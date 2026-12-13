@@ -52,6 +52,7 @@ jobs:
           python-version: "3.x"
 
       - name: Setup Flutter
+        id: flutter
         uses: ./.github/actions/setup-flutter
 
       - name: Install native build dependencies
@@ -61,6 +62,7 @@ jobs:
             clang pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Install dependencies
+        id: pub
         run: flutter pub get
 
       - name: Prepare generated asset paths
@@ -69,6 +71,7 @@ jobs:
           touch assets/dat/{geoip.dat,geoip.json,geosite.dat,geosite.json,timestamp.txt}
 
       - name: Generate sources
+        id: generate
         run: |
           flutter gen-l10n
           dart run tool/generate_pigeon.dart
@@ -76,6 +79,7 @@ jobs:
           dart run tool/ffigen.dart
 
       - name: Format
+        id: format
         run: |
           find lib test tool -name '*.dart' \
             ! -name '*.g.dart' \
@@ -88,6 +92,7 @@ jobs:
       - name: Commit tool results
         id: commit
         run: |
+          exec > >(tee "$RUNNER_TEMP/commit.log") 2>&1
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A -- . ':!assets/dat'
@@ -111,6 +116,30 @@ jobs:
             "Analyze::flutter analyze" \
             "Native JSON model contract::dart run tool/check_native_model_contract.dart" \
             "Test::flutter test --reporter failures-only"
+
+      - name: Report a stop before the checks
+        if: always()
+        env:
+          OUTCOMES: >-
+            flutter=${{ steps.flutter.outcome }}
+            pub=${{ steps.pub.outcome }}
+            generate=${{ steps.generate.outcome }}
+            format=${{ steps.format.outcome }}
+            commit=${{ steps.commit.outcome }}
+            checks=${{ steps.checks.outcome }}
+        run: |
+          if [ ! -f "$RUNNER_TEMP/dart.md" ]; then
+            {
+              echo "# Dev toolchain stopped: ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+              echo
+              for item in $OUTCOMES; do echo "- ${item}"; done
+              echo
+              echo "ИТОГ: ОШИБКА — остановка до проверок"
+              if [ -f "$RUNNER_TEMP/commit.log" ]; then
+                echo; echo '```'; tail -60 "$RUNNER_TEMP/commit.log"; echo '```'
+              fi
+            } > "$RUNNER_TEMP/dart.md"
+          fi
 
       - name: Upload report
         if: always()
