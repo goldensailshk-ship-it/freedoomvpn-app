@@ -101,6 +101,17 @@ class MockApiTest(unittest.TestCase):
         status, cfg = self.call("GET", "/app/subscription-config?link=2", token=tokens["access_token"])
         self.assertEqual(_open(cfg["config"])["link_n"], 2)
 
+    def test_refresh_and_logout(self):
+        _, tokens = self.call("POST", "/auth/email/verify", {"email": "a@b.c", "code": "123456"})
+        status, fresh = self.call("POST", "/auth/refresh", {"refresh_token": tokens["refresh_token"]})
+        self.assertEqual(status, 200)
+        status, _ = self.call("POST", "/auth/refresh", {"refresh_token": "bad"})
+        self.assertEqual(status, 401)
+        status, _ = self.call("POST", "/auth/logout", {}, token=fresh["access_token"])
+        self.assertEqual(status, 200)
+        status, _ = self.call("GET", "/subscription", token=fresh["access_token"])
+        self.assertEqual(status, 401)
+
     def test_pause_state(self):
         self.call("POST", "/mock/state", {"sub_status": "paused"}, prefix="")
         _, body = self.call("POST", "/app/trial", {"hwid": "dev-9"})

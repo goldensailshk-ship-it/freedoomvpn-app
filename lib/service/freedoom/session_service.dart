@@ -1,0 +1,371 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:onexray/core/freedoom/api_models.dart';
+import 'package:onexray/core/freedoom/config_payload.dart';
+import 'package:onexray/core/freedoom/device_identity.dart';
+import 'package:onexray/core/freedoom/endpoints.dart';
+import 'package:onexray/core/freedoom/signed_payload.dart';
+import 'package:onexray/service/freedoom/api_client.dart';
+import 'package:onexray/service/freedoom/store.dart';
+
+/// The link is not a FreedoomVPN subscription link.
+class ForeignLinkException implements Exception {
+  const ForeignLinkException();
+
+  @override
+  String toString() => 'ForeignLinkException';
+}
+
+/// A configuration was refused: bad signature, other device or expired.
+class ConfigRejectedException implements Exception {
+  const ConfigRejectedException(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'ConfigRejectedException($reason)';
+}
+
+/// The login is no longer valid; the user has to log in again.
+class SessionExpiredException implements Exception {
+  const SessionExpiredException();
+
+  @override
+  String toString() => 'SessionExpiredException';
+}
+
+/// What the App knows about the current FreedoomVPN session.
+class FreedoomSession {
+  const FreedoomSession({
+    this.tokens,
+    this.linkNumber,
+    this.trialExpiresAt,
+    this.config,
+  });
+
+  final ApiTokens? tokens;
+
+  /// Link chosen on this device (accounts with several links).
+  final int? linkNumber;
+
+  /// End of the device trial, if this device has one.
+  final DateTime? trialExpiresAt;
+
+  /// Last verified configuration, usable offline until it expires.
+  final ConfigPayload? config;
+
+  TokenScope? get scope => tokens?.scope;
+
+  /// Logged in through Telegram or email, or with a family link.
+  bool get isLoggedIn =>
+      scope == TokenScope.account || scope == TokenScope.link;
+
+  bool get isEmpty => tokens == null && config == null;
+}
+
+/// FreedoomVPN session: device trial, logins, links and signed configs.
+///
+/// Every configuration is checked before it is stored or used: signature
+/// (built-in keys), device (HWID) and expiry. Tokens and the signed config
+/// live in [FreedoomStore] (encrypted on the device).
+class FreedoomSessionService {
+  FreedoomSessionService({
+    required this.api,
+    required this.store,
+    required this.device,
+    required this.signingKeys,
+    required this.endpoints,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  final FreedoomApiClient api;
+  final FreedoomStore store;
+  final Future<DeviceIdentity> Function() device;
+  final Map<String, Uint8List> Function() signingKeys;
+  final FreedoomEndpoints Function() endpoints;
+  final DateTime Function() _now;
+
+  static const _tokensKey = 'tokens';
+  static const _linkKey = 'link_n';
+  static const _trialKey = 'trial_expires_at';
+  static const _configKey = 'config';
+
+  /// Reads the stored session; a stored config that no longer checks out
+  /// (other device, expired, unknown key) is dropped.
+  Future<FreedoomSession> load() async {
+    final tokens = _decodeTokens(await store.read(_tokensKey));
+    final link = int.tryParse(await store.read(_linkKey) ?? '');
+    final trial = DateTime.tryParse(await store.read(_trialKey) ?? '');
+    ConfigPayload? config;
+    final raw = await store.read(_configKey);
+    if (raw != null) {
+      try {
+        config = await _verify(jsonDecode(raw));
+      } on ConfigRejectedException {
+        await store.write(_configKey, null);
+      } on FormatException {
+        await store.write(_configKey, null);
+      }
+    }
+    return FreedoomSession(
+      tokens: tokens,
+      linkNumber: link,
+      trialExpiresAt: trial?.toUtc(),
+      config: config,
+    );
+  }
+
+  /// `GET /app/config`; applies a newer signed endpoint list from it.
+  Future<AppRemoteConfig> remoteConfig() async {
+    final json = await api.send('GET', '/app/config');
+    final config = AppRemoteConfig.fromJson(json);
+    api.applySignedEndpoints(config.endpointsEnvelope);
+    return config;
+  }
+
+  /// Device trial without login (`POST /app/trial`). On a reinstall the
+  /// backend continues the same trial; a used-up trial is a
+  /// [FreedoomApiException] with code `trial_device_used`.
+  Future<ConfigPayload> startDeviceTrial() async {
+    final json = await api.send(
+      'POST',
+      '/app/trial',
+      body: await _deviceBody(),
+    );
+    final config = await _acceptConfig(json['config']);
+    await _saveTokens(json['tokens']);
+    final expires = json['trial_expires_at'];
+    if (expires is String && DateTime.tryParse(expires) != null) {
+      await store.write(_trialKey, expires);
+    }
+    return config;
+  }
+
+  /// Starts a Telegram login; the App opens [TelegramLoginStart.deepLink].
+  Future<TelegramLoginStart> startTelegramLogin() async {
+    final json = await api.send(
+      'POST',
+      '/auth/telegram/start',
+      body: await _deviceBody(),
+    );
+    return TelegramLoginStart.fromJson(json);
+  }
+
+  /// Polls a Telegram login; on confirmation stores the account tokens.
+  Future<TelegramLoginState> pollTelegramLogin(String loginId) async {
+    final json = await api.send(
+      'GET',
+      '/auth/telegram/status',
+      query: {'login_id': loginId},
+    );
+    final state = TelegramLoginState.fromJson(json);
+    final tokens = state.tokens;
+    if (state.status == TelegramLoginStatus.confirmed && tokens != null) {
+      await _startAccount(tokens);
+    }
+    return state;
+  }
+
+  /// Family member: access code from the payer (`POST /auth/access-code`).
+  Future<TrialTransfer?> loginWithAccessCode(String code) async {
+    final json = await api.send(
+      'POST',
+      '/auth/access-code',
+      body: {...await _deviceBody(), 'code': code.trim()},
+    );
+    await _startAccount(ApiTokens.fromJson(json));
+    return TrialTransfer.fromJson(json['trial_transfer']);
+  }
+
+  /// Family member: subscription link forwarded by the payer. Only
+  /// FreedoomVPN links are accepted (`POST /app/link`).
+  Future<ConfigPayload> loginWithSubscriptionLink(String link) async {
+    if (!endpoints().isOurSubscriptionLink(link)) {
+      throw const ForeignLinkException();
+    }
+    final json = await api.send(
+      'POST',
+      '/app/link',
+      body: {...await _deviceBody(), 'url': link.trim()},
+    );
+    final config = await _acceptConfig(json['config']);
+    await _saveTokens(json['tokens']);
+    return config;
+  }
+
+  /// Fallback login for accounts with a linked email: sends a code.
+  Future<void> requestEmailCode(String email) async {
+    await api.send(
+      'POST',
+      '/auth/email/request',
+      body: {'email': email.trim()},
+    );
+  }
+
+  Future<TrialTransfer?> verifyEmailCode(String email, String code) async {
+    final json = await api.send(
+      'POST',
+      '/auth/email/verify',
+      body: {...await _deviceBody(), 'email': email.trim(), 'code': code},
+    );
+    await _startAccount(ApiTokens.fromJson(json));
+    return TrialTransfer.fromJson(json['trial_transfer']);
+  }
+
+  /// Status and links of the logged-in account.
+  Future<SubscriptionInfo> subscription() async =>
+      SubscriptionInfo.fromJson(await _authorized('GET', '/subscription'));
+
+  /// Remembers which link this device uses.
+  Future<void> chooseLink(int number) =>
+      store.write(_linkKey, number.toString());
+
+  /// Fresh signed configuration for the current session.
+  Future<ConfigPayload> refreshConfig() async {
+    final session = await load();
+    if (session.scope == null || session.scope == TokenScope.device) {
+      return startDeviceTrial();
+    }
+    final link = session.linkNumber;
+    final json = await _authorized(
+      'GET',
+      '/app/subscription-config',
+      query: {'link': ?link},
+    );
+    return _acceptConfig(json['config']);
+  }
+
+  /// Logs out on the server (best effort) and forgets the account. The
+  /// device trial end is kept: the backend still knows it by HWID.
+  Future<void> logout() async {
+    final tokens = _decodeTokens(await store.read(_tokensKey));
+    if (tokens != null) {
+      try {
+        await api.send(
+          'POST',
+          '/auth/logout',
+          body: {'refresh_token': tokens.refreshToken},
+          accessToken: tokens.accessToken,
+        );
+      } on Exception {
+        // Logging out locally must work without the network.
+      }
+    }
+    for (final key in [_tokensKey, _linkKey, _configKey]) {
+      await store.write(key, null);
+    }
+  }
+
+  // ---- internals
+
+  Future<Map<String, dynamic>> _deviceBody() async {
+    final identity = await device();
+    return {
+      'hwid': identity.hwid,
+      'install_id': identity.installId,
+      'platform': identity.platform,
+    };
+  }
+
+  Future<void> _startAccount(ApiTokens tokens) async {
+    await store.write(_tokensKey, jsonEncode(tokens.toJson()));
+    await store.write(_linkKey, null);
+    await store.write(_configKey, null);
+  }
+
+  Future<void> _saveTokens(Object? json) async {
+    if (json is Map<String, dynamic>) {
+      final tokens = ApiTokens.fromJson(json);
+      await store.write(_tokensKey, jsonEncode(tokens.toJson()));
+    }
+  }
+
+  Future<ConfigPayload> _acceptConfig(Object? envelope) async {
+    final config = await _verify(envelope);
+    await store.write(_configKey, jsonEncode(envelope));
+    return config;
+  }
+
+  Future<ConfigPayload> _verify(Object? envelope) async {
+    final ConfigPayload config;
+    try {
+      final payload = SignedPayload.open(envelope, signingKeys());
+      config = ConfigPayload.fromJson(payload);
+    } on SignedPayloadException catch (error) {
+      throw ConfigRejectedException(error.error.name);
+    } on FormatException catch (error) {
+      throw ConfigRejectedException('format: ${error.message}');
+    }
+    final identity = await device();
+    if (config.hwid != identity.hwid) {
+      throw const ConfigRejectedException('other device');
+    }
+    if (!_now().isBefore(config.expiresAt)) {
+      throw const ConfigRejectedException('expired');
+    }
+    return config;
+  }
+
+  /// Calls the API with the access token; refreshes it once on 401.
+  Future<Map<String, dynamic>> _authorized(
+    String method,
+    String path, {
+    Map<String, dynamic>? query,
+  }) async {
+    final tokens = _decodeTokens(await store.read(_tokensKey));
+    if (tokens == null) {
+      throw const SessionExpiredException();
+    }
+    try {
+      return await api.send(
+        method,
+        path,
+        query: query,
+        accessToken: tokens.accessToken,
+      );
+    } on FreedoomApiException catch (error) {
+      if (error.statusCode != 401) {
+        rethrow;
+      }
+    }
+    final refreshed = await _refresh(tokens);
+    return api.send(
+      method,
+      path,
+      query: query,
+      accessToken: refreshed.accessToken,
+    );
+  }
+
+  Future<ApiTokens> _refresh(ApiTokens tokens) async {
+    try {
+      final json = await api.send(
+        'POST',
+        '/auth/refresh',
+        body: {'refresh_token': tokens.refreshToken},
+      );
+      final refreshed = ApiTokens.fromJson(json);
+      await store.write(_tokensKey, jsonEncode(refreshed.toJson()));
+      return refreshed;
+    } on FreedoomApiException catch (error) {
+      if (error.statusCode == 400 || error.statusCode == 401) {
+        await store.write(_tokensKey, null);
+        throw const SessionExpiredException();
+      }
+      rethrow;
+    }
+  }
+
+  static ApiTokens? _decodeTokens(String? raw) {
+    if (raw == null) {
+      return null;
+    }
+    try {
+      final json = jsonDecode(raw);
+      return json is Map<String, dynamic> ? ApiTokens.fromJson(json) : null;
+    } on FormatException {
+      return null;
+    }
+  }
+}

@@ -311,6 +311,54 @@ struct BackupLocation: Hashable, CustomStringConvertible {
   }
 }
 
+/// FreedoomVPN: raw device data for the HWID and the device headers.
+/// `deviceId` is ANDROID_ID; the App hashes it before sending anything.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
+  var deviceId: String
+  var model: String
+  var osVersion: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> FreedoomDeviceInfo? {
+    let deviceId = pigeonVar_list[0] as! String
+    let model = pigeonVar_list[1] as! String
+    let osVersion = pigeonVar_list[2] as! String
+
+    return FreedoomDeviceInfo(
+      deviceId: deviceId,
+      model: model,
+      osVersion: osVersion
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      deviceId,
+      model,
+      osVersion,
+    ]
+  }
+  static func == (lhs: FreedoomDeviceInfo, rhs: FreedoomDeviceInfo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.deviceId, rhs.deviceId) && MessagesPigeonInternal.deepEquals(lhs.model, rhs.model) && MessagesPigeonInternal.deepEquals(lhs.osVersion, rhs.osVersion)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("FreedoomDeviceInfo")
+    MessagesPigeonInternal.deepHash(value: deviceId, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: model, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: osVersion, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "FreedoomDeviceInfo(deviceId: \(String(describing: deviceId)), model: \(String(describing: model)), osVersion: \(String(describing: osVersion)))"
+  }
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct AppleVpnCapabilities: Hashable, CustomStringConvertible {
   var serviceExclusions: Bool
@@ -580,14 +628,16 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
     case 136:
       return BackupLocation.fromList(self.readValue() as! [Any?])
     case 137:
-      return AppleVpnCapabilities.fromList(self.readValue() as! [Any?])
+      return FreedoomDeviceInfo.fromList(self.readValue() as! [Any?])
     case 138:
-      return NativeLaunchAtLoginResult.fromList(self.readValue() as! [Any?])
+      return AppleVpnCapabilities.fromList(self.readValue() as! [Any?])
     case 139:
-      return PlatformPermissionResult.fromList(self.readValue() as! [Any?])
+      return NativeLaunchAtLoginResult.fromList(self.readValue() as! [Any?])
     case 140:
-      return NativeVpnCommandResult.fromList(self.readValue() as! [Any?])
+      return PlatformPermissionResult.fromList(self.readValue() as! [Any?])
     case 141:
+      return NativeVpnCommandResult.fromList(self.readValue() as! [Any?])
+    case 142:
       return AndroidAppInfo.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -621,20 +671,23 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? BackupLocation {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? AppleVpnCapabilities {
+    } else if let value = value as? FreedoomDeviceInfo {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeLaunchAtLoginResult {
+    } else if let value = value as? AppleVpnCapabilities {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? PlatformPermissionResult {
+    } else if let value = value as? NativeLaunchAtLoginResult {
       super.writeByte(139)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeVpnCommandResult {
+    } else if let value = value as? PlatformPermissionResult {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? AndroidAppInfo {
+    } else if let value = value as? NativeVpnCommandResult {
       super.writeByte(141)
+      super.writeValue(value.toList())
+    } else if let value = value as? AndroidAppInfo {
+      super.writeByte(142)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1223,6 +1276,32 @@ class AndroidAutomationHostApiSetup {
       }
     } else {
       clearChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol FreedoomDeviceHostApi {
+  func read() throws -> FreedoomDeviceInfo
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class FreedoomDeviceHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `FreedoomDeviceHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: FreedoomDeviceHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let readChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.read\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.read()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      readChannel.setMessageHandler(nil)
     }
   }
 }

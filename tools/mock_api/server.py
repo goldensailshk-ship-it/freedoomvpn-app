@@ -373,6 +373,21 @@ def subscription_config(h, body, query):
     h._json(200, {"config": STATE.signed_config(token["hwid"] or h._hwid(body), token["scope"], link_n=link_n)})
 
 
+def auth_refresh(h, body, query):
+    refresh = str(body.get("refresh_token", ""))
+    if not refresh.startswith("ref_"):
+        return h._error(401, "refresh_bad", "Нужен вход")
+    h._json(200, STATE.issue_tokens("account", h._hwid(body)))
+
+
+def auth_logout(h, body, query):
+    token = h._token()
+    if token is not None:
+        header = h.headers.get("Authorization", "")[7:]
+        STATE.tokens.pop(header, None)
+    h._json(200, {"ok": True})
+
+
 def heartbeat(h, body, query):
     h._json(200, {"ok": True})
 
@@ -416,6 +431,8 @@ ROUTES = {
     ("POST", "/auth/access-code"): access_code,
     ("POST", "/auth/email/request"): email_request,
     ("POST", "/auth/email/verify"): email_verify,
+    ("POST", "/auth/refresh"): auth_refresh,
+    ("POST", "/auth/logout"): auth_logout,
     ("GET", "/subscription"): subscription,
     ("GET", "/notifications"): notifications,
     ("POST", "/notifications/read"): notifications_read,
