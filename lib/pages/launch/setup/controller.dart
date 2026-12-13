@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/url.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
@@ -188,7 +189,9 @@ class SetupController extends PageCubit<SetupPageState> {
     emit(state.copyWith(step: SetupStep.complete));
   });
 
-  void goConnect(BuildContext context) => context.go(RouterPath.connect);
+  /// FreedoomVPN: the welcome screen continues to the main screen when a
+  /// session exists, otherwise offers the device trial or a login.
+  void goConnect(BuildContext context) => context.go(FreedoomPath.welcome);
 
   String failureText(AppLocalizations l10n) =>
       switch (state.failure?.component) {

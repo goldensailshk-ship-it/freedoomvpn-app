@@ -5,6 +5,10 @@ class FreedoomConstants {
 
   static const appName = 'FreedoomVPN';
 
+  /// Xray-core version in the pinned libXray (build.yml LIBXRAY_REF); the
+  /// nodes run the same version (checked 13.12.2026).
+  static const xrayVersion = '26.11.9';
+
   /// Own deep link scheme; third-party schemes are not handled.
   static const scheme = 'freedoomvpn';
 
