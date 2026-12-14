@@ -3098,5 +3098,20 @@
   "fvErrorConfig": "The server's answer did not pass verification.",
   "@fvErrorConfig": {"description": "FreedoomVPN: signed config refused"},
   "fvSessionExpired": "Please log in again.",
-  "@fvSessionExpired": {"description": "FreedoomVPN: refresh token refused"}
+  "@fvSessionExpired": {"description": "FreedoomVPN: refresh token refused"},
+  "fvServersTitle": "Servers",
+  "fvServersAuto": "Automatic",
+  "fvServersAutoHint": "The fastest server is chosen for you",
+  "fvServersRefresh": "Check speed",
+  "fvServersDelay": "{ms} ms",
+  "@fvServersDelay": {
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "fvServersNoAnswer": "no answer",
+  "fvServersEmpty": "The server list appears after you sign in.",
+  "fvServersApplied": "Applies the next time you connect"
 }

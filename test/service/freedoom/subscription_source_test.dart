@@ -98,6 +98,30 @@ void main() {
     );
   });
 
+  test('a pinned node becomes the only profile, named after it', () {
+    final content = FreedoomSubscriptionSource.content(
+      _payload([_node('A', 'n1.example.org'), _node('B', 'n2.example.org')]),
+      pinned: 'B',
+      probeUrl: 'https://probe.example.org/',
+    );
+    final configs = jsonDecode(content.text) as List;
+    expect(configs.single['remarks'], 'B');
+    expect(configs.single.containsKey('burstObservatory'), isFalse);
+
+    final automatic = jsonDecode(
+      FreedoomSubscriptionSource.content(
+        _payload([_node('A', 'n1.example.org'), _node('B', 'n2.example.org')]),
+        pinned: 'gone',
+        probeUrl: 'https://probe.example.org/',
+      ).text,
+    ) as List;
+    expect(automatic.single['remarks'], FreedoomConstants.appName);
+    expect(
+      automatic.single['burstObservatory']['pingConfig']['destination'],
+      'https://probe.example.org/',
+    );
+  });
+
   test('several route groups are named after their nodes', () {
     final content = FreedoomSubscriptionSource.content(
       _payload([

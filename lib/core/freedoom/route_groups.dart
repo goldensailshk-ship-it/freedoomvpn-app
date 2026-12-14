@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
+
 /// Builds runnable Xray configurations from the per-node Xray JSON that
 /// Remnawave sends (one configuration per host).
 ///
@@ -34,15 +36,66 @@ abstract final class FreedoomRouteGroups {
     'balancerTag': balancerTag,
   };
 
+  /// Default address for the latency samples of automatic choice.
+  static const defaultProbeUrl = 'https://cp.cloudflare.com/';
+
   /// Groups [nodes] (the `xray` array of the signed configuration, in panel
   /// order). Throws [FormatException] when a node has no proxy outbound.
-  static List<FreedoomRouteGroup> build(List<Map<String, dynamic>> nodes) {
+  ///
+  /// Automatic choice: with several nodes the balancer uses Xray's
+  /// `leastPing` with a `burstObservatory` over its nodes (samples to
+  /// [probeUrl] through each node), falling back to the first node.
+  /// [pinned]: the user's manual choice by node name; only the group with
+  /// that node is returned, limited to it. Unknown names mean automatic.
+  static List<FreedoomRouteGroup> build(
+    List<Map<String, dynamic>> nodes, {
+    String? pinned,
+    String probeUrl = defaultProbeUrl,
+  }) {
     final groups = <String, _GroupBuilder>{};
     for (var index = 0; index < nodes.length; index++) {
       final node = _NodeParts.split(nodes[index], index);
       groups.putIfAbsent(node.key, () => _GroupBuilder(node)).add(node);
     }
-    return [for (final group in groups.values) group.build()];
+    if (pinned != null) {
+      for (final group in groups.values) {
+        if (group.hasNode(pinned)) {
+          return [group.build(only: pinned, probeUrl: probeUrl)];
+        }
+      }
+    }
+    return [for (final group in groups.values) group.build(probeUrl: probeUrl)];
+  }
+
+  /// Names of all nodes in panel order (one per node, as shown to users).
+  static List<String> nodeNames(List<Map<String, dynamic>> nodes) => [
+    for (var index = 0; index < nodes.length; index++)
+      _NodeParts.split(nodes[index], index).name,
+  ];
+
+  /// Minimal configuration to measure [member] alone: its proxy and the
+  /// outbounds it dials through. No inbounds, routing or DNS.
+  static Map<String, dynamic> probeConfig(
+    FreedoomRouteGroup group,
+    FreedoomRouteMember member,
+  ) {
+    final outbounds = [
+      for (final value in group.config['outbounds'] as List? ?? const [])
+        if (value is Map<String, dynamic>) value,
+    ];
+    final picked = <Map<String, dynamic>>[];
+    String? tag = member.tag;
+    while (tag != null && picked.every((o) => o['tag'] != tag)) {
+      final current = tag;
+      final outbound = outbounds.where((o) => o['tag'] == current).firstOrNull;
+      if (outbound == null) break;
+      picked.add(_copy(outbound));
+      final dialer =
+          ((outbound['streamSettings'] as Map?)?['sockopt']
+              as Map?)?['dialerProxy'];
+      tag = dialer is String ? dialer : null;
+    }
+    return {'outbounds': picked};
   }
 
   /// Whether [compiled] keeps [panel]'s `routing` and `dns`: equal except the
@@ -245,10 +298,13 @@ class _GroupBuilder {
 
   void add(_NodeParts node) => _nodes.add(node);
 
-  FreedoomRouteGroup build() {
+  bool hasNode(String name) => _nodes.any((node) => node.name == name);
+
+  FreedoomRouteGroup build({String? only, required String probeUrl}) {
     final members = <FreedoomRouteMember>[];
     final nodeOutbounds = <Map<String, dynamic>>[];
     for (final node in _nodes) {
+      if (only != null && node.name != only) continue;
       // Tags are made unique per node; dialerProxy links follow the rename.
       final rename = <String, String>{};
       for (var i = 0; i < node.proxies.length; i++) {
@@ -283,14 +339,34 @@ class _GroupBuilder {
       _copy(base.routing),
       catchAll: base.defaultIsProxy,
     );
+    final selector = [for (final member in members) member.tag];
+    final automatic =
+        selector.length > 1 &&
+        !config.containsKey('observatory') &&
+        !config.containsKey('burstObservatory');
     routing['balancers'] = [
       ...(routing['balancers'] as List? ?? const []),
       {
         'tag': FreedoomRouteGroups.balancerTag,
-        'selector': [for (final member in members) member.tag],
+        'selector': selector,
+        if (automatic) ...{
+          'strategy': {'type': 'leastPing'},
+          'fallbackTag': selector.first,
+        },
       },
     ];
     config['routing'] = routing;
+    if (automatic) {
+      config['burstObservatory'] = {
+        'subjectSelector': selector,
+        'pingConfig': {
+          'destination': probeUrl,
+          'interval': '1m',
+          'sampling': 3,
+          'timeout': '5s',
+        },
+      };
+    }
     final shared = [for (final outbound in base.shared) _copy(outbound)];
     // The panel's first outbound stays first: it is Xray's default route.
     config['outbounds'] = base.defaultIsProxy

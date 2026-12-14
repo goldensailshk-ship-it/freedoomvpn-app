@@ -11,6 +11,7 @@ import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/servers/subscription/model.dart';
 import 'package:onexray/service/servers/subscription/service.dart';
 import 'package:onexray/service/servers/subscription/user_info.dart';
+import 'package:onexray/service/shared/ping/state.dart';
 
 /// Configuration downloaded for the FreedoomVPN source: provider profiles
 /// (one per route group) and the subscription end.
@@ -38,17 +39,67 @@ abstract final class FreedoomSubscriptionSource {
     mode: SubscriptionMode.providerManaged,
   );
 
-  /// Fetches and verifies the configuration for the current session.
-  static Future<FreedoomSourceContent> load() async =>
-      content(await FreedoomServices.instance.session.refreshConfig());
+  /// Store key of the manual node choice (node name); absent = automatic.
+  static const choiceKey = 'node_choice';
 
-  static FreedoomSourceContent content(ConfigPayload payload, {DateTime? now}) {
-    final groups = FreedoomRouteGroups.build(payload.xray);
+  static bool _reuseStored = false;
+
+  /// Fetches and verifies the configuration for the current session, or
+  /// reuses the last verified one when only the node choice changed.
+  static Future<FreedoomSourceContent> load() async {
+    final services = FreedoomServices.instance;
+    final reuse = _reuseStored;
+    _reuseStored = false;
+    final payload = reuse
+        ? (await services.session.load()).config ??
+              await services.session.refreshConfig()
+        : await services.session.refreshConfig();
+    final ping = PingState();
+    await ping.readFromPreferences();
+    return content(
+      payload,
+      pinned: await services.store.read(choiceKey),
+      probeUrl: ping.realUrl,
+    );
+  }
+
+  /// Saves the manual node choice (`null` = automatic) and rebuilds the
+  /// profiles from the stored configuration, without the network.
+  static Future<void> choose(
+    String? node, [
+    SubscriptionService? service,
+  ]) async {
+    await FreedoomServices.instance.store.write(choiceKey, node);
+    _reuseStored = true;
+    try {
+      await sync(service);
+    } finally {
+      _reuseStored = false;
+    }
+  }
+
+  static FreedoomSourceContent content(
+    ConfigPayload payload, {
+    String? pinned,
+    String probeUrl = FreedoomRouteGroups.defaultProbeUrl,
+    DateTime? now,
+  }) {
+    final groups = FreedoomRouteGroups.build(
+      payload.xray,
+      pinned: pinned,
+      probeUrl: probeUrl,
+    );
+    final isPinned =
+        pinned != null &&
+        groups.length == 1 &&
+        groups.single.members.every((member) => member.name == pinned);
     final configs = [
       for (final group in groups)
         {
           ...group.config,
-          'remarks': groupName(group, single: groups.length == 1),
+          'remarks': isPinned
+              ? pinned
+              : groupName(group, single: groups.length == 1),
         },
     ];
     return FreedoomSourceContent(

@@ -112,8 +112,19 @@ void main() {
       {
         'tag': 'fv-auto',
         'selector': ['fv-n0-0', 'fv-n1-0'],
+        'strategy': {'type': 'leastPing'},
+        'fallbackTag': 'fv-n0-0',
       },
     ]);
+    expect(config['burstObservatory'], {
+      'subjectSelector': ['fv-n0-0', 'fv-n1-0'],
+      'pingConfig': {
+        'destination': FreedoomRouteGroups.defaultProbeUrl,
+        'interval': '1m',
+        'sampling': 3,
+        'timeout': '5s',
+      },
+    });
     expect(config.containsKey('remarks'), isFalse);
     expect(config['dns'], nodes.first['dns']);
     expect(config['inbounds'], nodes.first['inbounds']);
@@ -228,6 +239,86 @@ void main() {
         },
       ]),
       throwsFormatException,
+    );
+  });
+
+  test('a pinned node keeps only its group and outbound', () {
+    final nodes = [
+      _node('A', fragment: true),
+      _node('B', address: 'n2.example.org', fragment: true),
+      _node(
+        'C',
+        address: 'n3.example.org',
+        rules: [
+          {
+            'type': 'field',
+            'domain': ['geosite:category-ru'],
+            'outboundTag': 'direct',
+          },
+        ],
+      ),
+    ];
+    final pinned = FreedoomRouteGroups.build(nodes, pinned: 'B');
+    expect(pinned, hasLength(1));
+    final config = pinned.single.config;
+    expect(pinned.single.members.map((m) => m.name), ['B']);
+    expect((config['outbounds'] as List).map((o) => o['tag']), [
+      'fv-n1-0',
+      'fv-n1-c0',
+      'direct',
+      'block',
+    ]);
+    expect((config['routing'] as Map)['balancers'], [
+      {
+        'tag': 'fv-auto',
+        'selector': ['fv-n1-0'],
+      },
+    ]);
+    expect(config.containsKey('burstObservatory'), isFalse);
+    expect(FreedoomRouteGroups.keepsPanelRouting(nodes[1], config), isTrue);
+
+    final other = FreedoomRouteGroups.build(nodes, pinned: 'C').single;
+    expect(other.members.single.node, 2);
+    expect(FreedoomRouteGroups.build(nodes, pinned: 'gone'), hasLength(2));
+    expect(FreedoomRouteGroups.nodeNames(nodes), ['A', 'B', 'C']);
+  });
+
+  test('a probe config holds the node and its dialer chain only', () {
+    final group = FreedoomRouteGroups.build([
+      _node('A', fragment: true),
+      _node('B', address: 'n2.example.org'),
+    ]).single;
+    final probe = FreedoomRouteGroups.probeConfig(group, group.members.first);
+    expect(probe.keys, ['outbounds']);
+    expect((probe['outbounds'] as List).map((o) => o['tag']), [
+      'fv-n0-0',
+      'fv-n0-c0',
+    ]);
+    final second = FreedoomRouteGroups.probeConfig(group, group.members.last);
+    expect((second['outbounds'] as List).single['tag'], 'fv-n1-0');
+  });
+
+  test('a panel observatory is left alone', () {
+    final nodes = [
+      _node('A')
+        ..['observatory'] = {
+          'subjectSelector': ['proxy'],
+        },
+      _node('B', address: 'n2.example.org')
+        ..['observatory'] = {
+          'subjectSelector': ['proxy'],
+        },
+    ];
+    final config = FreedoomRouteGroups.build(nodes).single.config;
+    expect(config['observatory'], {
+      'subjectSelector': ['proxy'],
+    });
+    expect(config.containsKey('burstObservatory'), isFalse);
+    expect(
+      ((config['routing'] as Map)['balancers'] as List).single.containsKey(
+        'strategy',
+      ),
+      isFalse,
     );
   });
 }

@@ -216,3 +216,16 @@ A source that has provider profiles always connects through its first
 readable profile, even when its ordinary node rows would be enough; the node
 rows only feed lists and latency. An unreadable profile fails the selection
 instead of falling back to App-compiled routing.
+
+### Node choice
+
+`/freedoom/servers` lists the configuration's nodes by name, measures each
+node alone (`FreedoomRouteGroups.probeConfig`, outside the tunnel) and offers
+"Automatic" or one node. Automatic: with several nodes the `fv-auto` balancer
+uses `leastPing` over a `burstObservatory` of its nodes (probe address from
+the ping settings), falling back to the first node; a panel `observatory` or
+`burstObservatory` is left as is and disables the addition. A manual choice is
+stored as the node name (`node_choice`) and rebuilds the profiles from the
+last verified configuration without the network: only that node's group,
+limited to it, named after the node. An unknown name means automatic. The
+choice applies on the next connection.

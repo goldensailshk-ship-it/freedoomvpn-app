@@ -9,7 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:onexray/pages/shared/widgets/app_activity.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:go_router/go_router.dart';
 import 'package:onexray/pages/connect/controller.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/connect/view.dart';
 import 'package:onexray/pages/main/page_visibility.dart';
 
@@ -112,7 +114,8 @@ class _ConnectPageState extends State<ConnectPage> {
                     !controller.providerConfiguration,
                 onConnection: () => controller.connectionAction(context),
                 onAddServers: () => controller.addServers(context),
-                onServer: () => controller.chooseServer(context),
+                // FreedoomVPN: own server screen (automatic or one node).
+                onServer: () => context.push(FreedoomPath.servers),
                 providerConfigurationCount:
                     state.catalog.providerConfigurations.length,
                 onProviderConfigurations: () =>
