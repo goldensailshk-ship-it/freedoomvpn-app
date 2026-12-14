@@ -155,6 +155,13 @@ abstract class FreedoomDeviceHostApi {
   FreedoomDeviceInfo read();
 }
 
+/// FreedoomVPN fcore (Go, bound together with libXray): JSON in, JSON out.
+@HostApi()
+abstract class FreedoomCoreHostApi {
+  @asyncCallback
+  String invoke(String request);
+}
+
 @HostApi()
 abstract class FileExportHostApi {
   @asyncCallback

@@ -11,6 +11,7 @@ from app.command_line import (
     fastforge_command,
     run_command,
 )
+from app import fcore
 from app.config import PROJECT_CONFIG
 
 # Rewrite only the top-level version, preserving comments and line endings.
@@ -70,6 +71,9 @@ class Builder:
         if cmd_system == "apple":
             cmd.append("go")
         run_command(cmd, cwd=lib_dir)
+        if self.system == "android":
+            # FreedoomVPN: rebind libXray together with fcore (one Go runtime).
+            fcore.build_android(self.root_dir, lib_dir)
 
         lib_dst_path = os.path.join(
             self.project_dir, self.project_config[f"core.lib.dst.dir.{self.system}"]

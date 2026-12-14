@@ -1305,6 +1305,38 @@ class FreedoomDeviceHostApiSetup {
     }
   }
 }
+/// FreedoomVPN fcore (Go, bound together with libXray): JSON in, JSON out.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol FreedoomCoreHostApi {
+  func invoke(request: String, completion: @escaping (Result<String, Error>) -> Void)
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class FreedoomCoreHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `FreedoomCoreHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: FreedoomCoreHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let invokeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.onexray.FreedoomCoreHostApi.invoke\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      invokeChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! String
+        api.invoke(request: requestArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      invokeChannel.setMessageHandler(nil)
+    }
+  }
+}
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol FileExportHostApi {
   func saveFile(path: String, name: String, completion: @escaping (Result<Bool, Error>) -> Void)
