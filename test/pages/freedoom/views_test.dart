@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/db/database/constants.dart';
+import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/pages/freedoom/code/page.dart';
 import 'package:onexray/pages/freedoom/links/page.dart';
 import 'package:onexray/pages/freedoom/result/page.dart';
@@ -240,5 +241,49 @@ void main() {
       find.byKey(const ValueKey('freedoom-servers-empty')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('working downloads lead and throttled nodes sink', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            names: ['Москва', 'Берлин', 'Рига'],
+            delays: {'Москва': 40, 'Берлин': 90, 'Рига': 60},
+            speeds: {
+              'Москва': FreedoomProbeResult(
+                firstByteMs: 50,
+                bytes: 4096,
+                durationMs: 3000,
+                kbps: 10,
+                complete: false,
+                cutOff: true,
+              ),
+              'Берлин': FreedoomProbeResult(
+                firstByteMs: 100,
+                bytes: 524288,
+                durationMs: 400,
+                kbps: 31234,
+                complete: true,
+                cutOff: false,
+              ),
+            },
+          ),
+          onRefresh: _noop,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    final titles = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.title! as Text).data)
+        .toList();
+    expect(titles, ['Автоматически', 'Берлин', 'Рига', 'Москва']);
+    expect(find.text('90 мс · 31.2 Мбит/с'), findsOneWidget);
+    expect(find.text('40 мс · обрезается'), findsOneWidget);
   });
 }

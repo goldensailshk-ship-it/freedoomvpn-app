@@ -21,7 +21,9 @@ import net.yuandev.onexray.pigeon.FileExportApi
 import net.yuandev.onexray.vpn.OneVpnService
 import net.yuandev.onexray.automation.AutomationApi
 import net.yuandev.onexray.pigeon.AndroidAutomationHostApi
+import net.yuandev.onexray.pigeon.FreedoomCoreHostApi
 import net.yuandev.onexray.pigeon.FreedoomDeviceHostApi
+import net.yuandev.onexray.freedoom.FreedoomCoreApi
 import net.yuandev.onexray.freedoom.FreedoomDeviceApi
 
 class MainActivity : FlutterFragmentActivity() {
@@ -46,6 +48,7 @@ class MainActivity : FlutterFragmentActivity() {
         FileExportHostApi.setUp(flutterEngine.dartExecutor, fileExportApi)
         AndroidAutomationHostApi.setUp(flutterEngine.dartExecutor, AutomationApi(this))
         FreedoomDeviceHostApi.setUp(flutterEngine.dartExecutor, FreedoomDeviceApi(this))
+        FreedoomCoreHostApi.setUp(flutterEngine.dartExecutor, FreedoomCoreApi())
 
         hostApi.onInit(flutterApi)
     }

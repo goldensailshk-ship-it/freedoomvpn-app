@@ -1115,5 +1115,8 @@
   "fvServersDelay": "{ms} мс",
   "fvServersNoAnswer": "нет ответа",
   "fvServersEmpty": "Список серверов появится после входа.",
-  "fvServersApplied": "Применится при следующем подключении"
+  "fvServersApplied": "Применится при следующем подключении",
+  "fvServersSpeed": "{mbps} Мбит/с",
+  "fvServersCutOff": "обрезается",
+  "fvServersNoDownload": "не скачивает"
 }

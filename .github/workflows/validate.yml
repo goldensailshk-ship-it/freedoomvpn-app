@@ -93,3 +93,45 @@ jobs:
 
       - name: Test
         run: flutter test
+
+  # FreedoomVPN Go package bound together with XTLS/libXray (fcore/).
+  fcore:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: OneXray/fcore
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: OneXray
+
+      - name: Read the pinned libXray commit
+        id: libxray
+        working-directory: OneXray
+        run: |
+          ref=$(sed -n 's/^  LIBXRAY_REF: *//p' .github/workflows/build.yml)
+          test -n "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: XTLS/libXray
+          ref: ${{ steps.libxray.outputs.ref }}
+          path: libXray
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: OneXray/fcore/go.mod
+          cache-dependency-path: OneXray/fcore/go.sum
+
+      - name: Check format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -count=1 ./...

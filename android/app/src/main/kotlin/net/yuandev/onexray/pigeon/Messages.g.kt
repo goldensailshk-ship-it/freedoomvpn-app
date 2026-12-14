@@ -1484,6 +1484,46 @@ interface FreedoomDeviceHostApi {
     }
   }
 }
+/**
+ * FreedoomVPN fcore (Go, bound together with libXray): JSON in, JSON out.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface FreedoomCoreHostApi {
+  fun invoke(request: String, callback: (Result<String>) -> Unit)
+
+  companion object {
+    /** The codec used by FreedoomCoreHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+    /** Sets up an instance of `FreedoomCoreHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: FreedoomCoreHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.onexray.FreedoomCoreHostApi.invoke$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as String
+            api.invoke(requestArg) { result: Result<String> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(MessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(MessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface FileExportHostApi {
   fun saveFile(path: String, name: String, callback: (Result<Boolean>) -> Unit)

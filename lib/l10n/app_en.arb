@@ -3113,5 +3113,15 @@
   },
   "fvServersNoAnswer": "no answer",
   "fvServersEmpty": "The server list appears after you sign in.",
-  "fvServersApplied": "Applies the next time you connect"
+  "fvServersApplied": "Applies the next time you connect",
+  "fvServersSpeed": "{mbps} Mbit/s",
+  "@fvServersSpeed": {
+    "placeholders": {
+      "mbps": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersCutOff": "throttled",
+  "fvServersNoDownload": "no download"
 }
