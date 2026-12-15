@@ -288,4 +288,25 @@ void main() {
     expect((await late.load()).config, isNull);
     expect(store.values.containsKey('config'), isFalse);
   });
+
+  test('signed probe settings are kept, unsigned ones ignored', () async {
+    expect((await session.probeSettings()).downloadBytes, 393216);
+
+    api.routes['GET /app/config'] = (
+      200,
+      {'payments_enabled': false, 'probe': _fixture('probe_other_key.json')},
+    );
+    await session.remoteConfig();
+    expect((await session.probeSettings()).topN, 3);
+
+    api.routes['GET /app/config'] = (
+      200,
+      {'payments_enabled': false, 'probe': _fixture('probe_signed.json')},
+    );
+    await session.remoteConfig();
+    final settings = await session.probeSettings();
+    expect(settings.downloadBytes, 262144);
+    expect(settings.topN, 2);
+    expect(settings.stallMs, 2500);
+  });
 }

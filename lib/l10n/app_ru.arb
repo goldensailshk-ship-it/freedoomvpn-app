@@ -1111,12 +1111,19 @@
   "fvServersTitle": "Серверы",
   "fvServersAuto": "Автоматически",
   "fvServersAutoHint": "Приложение само выбирает самый быстрый сервер",
-  "fvServersRefresh": "Проверить скорость",
+  "fvServersRefresh": "Проверить серверы",
   "fvServersDelay": "{ms} мс",
   "fvServersNoAnswer": "нет ответа",
   "fvServersEmpty": "Список серверов появится после входа.",
   "fvServersApplied": "Применится при следующем подключении",
   "fvServersSpeed": "{mbps} Мбит/с",
   "fvServersCutOff": "обрезается",
-  "fvServersNoDownload": "не скачивает"
+  "fvServersNoDownload": "не скачивает",
+  "fvGradeFast": "Быстрый",
+  "fvGradeMedium": "Средний",
+  "fvGradeSlow": "Медленный",
+  "fvGradeLimited": "Ограничен",
+  "fvGradeUnavailable": "Недоступен",
+  "fvByPing": "по пингу",
+  "fvServersDrop": "скорость падает"
 }

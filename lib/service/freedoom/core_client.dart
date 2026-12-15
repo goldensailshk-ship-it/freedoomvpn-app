@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:onexray/core/freedoom/probe.dart';
+import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/core/tools/platform.dart';
 
@@ -16,14 +17,14 @@ class FreedoomCoreClient {
   final FreedoomCoreInvoke _invoke;
   final bool supported;
 
-  /// Downloads [url] through [outboundTag] of [xrayJson] (outbounds only).
+  /// Downloads [url] through [outboundTag] of [xrayJson] (outbounds only)
+  /// with the methodology thresholds of [settings].
   Future<FreedoomProbeResult> probeDownload({
     required String xrayJson,
     required String outboundTag,
-    String url = FreedoomProbeDefaults.url,
-    int maxBytes = FreedoomProbeDefaults.maxBytes,
-    int timeoutMs = FreedoomProbeDefaults.timeoutMs,
-    int stallMs = FreedoomProbeDefaults.stallMs,
+    required String url,
+    required int bytes,
+    FreedoomProbeSettings settings = const FreedoomProbeSettings(),
   }) async {
     if (!supported) {
       return const FreedoomProbeResult.failed('unsupported platform');
@@ -36,9 +37,14 @@ class FreedoomCoreClient {
             'xrayJson': xrayJson,
             'outboundTag': outboundTag,
             'url': url,
-            'maxBytes': maxBytes,
-            'timeoutMs': timeoutMs,
-            'stallMs': stallMs,
+            'maxBytes': bytes,
+            'timeoutMs': settings.timeoutMs,
+            'stallMs': settings.stallMs,
+            'stallAfterMin': settings.stallAfterMinBytes,
+            'stallAfterMax': settings.stallAfterMaxBytes,
+            'dropRatio': settings.dropRatio,
+            'startWindow': FreedoomProbeSettings.startWindowBytes,
+            'endWindow': FreedoomProbeSettings.endWindowBytes,
           },
         }),
       );

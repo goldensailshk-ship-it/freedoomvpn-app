@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from server import sample_xray
+from server import PROBE, sample_xray
 from signing import envelope
 
 OUT = Path(__file__).resolve().parents[2] / "test/fixtures/freedoom"
@@ -45,4 +45,6 @@ write("config_tampered.json", tampered)
 write("config_other_key.json", envelope(config, seed=OTHER_SEED))
 write("config_unknown_kid.json", envelope(config, kid="k9"))
 write("endpoints_signed.json", envelope(endpoints))
+write("probe_signed.json", envelope(PROBE))
+write("probe_other_key.json", envelope(PROBE, seed=OTHER_SEED))
 print("fixtures written to", OUT)

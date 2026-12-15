@@ -232,6 +232,7 @@ class AppRemoteConfig {
     required this.minVersion,
     required this.botUsername,
     this.endpointsEnvelope,
+    this.probeEnvelope,
   });
 
   final bool paymentsEnabled;
@@ -245,6 +246,9 @@ class AppRemoteConfig {
   /// Signed endpoint list (`api_endpoints`), checked by the API client.
   final Object? endpointsEnvelope;
 
+  /// Signed node check settings (`probe`), see FreedoomProbeSettings.
+  final Object? probeEnvelope;
+
   factory AppRemoteConfig.fromJson(Map<String, dynamic> json) {
     final days = json['trial_days'];
     final min = json['min_version'];
@@ -256,6 +260,7 @@ class AppRemoteConfig {
       minVersion: min is String ? min : null,
       botUsername: bot is String && bot.isNotEmpty ? bot : null,
       endpointsEnvelope: json['api_endpoints'],
+      probeEnvelope: json['probe'],
     );
   }
 }

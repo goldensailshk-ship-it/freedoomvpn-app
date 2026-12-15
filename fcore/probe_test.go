@@ -72,7 +72,7 @@ func TestMeasureDetectsCutOff(t *testing.T) {
 		StallMs:   300,
 		TimeoutMs: 5000,
 	})
-	if !result.CutOff || result.Complete || result.Bytes != 4*1024 {
+	if !result.CutOff || !result.Stalled || result.Complete || result.Bytes != 4*1024 {
 		t.Fatalf("unexpected result %+v", result)
 	}
 	if time.Since(start) > 3*time.Second {
@@ -131,5 +131,67 @@ func TestProbeDownloadThroughXray(t *testing.T) {
 	}
 	if !result.Complete || result.Bytes != 64*1024 {
 		t.Fatalf("unexpected result %+v", result)
+	}
+}
+
+// A stall after the cut-off range is a stall, not a cut-off.
+func TestMeasureLateStallIsNotCutOff(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1048576")
+		_, _ = w.Write([]byte(strings.Repeat("z", 100*1024)))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer func() {
+		close(release)
+		server.Close()
+	}()
+
+	result := measure(plainDial, ProbeRequest{URL: server.URL, StallMs: 300})
+	if !result.Stalled || result.CutOff || result.Complete {
+		t.Fatalf("unexpected result %+v", result)
+	}
+}
+
+// Throttling after the first bytes: the end is far slower than the start.
+func TestMeasureDetectsDrop(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		flusher := w.(http.Flusher)
+		_, _ = w.Write([]byte(strings.Repeat("a", 64*1024)))
+		flusher.Flush()
+		for i := 0; i < 16; i++ {
+			time.Sleep(60 * time.Millisecond)
+			if _, err := w.Write([]byte(strings.Repeat("b", 8*1024))); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+	}))
+	defer server.Close()
+
+	result := measure(plainDial, ProbeRequest{URL: server.URL, StallMs: 2000})
+	if !result.Complete || !result.Drop || result.EndKbps >= result.StartKbps {
+		t.Fatalf("unexpected result %+v", result)
+	}
+}
+
+func TestWindowSpeeds(t *testing.T) {
+	base := time.Unix(0, 0)
+	samples := []sample{
+		{base, 1024},
+		{base.Add(10 * time.Millisecond), 33 * 1024},
+		{base.Add(1000 * time.Millisecond), 161 * 1024},
+		{base.Add(2000 * time.Millisecond), 289 * 1024},
+	}
+	start, end := windowSpeeds(samples, 32*1024, 128*1024)
+	if start != 26214 || end != 1048 {
+		t.Fatalf("start %d end %d", start, end)
+	}
+	if s, e := windowSpeeds(samples[:2], 32*1024, 128*1024); s == 0 || e != 0 {
+		t.Fatalf("short transfer: %d %d", s, e)
 	}
 }

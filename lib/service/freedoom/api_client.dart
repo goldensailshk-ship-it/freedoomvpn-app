@@ -163,6 +163,19 @@ class FreedoomApiClient {
 
   /// Verifies a signed endpoint list (from `GET /app/config` or GitHub) and
   /// uses it if it is newer. Returns whether the list changed.
+  /// The payload of a signed envelope from the API, or `null` when it is
+  /// missing or not signed by a trusted key.
+  Map<String, dynamic>? openSigned(Object? envelope) {
+    if (envelope == null) return null;
+    try {
+      return SignedPayload.open(envelope, signingKeys());
+    } on SignedPayloadException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
   bool applySignedEndpoints(Object? envelope) {
     try {
       final payload = SignedPayload.open(envelope, signingKeys());
