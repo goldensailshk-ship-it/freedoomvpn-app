@@ -274,3 +274,16 @@ by `switch_gain` in `switch_checks` checks; at most every
 connections move to the new node, existing ones finish on the old one. In
 manual mode it only offers "The server is slow. Switch to …?" (a snackbar);
 accepting makes that node the manual choice for the next connection.
+
+### Check traffic and probe reports
+
+`FreedoomTelemetryService` counts bytes spent on checks (step 1 ≈ 1.7 KB per
+node per sample, step 2 the downloaded bytes) per day and month (store key
+`probe_traffic`; shown under the server list), and queues anonymous
+`POST /app/probe-report` records (`FreedoomProbeRecord`: node, connection
+mobile/wifi/other, MCC-MNC and operator name on mobile, protocol, latency,
+kbit/s, cut-off, limited, time to 10 minutes). The queue (`probe_queue`, at
+most 500, newest kept) is sent every 10 minutes in batches of up to 100,
+never more often than every 5, as `{"reports": [...]}` with the
+`anonymous` API flag: only the User-Agent header, no HWID, install id, model
+or access token.

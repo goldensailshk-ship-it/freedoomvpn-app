@@ -433,20 +433,24 @@ data class FreedoomDeviceInfo (
  */
 data class FreedoomNetworkInfo (
   val kind: String,
-  val key: String
+  val key: String,
+  /** Mobile operator name (no permission needed); null on Wi-Fi. */
+  val operatorName: String? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): FreedoomNetworkInfo {
       val kind = pigeonVar_list[0] as String
       val key = pigeonVar_list[1] as String
-      return FreedoomNetworkInfo(kind, key)
+      val operatorName = pigeonVar_list[2] as String?
+      return FreedoomNetworkInfo(kind, key, operatorName)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       kind,
       key,
+      operatorName,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -457,17 +461,18 @@ data class FreedoomNetworkInfo (
       return true
     }
     val other = other as FreedoomNetworkInfo
-    return MessagesPigeonUtils.deepEquals(this.kind, other.kind) && MessagesPigeonUtils.deepEquals(this.key, other.key)
+    return MessagesPigeonUtils.deepEquals(this.kind, other.kind) && MessagesPigeonUtils.deepEquals(this.key, other.key) && MessagesPigeonUtils.deepEquals(this.operatorName, other.operatorName)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + MessagesPigeonUtils.deepHash(this.kind)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.key)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.operatorName)
     return result
   }
   override fun toString(): String {
-    return "FreedoomNetworkInfo(kind=$kind, key=$key)"
+    return "FreedoomNetworkInfo(kind=$kind, key=$key, operatorName=$operatorName)"
   }
 }
 

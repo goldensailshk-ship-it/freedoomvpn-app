@@ -159,10 +159,17 @@ abstract class FreedoomDeviceHostApi {
 /// wifi / mobile / ethernet / other / none; `key` is an anonymous id
 /// (Wi-Fi: hash of gateway, DNS and IPv6 prefix; mobile: MCC-MNC).
 class FreedoomNetworkInfo {
-  FreedoomNetworkInfo({required this.kind, required this.key});
+  FreedoomNetworkInfo({
+    required this.kind,
+    required this.key,
+    this.operatorName,
+  });
 
   String kind;
   String key;
+
+  /// Mobile operator name (no permission needed); null on Wi-Fi.
+  String? operatorName;
 }
 
 @HostApi()

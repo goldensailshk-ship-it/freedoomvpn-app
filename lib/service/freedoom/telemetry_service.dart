@@ -1,0 +1,132 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:onexray/core/freedoom/probe_report.dart';
+import 'package:onexray/service/freedoom/api_client.dart';
+import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/freedoom/store.dart';
+
+typedef FreedoomReportSender = Future<void> Function(
+  List<Map<String, dynamic>> records,
+);
+
+/// Node check traffic counter and the anonymous `POST /app/probe-report`
+/// queue (plan п. 7.4): batches of up to 100 records every 10 minutes, never
+/// more often than every 5; sent without HWID, install id or account.
+class FreedoomTelemetryService {
+  FreedoomTelemetryService({
+    FreedoomStore? store,
+    FreedoomReportSender? send,
+    DateTime Function()? now,
+  }) : _store = store ?? FreedoomServices.instance.store,
+       _send = send ?? _defaultSend,
+       _now = now ?? DateTime.now;
+
+  static final instance = FreedoomTelemetryService();
+
+  static const trafficKey = 'probe_traffic';
+  static const queueKey = 'probe_queue';
+  static const sentKey = 'probe_sent_at';
+  static const maxQueue = 500;
+  static const batch = 100;
+  static const minInterval = Duration(minutes: 5);
+  static const interval = Duration(minutes: 10);
+
+  final FreedoomStore _store;
+  final FreedoomReportSender _send;
+  final DateTime Function() _now;
+  Timer? _timer;
+  Future<void> _chain = Future.value();
+
+  static Future<void> _defaultSend(List<Map<String, dynamic>> records) =>
+      FreedoomServices.instance.api.send(
+        'POST',
+        '/app/probe-report',
+        body: {'reports': records},
+        anonymous: true,
+      );
+
+  /// Serializes store updates (counters and queue are read-modify-write).
+  Future<T> _locked<T>(Future<T> Function() action) {
+    final result = _chain.then((_) => action());
+    _chain = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<FreedoomProbeTraffic> traffic() async {
+    final raw = await _store.read(trafficKey);
+    final traffic = raw == null
+        ? const FreedoomProbeTraffic()
+        : FreedoomProbeTraffic.fromJson(_decode(raw));
+    return traffic.at(_now());
+  }
+
+  Future<void> countBytes(int bytes) => _locked(() async {
+    if (bytes <= 0) return;
+    final next = (await traffic()).add(bytes, _now());
+    await _store.write(trafficKey, jsonEncode(next.toJson()));
+  });
+
+  Future<List<Map<String, dynamic>>> _queue() async {
+    final raw = await _store.read(queueKey);
+    final list = raw == null ? null : _decode(raw);
+    return [
+      if (list is List)
+        for (final item in list)
+          if (item is Map<String, dynamic>) item,
+    ];
+  }
+
+  Future<void> report(Iterable<FreedoomProbeRecord> records) =>
+      _locked(() async {
+        final queue = [
+          ...await _queue(),
+          for (final record in records) record.toJson(),
+        ];
+        final kept = queue.length > maxQueue
+            ? queue.sublist(queue.length - maxQueue)
+            : queue;
+        await _store.write(queueKey, jsonEncode(kept));
+      });
+
+  /// Sends the oldest batch if the minimum interval has passed.
+  Future<bool> flush() => _locked(() async {
+    final queue = await _queue();
+    if (queue.isEmpty) return false;
+    final last = int.tryParse(await _store.read(sentKey) ?? '');
+    final now = _now();
+    if (last != null &&
+        now.difference(DateTime.fromMillisecondsSinceEpoch(last)) <
+            minInterval) {
+      return false;
+    }
+    final part = queue.take(batch).toList();
+    try {
+      await _send(part);
+    } on FreedoomApiException {
+      return false;
+    } on FreedoomUnreachableException {
+      return false;
+    }
+    await _store.write(sentKey, '${now.millisecondsSinceEpoch}');
+    await _store.write(queueKey, jsonEncode(queue.skip(part.length).toList()));
+    return true;
+  });
+
+  void start() {
+    _timer ??= Timer.periodic(interval, (_) => unawaited(flush()));
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  static Object? _decode(String raw) {
+    try {
+      return jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+  }
+}

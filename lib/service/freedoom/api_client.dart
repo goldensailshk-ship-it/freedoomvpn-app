@@ -146,8 +146,9 @@ class FreedoomApiClient {
     Map<String, dynamic>? body,
     Map<String, dynamic>? query,
     String? accessToken,
+    bool anonymous = false,
   }) async {
-    final request = _Request(method, '$apiPrefix$path', body, query);
+    final request = _Request(method, '$apiPrefix$path', body, query, anonymous);
     final first = await _tryRoutes(request, accessToken);
     if (first != null) {
       return first;
@@ -161,8 +162,6 @@ class FreedoomApiClient {
     throw const FreedoomUnreachableException();
   }
 
-  /// Verifies a signed endpoint list (from `GET /app/config` or GitHub) and
-  /// uses it if it is newer. Returns whether the list changed.
   /// The payload of a signed envelope from the API, or `null` when it is
   /// missing or not signed by a trusted key.
   Map<String, dynamic>? openSigned(Object? envelope) {
@@ -176,6 +175,8 @@ class FreedoomApiClient {
     }
   }
 
+  /// Verifies a signed endpoint list (from `GET /app/config` or GitHub) and
+  /// uses it if it is newer. Returns whether the list changed.
   bool applySignedEndpoints(Object? envelope) {
     try {
       final payload = SignedPayload.open(envelope, signingKeys());
@@ -224,10 +225,18 @@ class FreedoomApiClient {
       lastWorking: book.lastWorking,
       vpnAvailable: _viaVpn != null && vpnAvailable(),
     );
-    final requestHeaders = {
-      ...await headers(),
-      if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-    };
+    final device = await headers();
+    final requestHeaders = request.anonymous
+        // Anonymous reports: no HWID, install id or device model.
+        ? {
+            for (final entry in device.entries)
+              if (entry.key.toLowerCase() == 'user-agent')
+                entry.key: entry.value,
+          }
+        : {
+            ...device,
+            if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+          };
     for (final route in routes) {
       final client = route.viaVpn ? _viaVpn! : _direct;
       final Response<Object?> response;
@@ -298,7 +307,15 @@ class FreedoomApiClient {
 }
 
 class _Request {
-  const _Request(this.method, this.path, this.body, this.query);
+  const _Request(
+    this.method,
+    this.path,
+    this.body,
+    this.query, [
+    this.anonymous = false,
+  ]);
+
+  final bool anonymous;
 
   final String method;
   final String path;

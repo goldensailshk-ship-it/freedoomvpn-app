@@ -27,6 +27,19 @@ class FreedoomNetworkService implements FreedoomNetworkFlutterApi {
     FreedoomNetworkFlutterApi.setUp(this);
   }
 
+  /// The current network with the mobile operator name, for reports.
+  Future<({String kind, String key, String? operator})> details() async {
+    if (!AppPlatform.isAndroid) {
+      return (kind: fallback.kind, key: fallback.key, operator: null);
+    }
+    try {
+      final info = await FreedoomNetworkHostApi().current();
+      return (kind: info.kind, key: info.key, operator: info.operatorName);
+    } on Exception {
+      return (kind: fallback.kind, key: fallback.key, operator: null);
+    }
+  }
+
   Future<({String kind, String key})> current() async {
     if (!AppPlatform.isAndroid) return fallback;
     _listen();

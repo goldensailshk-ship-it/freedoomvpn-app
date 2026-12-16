@@ -3139,5 +3139,32 @@
       }
     }
   },
-  "fvSwitchAction": "Switch"
+  "fvSwitchAction": "Switch",
+  "fvProbeTraffic": "Check traffic: today {day}, this month {month}",
+  "@fvProbeTraffic": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "fvSizeKb": "{n} KB",
+  "@fvSizeKb": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "fvSizeMb": "{n} MB",
+  "@fvSizeMb": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  }
 }
