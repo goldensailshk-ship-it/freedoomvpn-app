@@ -7,6 +7,7 @@ import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/connect/runtime.dart';
 import 'package:onexray/service/connect/settings.dart';
+import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/servers/subscription/model.dart';
 import 'package:onexray/service/servers/subscription/service.dart';
@@ -60,6 +61,7 @@ abstract final class FreedoomSubscriptionSource {
       payload,
       pinned: await services.store.read(choiceKey),
       probeUrl: ping.realUrl,
+      apiSocket: await FreedoomApiSocket.path(),
     );
   }
 
@@ -82,6 +84,7 @@ abstract final class FreedoomSubscriptionSource {
     ConfigPayload payload, {
     String? pinned,
     String probeUrl = FreedoomRouteGroups.defaultProbeUrl,
+    String? apiSocket,
     DateTime? now,
   }) {
     final groups = FreedoomRouteGroups.build(
@@ -96,7 +99,9 @@ abstract final class FreedoomSubscriptionSource {
     final configs = [
       for (final group in groups)
         {
-          ...group.config,
+          ...(apiSocket == null
+              ? group.config
+              : FreedoomRouteGroups.withApi(group.config, apiSocket)),
           'remarks': isPinned
               ? pinned
               : groupName(group, single: groups.length == 1),

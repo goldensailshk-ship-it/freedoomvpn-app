@@ -1,0 +1,144 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/service/connect/coordinator.dart';
+import 'package:onexray/service/freedoom/auto_switch_service.dart';
+import 'package:onexray/service/freedoom/core_client.dart';
+import 'package:onexray/service/freedoom/node_history_service.dart';
+import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/store.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/shared/ping/batch.dart';
+
+Map<String, dynamic> _node(String name) => {
+  'remarks': name,
+  'outbounds': [
+    {
+      'tag': 'proxy',
+      'protocol': 'vless',
+      'settings': {
+        'vnext': [
+          {'address': '$name.example.org', 'port': 443},
+        ],
+      },
+    },
+  ],
+  'routing': {'rules': <Object>[]},
+};
+
+String _address(String xrayJson) =>
+    ((jsonDecode(xrayJson) as Map)['outbounds'] as List)
+            .first['settings']['vnext'][0]['address']
+        as String;
+
+class _Harness {
+  _Harness() {
+    final core = FreedoomCoreClient(supported: true, invoke: _invoke);
+    nodes = () => FreedoomNodesService(
+      xray: () async => [_node('A'), _node('B'), _node('C')],
+      settings: () async => const FreedoomProbeSettings(),
+      store: store,
+      ping: (sources, _, _) async => [
+        for (final s in sources)
+          PingBatchResult(true, delays[_address(s.xrayJson)] ?? 100, ''),
+      ],
+      core: core,
+    );
+    history = FreedoomNodeHistoryService(
+      store: store,
+      network: () async => (kind: 'wifi', key: 'wifi:home'),
+      changes: const Stream.empty(),
+      nodes: nodes,
+      now: () => now,
+    );
+    service = FreedoomAutoSwitchService(
+      nodes: nodes,
+      history: history,
+      core: core,
+      socket: () async => '/data/fv-api.sock',
+      connection: connection,
+      now: () => now,
+    );
+  }
+
+  final store = MemoryFreedoomStore();
+  final connection = ValueNotifier(const ConnectionView());
+  var now = DateTime.utc(2026, 12, 16, 12);
+  final delays = <String, int>{};
+  final kbps = <String, int>{};
+  final cut = <String>{};
+  String principle = 'fv-n0-0';
+  final overrides = <String>[];
+  late final FreedoomNodesService Function() nodes;
+  late final FreedoomNodeHistoryService history;
+  late final FreedoomAutoSwitchService service;
+
+  Future<String> _invoke(String request) async {
+    final json = jsonDecode(request) as Map<String, dynamic>;
+    final payload = json['payload'] as Map<String, dynamic>;
+    switch (json['method']) {
+      case 'balancerInfo':
+        return jsonEncode({
+          'success': true,
+          'data': {
+            'override': overrides.isEmpty ? '' : overrides.last,
+            'principle': [principle],
+          },
+        });
+      case 'overrideBalancer':
+        overrides.add(payload['target'] as String);
+        return jsonEncode({'success': true, 'data': {}});
+      default:
+        final address = _address(payload['xrayJson'] as String);
+        final name = address.split('.').first;
+        return jsonEncode({
+          'success': true,
+          'data': cut.contains(name)
+              ? {
+                  'bytes': 4096,
+                  'complete': false,
+                  'cutOff': true,
+                  'stalled': true,
+                }
+              : {'bytes': 393216, 'kbps': kbps[name] ?? 5000, 'complete': true},
+        });
+    }
+  }
+}
+
+void main() {
+  test('a cut-off current node is left without a restart', () async {
+    final h = _Harness();
+    h.cut.add('A');
+    h.kbps['C'] = 20000;
+    await h.service.check();
+    expect(h.overrides, ['fv-n2-0']);
+  });
+
+  test('on connect the best node of this network by history is used', () async {
+    final h = _Harness();
+    h.kbps
+      ..['A'] = 2000
+      ..['B'] = 30000;
+    await h.service.check();
+    h.overrides.clear();
+    h.principle = 'fv-n0-0';
+    await h.service.check(initial: true);
+    expect(h.overrides, ['fv-n1-0']);
+  });
+
+  test('manual mode only suggests another node', () async {
+    final h = _Harness();
+    await h.store.write(FreedoomSubscriptionSource.choiceKey, 'A');
+    h.cut.add('A');
+    final suggestions = <FreedoomSwitchSuggestion>[];
+    final sub = h.service.suggestions.listen(suggestions.add);
+    addTearDown(sub.cancel);
+    await h.service.check();
+    await Future<void>.delayed(Duration.zero);
+    expect(h.overrides, isEmpty);
+    expect(suggestions.single.current, 'A');
+  });
+}

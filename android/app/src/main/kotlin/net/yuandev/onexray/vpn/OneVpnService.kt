@@ -49,6 +49,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 
+/** FreedoomVPN private Xray API socket in filesDir (see FreedoomApiSocket). */
+private const val FREEDOOM_API_SOCKET = "fv-api.sock"
+
 class OneVpnService : VpnService() {
     companion object {
         const val ACTION_START: String = "vpn_start"
@@ -527,6 +530,9 @@ class OneVpnService : VpnService() {
                     }
                     check(!isXrayRunning()) { "The previous Xray instance is still running" }
                     RuntimeLogFiles.clear(File(filesDir, "run"))
+                    // FreedoomVPN: a socket left by a killed instance would
+                    // make the private API listener (fv-api.sock) fail.
+                    File(filesDir, FREEDOOM_API_SOCKET).delete()
                     LibXray.invoke(requestJson)
                 }
                 validateRunXrayResult(result)

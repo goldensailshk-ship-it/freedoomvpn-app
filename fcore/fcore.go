@@ -17,9 +17,13 @@ const (
 	MethodProbeDownload = "probeDownload"
 	// MethodVersion reports the fcore API version.
 	MethodVersion = "version"
+	// MethodBalancerInfo reads the auto-select balancer of the VPN.
+	MethodBalancerInfo = "balancerInfo"
+	// MethodOverrideBalancer switches the balancer without a restart.
+	MethodOverrideBalancer = "overrideBalancer"
 
 	// APIVersion changes when a method or its payload changes.
-	APIVersion = 1
+	APIVersion = 2
 
 	maxRequestBytes = 4 * 1024 * 1024
 )
@@ -54,6 +58,16 @@ func Invoke(requestJSON string) string {
 		}
 		result, err := ProbeDownload(payload)
 		return encode(result, err)
+	case MethodBalancerInfo, MethodOverrideBalancer:
+		var payload BalancerRequest
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return encode(nil, err)
+		}
+		if req.Method == MethodBalancerInfo {
+			info, err := GetBalancerInfo(payload)
+			return encode(info, err)
+		}
+		return encode(map[string]string{"target": payload.Target}, OverrideBalancer(payload))
 	default:
 		return encode(nil, fmt.Errorf("unknown method %q", req.Method))
 	}

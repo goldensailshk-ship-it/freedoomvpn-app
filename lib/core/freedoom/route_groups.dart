@@ -36,6 +36,35 @@ abstract final class FreedoomRouteGroups {
     'balancerTag': balancerTag,
   };
 
+  /// Tag of the private Xray API used to switch nodes without a restart.
+  static const apiTag = 'fv-api';
+
+  /// Adds the private Xray API (RoutingService only) listening on [socket],
+  /// unless the panel configures its own `api`. Only for automatic groups:
+  /// a pinned node has nothing to switch.
+  static Map<String, dynamic> withApi(
+    Map<String, dynamic> config,
+    String socket,
+  ) {
+    final balancers =
+        ((config['routing'] as Map?)?['balancers'] as List?) ?? const [];
+    final automatic = balancers.any(
+      (b) =>
+          b is Map &&
+          b['tag'] == balancerTag &&
+          ((b['selector'] as List?)?.length ?? 0) > 1,
+    );
+    if (!automatic || config.containsKey('api')) return config;
+    return {
+      ...config,
+      'api': {
+        'tag': apiTag,
+        'listen': socket,
+        'services': ['RoutingService'],
+      },
+    };
+  }
+
   /// Default address for the latency samples of automatic choice.
   static const defaultProbeUrl = 'https://cp.cloudflare.com/';
 

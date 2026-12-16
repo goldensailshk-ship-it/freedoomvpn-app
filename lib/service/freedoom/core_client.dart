@@ -61,4 +61,48 @@ class FreedoomCoreClient {
       return FreedoomProbeResult.failed(error.toString());
     }
   }
+
+  /// Balancer state of the running VPN over its private API socket:
+  /// (forced target or `null`, the strategy's current choice or `null`).
+  Future<({String? override, String? principle})?> balancerInfo({
+    required String socket,
+    required String tag,
+  }) async {
+    final data = await _call('balancerInfo', {'socket': socket, 'tag': tag});
+    if (data is! Map) return null;
+    final override = data['override'];
+    final principle = data['principle'];
+    return (
+      override: override is String && override.isNotEmpty ? override : null,
+      principle: principle is List && principle.isNotEmpty
+          ? principle.first as String?
+          : null,
+    );
+  }
+
+  /// Moves new connections to [target] (empty: back to the strategy)
+  /// without restarting the VPN. Returns whether it worked.
+  Future<bool> overrideBalancer({
+    required String socket,
+    required String tag,
+    required String target,
+  }) async =>
+      await _call('overrideBalancer', {
+        'socket': socket,
+        'tag': tag,
+        'target': target,
+      }) !=
+      null;
+
+  Future<Object?> _call(String method, Map<String, Object?> payload) async {
+    if (!supported) return null;
+    try {
+      final response = jsonDecode(
+        await _invoke(jsonEncode({'method': method, 'payload': payload})),
+      ) as Map<String, dynamic>;
+      return response['success'] == true ? (response['data'] ?? true) : null;
+    } on Exception {
+      return null;
+    }
+  }
 }
