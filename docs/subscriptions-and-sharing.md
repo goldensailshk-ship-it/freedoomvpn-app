@@ -242,3 +242,16 @@ through no node is replaced by the next `ping_urls` entry. Step 2
 returns no data through any node is replaced by the next `download_urls`
 entry. Grades and scores: `FreedoomNodeQuality` (fast / medium / slow /
 limited / unavailable; "by ping" before step 2).
+
+### Node history per network
+
+`FreedoomNetworkService` reports the App's underlying network (Android
+`ConnectivityManager`, no permissions): Wi-Fi/Ethernet as a hash of default
+gateway, DNS servers and IPv6 /64 prefix, mobile as MCC-MNC. Every server
+check is recorded per network (`FreedoomNodeHistory`, at most 20 networks,
+store key `node_history`): scores are a moving average (`history_weight`), a
+failed download marks the node limited. `FreedoomNodeHistoryService`
+(started with the App services) retries limited nodes with `retry_bytes` at
+once on a network change and otherwise after `retry_minutes`; a working
+retry clears the mark. The server screen ranks by the network's history and
+shows history-limited nodes as limited until checked again.

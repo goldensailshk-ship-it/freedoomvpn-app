@@ -17,6 +17,7 @@ import 'package:onexray/service/shared/menu/short_cut/service.dart';
 import 'package:onexray/service/shared/menu/tray/service.dart';
 import 'package:onexray/service/shared/menu/window/service.dart';
 import 'package:onexray/service/shared/notification/service.dart';
+import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/shared/ping/service.dart';
 import 'package:onexray/service/shared/share/service.dart';
 import 'package:onexray/service/shared/apple_widget/service.dart';
@@ -99,6 +100,8 @@ abstract final class ServiceManager {
     // FreedoomVPN: no local HTTP API and no OneXray update check; the App
     // has its own updater (GET /app/version).
     PingService().startAutomatic();
+    // FreedoomVPN: retries limited nodes on network change and by timer.
+    FreedoomNodeHistoryService.instance.start();
   }
 
   static Future<void> _runInit(

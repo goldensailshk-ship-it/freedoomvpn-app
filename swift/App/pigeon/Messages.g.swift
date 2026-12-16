@@ -359,6 +359,50 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
   }
 }
 
+/// Current underlying network for per-network node history: `kind` is
+/// wifi / mobile / ethernet / other / none; `key` is an anonymous id
+/// (Wi-Fi: hash of gateway, DNS and IPv6 prefix; mobile: MCC-MNC).
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct FreedoomNetworkInfo: Hashable, CustomStringConvertible {
+  var kind: String
+  var key: String
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> FreedoomNetworkInfo? {
+    let kind = pigeonVar_list[0] as! String
+    let key = pigeonVar_list[1] as! String
+
+    return FreedoomNetworkInfo(
+      kind: kind,
+      key: key
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      kind,
+      key,
+    ]
+  }
+  static func == (lhs: FreedoomNetworkInfo, rhs: FreedoomNetworkInfo) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.kind, rhs.kind) && MessagesPigeonInternal.deepEquals(lhs.key, rhs.key)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("FreedoomNetworkInfo")
+    MessagesPigeonInternal.deepHash(value: kind, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: key, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "FreedoomNetworkInfo(kind: \(String(describing: kind)), key: \(String(describing: key)))"
+  }
+}
+
 /// Generated class from Pigeon that represents data sent in messages.
 struct AppleVpnCapabilities: Hashable, CustomStringConvertible {
   var serviceExclusions: Bool
@@ -630,14 +674,16 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
     case 137:
       return FreedoomDeviceInfo.fromList(self.readValue() as! [Any?])
     case 138:
-      return AppleVpnCapabilities.fromList(self.readValue() as! [Any?])
+      return FreedoomNetworkInfo.fromList(self.readValue() as! [Any?])
     case 139:
-      return NativeLaunchAtLoginResult.fromList(self.readValue() as! [Any?])
+      return AppleVpnCapabilities.fromList(self.readValue() as! [Any?])
     case 140:
-      return PlatformPermissionResult.fromList(self.readValue() as! [Any?])
+      return NativeLaunchAtLoginResult.fromList(self.readValue() as! [Any?])
     case 141:
-      return NativeVpnCommandResult.fromList(self.readValue() as! [Any?])
+      return PlatformPermissionResult.fromList(self.readValue() as! [Any?])
     case 142:
+      return NativeVpnCommandResult.fromList(self.readValue() as! [Any?])
+    case 143:
       return AndroidAppInfo.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -674,20 +720,23 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? FreedoomDeviceInfo {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? AppleVpnCapabilities {
+    } else if let value = value as? FreedoomNetworkInfo {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeLaunchAtLoginResult {
+    } else if let value = value as? AppleVpnCapabilities {
       super.writeByte(139)
       super.writeValue(value.toList())
-    } else if let value = value as? PlatformPermissionResult {
+    } else if let value = value as? NativeLaunchAtLoginResult {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeVpnCommandResult {
+    } else if let value = value as? PlatformPermissionResult {
       super.writeByte(141)
       super.writeValue(value.toList())
-    } else if let value = value as? AndroidAppInfo {
+    } else if let value = value as? NativeVpnCommandResult {
       super.writeByte(142)
+      super.writeValue(value.toList())
+    } else if let value = value as? AndroidAppInfo {
+      super.writeByte(143)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1302,6 +1351,70 @@ class FreedoomDeviceHostApiSetup {
       }
     } else {
       readChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol FreedoomNetworkHostApi {
+  func current() throws -> FreedoomNetworkInfo
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class FreedoomNetworkHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `FreedoomNetworkHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: FreedoomNetworkHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let currentChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.onexray.FreedoomNetworkHostApi.current\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      currentChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.current()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      currentChannel.setMessageHandler(nil)
+    }
+  }
+}
+
+/// Sent when the underlying network changes (no permissions needed).
+///
+/// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
+protocol FreedoomNetworkFlutterApiProtocol {
+  @MainActor func changed(info infoArg: FreedoomNetworkInfo) async throws
+}
+class FreedoomNetworkFlutterApi: FreedoomNetworkFlutterApiProtocol {
+  private let binaryMessenger: FlutterBinaryMessenger
+  private let messageChannelSuffix: String
+  init(binaryMessenger: FlutterBinaryMessenger, messageChannelSuffix: String = "") {
+    self.binaryMessenger = binaryMessenger
+    self.messageChannelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+  }
+  var codec: MessagesPigeonCodec {
+    return MessagesPigeonCodec.shared
+  }
+  @MainActor func changed(info infoArg: FreedoomNetworkInfo) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.onexray.FreedoomNetworkFlutterApi.changed\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([infoArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
     }
   }
 }

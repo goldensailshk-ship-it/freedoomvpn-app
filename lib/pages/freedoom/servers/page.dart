@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
@@ -8,6 +9,7 @@ import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
+import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 
@@ -17,6 +19,7 @@ class FreedoomServersState {
     this.choice,
     this.delays = const {},
     this.speeds = const {},
+    this.records = const {},
     this.settings = const FreedoomProbeSettings(),
     this.canTestSpeed = false,
     this.loaded = false,
@@ -36,6 +39,9 @@ class FreedoomServersState {
 
   /// Step 2 downloads (Android).
   final Map<String, FreedoomProbeResult> speeds;
+
+  /// History of the current network (smoothed scores, limited marks).
+  final Map<String, FreedoomNodeRecord> records;
   final FreedoomProbeSettings settings;
   final bool canTestSpeed;
   final bool loaded;
@@ -49,12 +55,25 @@ class FreedoomServersState {
     download: speeds[name],
   );
 
-  /// Checked nodes by score, then unchecked, then unavailable or limited;
-  /// panel order inside equal places.
+  /// Limited in this network by history and not proven working since.
+  bool limitedByHistory(String name) =>
+      !quality(name).measured && (records[name]?.limited ?? false);
+
+  /// Ranking score: the network's history when known, else this check.
+  double rank(String name) {
+    final q = quality(name);
+    final record = records[name];
+    if (q.measured && q.score(settings) == 0) return 0;
+    return record?.score ?? q.score(settings);
+  }
+
+  /// Nodes by score (history of this network first), then unchecked, then
+  /// unavailable or limited; panel order inside equal places.
   List<String> get sorted {
     int part(String name) {
       final q = quality(name);
-      if (!q.measured) return 1;
+      if (limitedByHistory(name)) return 2;
+      if (!q.measured) return records[name]?.score != null ? 0 : 1;
       return q.score(settings) > 0 ? 0 : 2;
     }
 
@@ -63,9 +82,7 @@ class FreedoomServersState {
       final byPart = part(a).compareTo(part(b));
       if (byPart != 0) return byPart;
       if (part(a) == 0) {
-        final byScore = quality(b)
-            .score(settings)
-            .compareTo(quality(a).score(settings));
+        final byScore = rank(b).compareTo(rank(a));
         if (byScore != 0) return byScore;
       }
       return order[a]!.compareTo(order[b]!);
@@ -77,6 +94,7 @@ class FreedoomServersState {
     String? Function()? choice,
     Map<String, int?>? delays,
     Map<String, FreedoomProbeResult>? speeds,
+    Map<String, FreedoomNodeRecord>? records,
     FreedoomProbeSettings? settings,
     bool? canTestSpeed,
     bool? loaded,
@@ -88,6 +106,7 @@ class FreedoomServersState {
     choice: choice == null ? this.choice : choice(),
     delays: delays ?? this.delays,
     speeds: speeds ?? this.speeds,
+    records: records ?? this.records,
     settings: settings ?? this.settings,
     canTestSpeed: canTestSpeed ?? this.canTestSpeed,
     loaded: loaded ?? this.loaded,
@@ -101,24 +120,29 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   FreedoomServersController(
     this.nodes, {
     this._choose = FreedoomSubscriptionSource.choose,
-  }) : super(const FreedoomServersState()) {
+    FreedoomNodeHistoryService? history,
+  }) : _history = history ?? FreedoomNodeHistoryService.instance,
+       super(const FreedoomServersState()) {
     _load();
   }
 
   final FreedoomNodesService nodes;
   final Future<void> Function(String? node) _choose;
+  final FreedoomNodeHistoryService _history;
 
   Future<void> _load() async {
     try {
       final names = await nodes.names();
       final choice = await nodes.choice();
       final settings = await nodes.settings();
+      final records = await _history.current();
       emit(
         state.copyWith(
           names: names,
           choice: () =>
               choice != null && names.contains(choice) ? choice : null,
           settings: settings,
+          records: records,
           canTestSpeed: nodes.canTestSpeed,
           loaded: true,
         ),
@@ -148,7 +172,10 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
               emit(state.copyWith(speeds: {...state.speeds, name: result})),
         );
       }
-      emit(state.copyWith(measuring: false));
+      final records = await _history.record({
+        for (final name in state.names) name: state.quality(name),
+      }, state.settings);
+      emit(state.copyWith(measuring: false, records: records));
     } on Exception catch (error) {
       emit(state.copyWith(measuring: false, error: () => error));
     }
@@ -272,6 +299,7 @@ class FreedoomServersView extends StatelessWidget {
     String name,
   ) {
     final quality = state.quality(name);
+    if (state.limitedByHistory(name)) return l.fvGradeLimited;
     final grade = quality.grade(state.settings);
     if (grade == FreedoomNodeGrade.unknown) {
       return state.measuring ? '…' : '';

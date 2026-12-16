@@ -155,6 +155,27 @@ abstract class FreedoomDeviceHostApi {
   FreedoomDeviceInfo read();
 }
 
+/// Current underlying network for per-network node history: `kind` is
+/// wifi / mobile / ethernet / other / none; `key` is an anonymous id
+/// (Wi-Fi: hash of gateway, DNS and IPv6 prefix; mobile: MCC-MNC).
+class FreedoomNetworkInfo {
+  FreedoomNetworkInfo({required this.kind, required this.key});
+
+  String kind;
+  String key;
+}
+
+@HostApi()
+abstract class FreedoomNetworkHostApi {
+  FreedoomNetworkInfo current();
+}
+
+/// Sent when the underlying network changes (no permissions needed).
+@FlutterApi()
+abstract class FreedoomNetworkFlutterApi {
+  void changed(FreedoomNetworkInfo info);
+}
+
 /// FreedoomVPN fcore (Go, bound together with libXray): JSON in, JSON out.
 @HostApi()
 abstract class FreedoomCoreHostApi {

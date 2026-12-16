@@ -25,6 +25,8 @@ import net.yuandev.onexray.pigeon.FreedoomCoreHostApi
 import net.yuandev.onexray.pigeon.FreedoomDeviceHostApi
 import net.yuandev.onexray.freedoom.FreedoomCoreApi
 import net.yuandev.onexray.freedoom.FreedoomDeviceApi
+import net.yuandev.onexray.freedoom.FreedoomNetworkApi
+import net.yuandev.onexray.pigeon.FreedoomNetworkHostApi
 
 class MainActivity : FlutterFragmentActivity() {
 
@@ -32,6 +34,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val backupApi = BackupApi(this)
     private val fileExportApi = FileExportApi(this)
     private var vpnStatusReceiver: BroadcastReceiver? = null
+    private var networkApi: FreedoomNetworkApi? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -49,6 +52,11 @@ class MainActivity : FlutterFragmentActivity() {
         AndroidAutomationHostApi.setUp(flutterEngine.dartExecutor, AutomationApi(this))
         FreedoomDeviceHostApi.setUp(flutterEngine.dartExecutor, FreedoomDeviceApi(this))
         FreedoomCoreHostApi.setUp(flutterEngine.dartExecutor, FreedoomCoreApi())
+        networkApi?.dispose()
+        networkApi = FreedoomNetworkApi(this, flutterEngine.dartExecutor).also {
+            FreedoomNetworkHostApi.setUp(flutterEngine.dartExecutor, it)
+            it.start()
+        }
 
         hostApi.onInit(flutterApi)
     }
@@ -90,6 +98,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        networkApi?.dispose()
+        networkApi = null
         backupApi.dispose()
         fileExportApi.dispose()
         hostApi.onDestroy()
