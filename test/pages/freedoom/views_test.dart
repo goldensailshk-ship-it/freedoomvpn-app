@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/pages/freedoom/code/page.dart';
 import 'package:onexray/pages/freedoom/links/page.dart';
@@ -272,5 +273,32 @@ void main() {
       find.byKey(const ValueKey('freedoom-servers-empty')),
       findsOneWidget,
     );
+  });
+
+  testWidgets('nodes limited in this network sink until checked', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['A', 'B', 'C'],
+            records: {
+              'A': FreedoomNodeRecord(score: 0.5, limited: true),
+              'B': FreedoomNodeRecord(score: 0.7),
+            },
+          ),
+          onRefresh: _noop,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    final titles = tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.title! as Text).data)
+        .toList();
+    expect(titles, ['Автоматически', 'B', 'C', 'A']);
+    expect(find.text('Ограничен'), findsOneWidget);
   });
 }
