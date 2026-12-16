@@ -3130,5 +3130,14 @@
   "fvGradeLimited": "Limited",
   "fvGradeUnavailable": "Unavailable",
   "fvByPing": "by ping",
-  "fvServersDrop": "speed drops"
+  "fvServersDrop": "speed drops",
+  "fvSwitchSuggestion": "The server is slow. Switch to {name}?",
+  "@fvSwitchSuggestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fvSwitchAction": "Switch"
 }

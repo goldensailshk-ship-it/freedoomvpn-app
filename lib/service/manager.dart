@@ -17,6 +17,7 @@ import 'package:onexray/service/shared/menu/short_cut/service.dart';
 import 'package:onexray/service/shared/menu/tray/service.dart';
 import 'package:onexray/service/shared/menu/window/service.dart';
 import 'package:onexray/service/shared/notification/service.dart';
+import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/shared/ping/service.dart';
 import 'package:onexray/service/shared/share/service.dart';
@@ -102,6 +103,8 @@ abstract final class ServiceManager {
     PingService().startAutomatic();
     // FreedoomVPN: retries limited nodes on network change and by timer.
     FreedoomNodeHistoryService.instance.start();
+    // FreedoomVPN: switches nodes while the VPN runs (automatic mode).
+    FreedoomAutoSwitchService.instance.start();
   }
 
   static Future<void> _runInit(

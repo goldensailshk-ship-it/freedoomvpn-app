@@ -49,6 +49,9 @@ class FreedoomNodesService {
 
   Future<FreedoomProbeSettings> settings() => _settings();
 
+  /// Node configurations of the last verified configuration.
+  Future<List<Map<String, dynamic>>> xray() => _xray();
+
   static Future<List<Map<String, dynamic>>> _storedXray() async =>
       (await FreedoomServices.instance.session.load()).config?.xray ?? const [];
 

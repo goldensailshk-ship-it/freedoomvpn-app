@@ -7,6 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
+import 'package:onexray/service/freedoom/auto_switch_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/main/desktop_window.dart';
 import 'package:onexray/pages/main/menu_actions.dart';
@@ -54,6 +56,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       widget.settingsMenuService ?? MacOSSettingsMenuService();
   late final _shareService = widget.shareService ?? ShareService();
   StreamSubscription<void>? _appLinkSubscription;
+  StreamSubscription<FreedoomSwitchSuggestion>? _suggestionSubscription;
   GoRouter? _router;
   IncomingAppLink? _activeAppLink;
   bool _appLinkDrainScheduled = false;
@@ -118,6 +121,8 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       // Links received during Setup or service initialization precede this
       // subscription. Read once after the main navigation has rendered.
       _scheduleAppLinkDrain();
+      _suggestionSubscription = FreedoomAutoSwitchService.instance.suggestions
+          .listen(_showSwitchSuggestion);
       TrayService().onConfigurationChange = (values, label, validate) =>
           applyTrayConfiguration(context, values, label, validate);
       TrayService().onSubscriptionFormatConfirmation = (name) =>
@@ -134,11 +139,29 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
     });
   }
 
+  /// FreedoomVPN manual mode: the chosen server is limited, offer another.
+  void _showSwitchSuggestion(FreedoomSwitchSuggestion suggestion) {
+    if (!mounted) return;
+    final l = AppLocalizations.of(context)!;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(l.fvSwitchSuggestion(suggestion.better)),
+        action: SnackBarAction(
+          label: l.fvSwitchAction,
+          onPressed: () =>
+              unawaited(FreedoomSubscriptionSource.choose(suggestion.better)),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _router?.routerDelegate.removeListener(_scheduleAppLinkDrain);
     widget.modalChanges?.removeListener(_scheduleAppLinkDrain);
     unawaited(_appLinkSubscription?.cancel());
+    unawaited(_suggestionSubscription?.cancel());
     final activeAppLink = _activeAppLink;
     if (activeAppLink != null) _shareService.finishAppLink(activeAppLink);
     _settingsMenu.detach(this);

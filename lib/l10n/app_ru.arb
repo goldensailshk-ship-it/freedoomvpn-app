@@ -1125,5 +1125,7 @@
   "fvGradeLimited": "Ограничен",
   "fvGradeUnavailable": "Недоступен",
   "fvByPing": "по пингу",
-  "fvServersDrop": "скорость падает"
+  "fvServersDrop": "скорость падает",
+  "fvSwitchSuggestion": "Сервер работает медленно. Переключиться на {name}?",
+  "fvSwitchAction": "Переключиться"
 }

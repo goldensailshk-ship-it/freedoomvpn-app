@@ -255,3 +255,22 @@ failed download marks the node limited. `FreedoomNodeHistoryService`
 once on a network change and otherwise after `retry_minutes`; a working
 retry clears the mark. The server screen ranks by the network's history and
 shows history-limited nodes as limited until checked again.
+
+### Switching nodes while connected
+
+Automatic profiles carry a private Xray API: `"api": {"tag": "fv-api",
+"listen": "<files dir>/fv-api.sock", "services": ["RoutingService"]}` (only
+when the `fv-auto` balancer has several nodes and the panel has no `api`).
+The socket lives in the App's private files directory, so only the App's own
+processes reach it; the Android VPN service deletes a stale socket before
+each start. No routing rule or inbound is added. fcore `balancerInfo` /
+`overrideBalancer` talk to it over gRPC. `FreedoomAutoSwitchService` (Android,
+started with the App services): on connect it overrides the balancer to the
+best node of the network's history; then every `background_minutes` it runs
+step 1, step 2 for the best `top_n` and the current node, records history and
+applies `FreedoomSwitchPolicy` (limited current node, or another node better
+by `switch_gain` in `switch_checks` checks; at most every
+`switch_min_minutes`, no return within `switch_back_minutes`). New
+connections move to the new node, existing ones finish on the old one. In
+manual mode it only offers "The server is slow. Switch to …?" (a snackbar);
+accepting makes that node the manual choice for the next connection.

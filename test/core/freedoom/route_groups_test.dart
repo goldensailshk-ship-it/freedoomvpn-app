@@ -321,4 +321,33 @@ void main() {
       isFalse,
     );
   });
+
+  test('the private API is added only to automatic groups', () {
+    final auto = FreedoomRouteGroups.build([
+      _node('A'),
+      _node('B', address: 'n2.example.org'),
+    ]).single.config;
+    final withApi = FreedoomRouteGroups.withApi(auto, '/data/fv-api.sock');
+    expect(withApi['api'], {
+      'tag': 'fv-api',
+      'listen': '/data/fv-api.sock',
+      'services': ['RoutingService'],
+    });
+    expect(withApi['routing'], auto['routing']);
+    final pinned = FreedoomRouteGroups.build([
+      _node('A'),
+      _node('B', address: 'n2.example.org'),
+    ], pinned: 'A').single.config;
+    expect(
+      FreedoomRouteGroups.withApi(pinned, '/s').containsKey('api'),
+      isFalse,
+    );
+    final panelApi = {
+      ...auto,
+      'api': {'tag': 'panel'},
+    };
+    expect(FreedoomRouteGroups.withApi(panelApi, '/s')['api'], {
+      'tag': 'panel',
+    });
+  });
 }
