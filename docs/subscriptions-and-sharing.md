@@ -229,3 +229,16 @@ stored as the node name (`node_choice`) and rebuilds the profiles from the
 last verified configuration without the network: only that node's group,
 limited to it, named after the node. An unknown name means automatic. The
 choice applies on the next connection.
+
+### Node checks
+
+Settings come from the signed `probe` object of `GET /app/config`
+(`FreedoomProbeSettings`; each value is range-checked, defaults follow the
+plan). Step 1 (`FreedoomNodesService.quickTest`): `pingBatch` through every
+whole node, `ping_samples` rounds, median per node; an address that answers
+through no node is replaced by the next `ping_urls` entry. Step 2
+(`speedTest`): fcore `probeDownload` of `download_bytes` through the best
+`top_n` nodes (all on "Check servers"), one at a time; an address that
+returns no data through any node is replaced by the next `download_urls`
+entry. Grades and scores: `FreedoomNodeQuality` (fast / medium / slow /
+limited / unavailable; "by ping" before step 2).

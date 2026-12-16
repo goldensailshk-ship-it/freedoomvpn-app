@@ -242,6 +242,19 @@ TRANSFER_TEXTS = {
 }
 
 
+# Node check settings (plan п. 7.2), signed like api_endpoints.
+PROBE = {
+    "ping_urls": ["https://api.freedoomnetwork.org/speedtest/204", "https://cp.cloudflare.com/"],
+    "download_urls": [
+        "https://api.freedoomnetwork.org/speedtest/file?size={bytes}",
+        "https://speed.cloudflare.com/__down?bytes={bytes}",
+    ],
+    "download_bytes": 262144,
+    "stall_ms": 2500,
+    "top_n": 2,
+}
+
+
 def app_config(h, body, query):
     h._json(
         200,
@@ -252,6 +265,7 @@ def app_config(h, body, query):
             "min_version": "0.0.0",
             "bot_username": "freedoomvpn_test_bot",
             "api_endpoints": envelope(endpoints_payload()),
+            "probe": envelope(PROBE),
             "speedtest": {"url_204": "/speedtest/204", "url_file": "/speedtest/file"},
         },
     )

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:onexray/core/freedoom/api_models.dart';
+import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/device_identity.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
@@ -89,6 +90,7 @@ class FreedoomSessionService {
   static const _tokensKey = 'tokens';
   static const _linkKey = 'link_n';
   static const _trialKey = 'trial_expires_at';
+  static const _probeKey = 'probe_settings';
   static const _configKey = 'config';
 
   /// Reads the stored session; a stored config that no longer checks out
@@ -121,7 +123,22 @@ class FreedoomSessionService {
     final json = await api.send('GET', '/app/config');
     final config = AppRemoteConfig.fromJson(json);
     api.applySignedEndpoints(config.endpointsEnvelope);
+    final probe = api.openSigned(config.probeEnvelope);
+    if (probe != null) {
+      await store.write(_probeKey, jsonEncode(probe));
+    }
     return config;
+  }
+
+  /// Node check settings: the last signed `probe` object, else defaults.
+  Future<FreedoomProbeSettings> probeSettings() async {
+    final raw = await store.read(_probeKey);
+    if (raw == null) return const FreedoomProbeSettings();
+    try {
+      return FreedoomProbeSettings.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return const FreedoomProbeSettings();
+    }
   }
 
   /// Device trial without login (`POST /app/trial`). On a reinstall the

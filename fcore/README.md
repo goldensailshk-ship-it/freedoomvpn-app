@@ -12,9 +12,12 @@ process. Java gets `libXray.LibXray` (unchanged) and `fcore.Fcore`.
   `{"success", "data", "error"}`.
   - `version` → `{"api": 1}`.
   - `probeDownload` → GET `url` through `outboundTag` of `xrayJson`
-    (outbounds only) in a private Xray instance; reports first byte, bytes,
-    kbit/s, `complete` and `cutOff` (bytes arrived, then no progress for
-    `stallMs`: DPI-style throttling).
+    (outbounds only) in a private Xray instance. Reports first byte, bytes,
+    kbit/s, `complete`; `stalled` (bytes arrived, then no progress for
+    `stallMs`); `cutOff` (the stall came after `stallAfterMin..Max` bytes:
+    DPI-style); `drop` (speed of the last `endWindow` bytes below
+    `dropRatio` × speed of the first `startWindow` bytes) with
+    `startKbps` / `endKbps`.
 - Android calls it from the App process (`FreedoomCoreApi`), outside the
   tunnel. Windows follows with the desktop library.
 - Checks: the `fcore` job of the Validate workflow (`gofmt`, `go vet`,

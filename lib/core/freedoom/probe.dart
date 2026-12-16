@@ -7,6 +7,10 @@ class FreedoomProbeResult {
     required this.kbps,
     required this.complete,
     required this.cutOff,
+    this.stalled = false,
+    this.drop = false,
+    this.startKbps = 0,
+    this.endKbps = 0,
     this.error,
   });
 
@@ -18,6 +22,10 @@ class FreedoomProbeResult {
         kbps: (json['kbps'] as num?)?.toInt() ?? 0,
         complete: json['complete'] == true,
         cutOff: json['cutOff'] == true,
+        stalled: json['stalled'] == true,
+        drop: json['drop'] == true,
+        startKbps: (json['startKbps'] as num?)?.toInt() ?? 0,
+        endKbps: (json['endKbps'] as num?)?.toInt() ?? 0,
         error: json['error'] as String?,
       );
 
@@ -28,7 +36,11 @@ class FreedoomProbeResult {
       durationMs = 0,
       kbps = 0,
       complete = false,
-      cutOff = false;
+      cutOff = false,
+      stalled = false,
+      drop = false,
+      startKbps = 0,
+      endKbps = 0;
 
   /// Request start to the first body byte; -1 = none.
   final int firstByteMs;
@@ -39,22 +51,25 @@ class FreedoomProbeResult {
   final int kbps;
   final bool complete;
 
-  /// Bytes arrived, then the flow stalled: DPI-style throttling.
+  /// The stall came after the first 1–32 KB: DPI-style cut-off.
   final bool cutOff;
+
+  /// Bytes arrived, then no progress for the stall time.
+  final bool stalled;
+
+  /// The end of the transfer was far slower than its start.
+  final bool drop;
+  final int startKbps;
+  final int endKbps;
   final String? error;
 
-  /// Usable for traffic: the download finished without a cut-off.
-  bool get works => complete && !cutOff && error == null;
+  /// Usable for traffic: finished, no stall, no drop.
+  bool get works => complete && !stalled && !cutOff && !drop && error == null;
+
+  /// Not one byte came back: the test address, not the node, may be at
+  /// fault (try the next address).
+  bool get noData => bytes == 0;
 
   /// Megabits per second with one decimal, for display.
   double get mbps => (kbps / 100).round() / 10;
-}
-
-/// Download test settings. Owner-tunable values belong in `GET /app/config`
-/// (requested from the backend); these are the App's fallbacks.
-abstract final class FreedoomProbeDefaults {
-  static const url = 'https://speed.cloudflare.com/__down?bytes=524288';
-  static const maxBytes = 512 * 1024;
-  static const timeoutMs = 15000;
-  static const stallMs = 3000;
 }

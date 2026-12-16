@@ -1,12 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:onexray/core/db/database/constants.dart';
+import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
+import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
-import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/pages/shared/alert.dart';
+import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 
@@ -16,6 +17,7 @@ class FreedoomServersState {
     this.choice,
     this.delays = const {},
     this.speeds = const {},
+    this.settings = const FreedoomProbeSettings(),
     this.canTestSpeed = false,
     this.loaded = false,
     this.measuring = false,
@@ -28,38 +30,43 @@ class FreedoomServersState {
 
   /// Manual choice; `null` = automatic.
   final String? choice;
-  final Map<String, int> delays;
 
-  /// Real download results (Android).
+  /// Step 1 medians; a present key with `null` = no answer.
+  final Map<String, int?> delays;
+
+  /// Step 2 downloads (Android).
   final Map<String, FreedoomProbeResult> speeds;
+  final FreedoomProbeSettings settings;
   final bool canTestSpeed;
   final bool loaded;
   final bool measuring;
   final bool applying;
   final Object? error;
 
-  /// Working downloads by speed, then answering nodes by latency, then
-  /// unmeasured, then throttled or silent ones; panel order inside each part.
+  FreedoomNodeQuality quality(String name) => FreedoomNodeQuality(
+    measured: delays.containsKey(name),
+    delayMs: delays[name],
+    download: speeds[name],
+  );
+
+  /// Checked nodes by score, then unchecked, then unavailable or limited;
+  /// panel order inside equal places.
   List<String> get sorted {
-    int rank(String name) {
-      final speed = speeds[name];
-      if (speed != null) return speed.works ? 0 : 3;
-      final delay = delays[name];
-      if (delay == null) return 2;
-      return PingDelayConstants.isSuccessful(delay) ? 1 : 3;
+    int part(String name) {
+      final q = quality(name);
+      if (!q.measured) return 1;
+      return q.score(settings) > 0 ? 0 : 2;
     }
 
     final order = {for (var i = 0; i < names.length; i++) names[i]: i};
     return [...names]..sort((a, b) {
-      final byRank = rank(a).compareTo(rank(b));
-      if (byRank != 0) return byRank;
-      if (rank(a) == 0) {
-        final bySpeed = speeds[b]!.kbps.compareTo(speeds[a]!.kbps);
-        if (bySpeed != 0) return bySpeed;
-      }
-      if (rank(a) == 1) {
-        final byDelay = delays[a]!.compareTo(delays[b]!);
-        if (byDelay != 0) return byDelay;
+      final byPart = part(a).compareTo(part(b));
+      if (byPart != 0) return byPart;
+      if (part(a) == 0) {
+        final byScore = quality(b)
+            .score(settings)
+            .compareTo(quality(a).score(settings));
+        if (byScore != 0) return byScore;
       }
       return order[a]!.compareTo(order[b]!);
     });
@@ -68,8 +75,9 @@ class FreedoomServersState {
   FreedoomServersState copyWith({
     List<String>? names,
     String? Function()? choice,
-    Map<String, int>? delays,
+    Map<String, int?>? delays,
     Map<String, FreedoomProbeResult>? speeds,
+    FreedoomProbeSettings? settings,
     bool? canTestSpeed,
     bool? loaded,
     bool? measuring,
@@ -80,6 +88,7 @@ class FreedoomServersState {
     choice: choice == null ? this.choice : choice(),
     delays: delays ?? this.delays,
     speeds: speeds ?? this.speeds,
+    settings: settings ?? this.settings,
     canTestSpeed: canTestSpeed ?? this.canTestSpeed,
     loaded: loaded ?? this.loaded,
     measuring: measuring ?? this.measuring,
@@ -103,31 +112,38 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     try {
       final names = await nodes.names();
       final choice = await nodes.choice();
+      final settings = await nodes.settings();
       emit(
         state.copyWith(
           names: names,
           choice: () =>
               choice != null && names.contains(choice) ? choice : null,
+          settings: settings,
           canTestSpeed: nodes.canTestSpeed,
           loaded: true,
         ),
       );
-      if (names.isNotEmpty) await measure();
+      if (names.isNotEmpty) await check();
     } on Exception catch (error) {
       emit(state.copyWith(loaded: true, error: () => error));
     }
   }
 
-  /// Latency for all nodes; [withSpeed] then downloads through each node.
-  Future<void> measure({bool withSpeed = false}) async {
+  /// Step 1 for all nodes, then step 2 for the best `top_n` (or for all
+  /// with [all], the "Check servers" button).
+  Future<void> check({bool all = false}) async {
     if (state.measuring || state.names.isEmpty) return;
-    emit(state.copyWith(measuring: true));
+    emit(state.copyWith(measuring: true, error: () => null));
     try {
-      final delays = await nodes.measure();
-      emit(state.copyWith(delays: delays));
-      if (withSpeed && state.canTestSpeed) {
-        emit(state.copyWith(speeds: const {}));
-        await nodes.testSpeed(
+      final delays = await nodes.quickTest();
+      emit(state.copyWith(delays: delays, speeds: const {}));
+      if (state.canTestSpeed) {
+        final candidates = [
+          for (final name in state.sorted)
+            if (state.quality(name).score(state.settings) > 0) name,
+        ];
+        await nodes.speedTest(
+          names: all ? null : candidates.take(state.settings.topN),
           onResult: (name, result) =>
               emit(state.copyWith(speeds: {...state.speeds, name: result})),
         );
@@ -153,7 +169,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   }
 }
 
-/// FreedoomVPN servers: automatic choice or one node, with latency.
+/// FreedoomVPN servers: automatic choice or one node, with quality grades.
 class FreedoomServersPage extends StatelessWidget {
   const FreedoomServersPage({super.key});
 
@@ -165,7 +181,7 @@ class FreedoomServersPage extends StatelessWidget {
         final controller = context.read<FreedoomServersController>();
         return FreedoomServersView(
           state: state,
-          onRefresh: () => controller.measure(withSpeed: true),
+          onRefresh: () => controller.check(all: true),
           onSelect: (node) async {
             final l = AppLocalizations.of(context)!;
             if (await controller.select(node) && context.mounted) {
@@ -224,7 +240,7 @@ class FreedoomServersView extends StatelessWidget {
               child: ListTile(
                 key: ValueKey('freedoom-server-$name'),
                 title: Text(name),
-                subtitle: Text(_delayText(l, state, name)),
+                subtitle: Text(_details(l, state, name)),
                 trailing: _Mark(selected: state.choice == name),
                 enabled: enabled,
                 onTap: () => onSelect(name),
@@ -248,31 +264,45 @@ class FreedoomServersView extends StatelessWidget {
     );
   }
 
-  static String _delayText(
+  /// "Быстрый · 90 мс · 31.2 Мбит/с", "Средний · 120 мс · по пингу",
+  /// "Ограничен · 40 мс · обрезается", "Недоступен".
+  static String _details(
     AppLocalizations l,
     FreedoomServersState state,
     String name,
   ) {
-    final delay = state.delays[name];
+    final quality = state.quality(name);
+    final grade = quality.grade(state.settings);
+    if (grade == FreedoomNodeGrade.unknown) {
+      return state.measuring ? '…' : '';
+    }
     final parts = <String>[
-      if (delay == null)
-        state.measuring ? '…' : ''
-      else if (PingDelayConstants.isSuccessful(delay))
-        l.fvServersDelay(delay)
-      else
-        l.fvServersNoAnswer,
+      switch (grade) {
+        FreedoomNodeGrade.fast => l.fvGradeFast,
+        FreedoomNodeGrade.medium => l.fvGradeMedium,
+        FreedoomNodeGrade.slow => l.fvGradeSlow,
+        FreedoomNodeGrade.limited => l.fvGradeLimited,
+        FreedoomNodeGrade.unavailable => l.fvGradeUnavailable,
+        FreedoomNodeGrade.unknown => '',
+      },
     ];
-    final speed = state.speeds[name];
-    if (speed != null) {
+    final delay = quality.delayMs;
+    if (delay != null) parts.add(l.fvServersDelay(delay));
+    final download = quality.download;
+    if (download == null) {
+      if (delay != null) parts.add(l.fvByPing);
+    } else if (download.works) {
+      parts.add(l.fvServersSpeed(download.mbps.toStringAsFixed(1)));
+    } else {
       parts.add(
-        speed.cutOff
+        download.cutOff || download.stalled
             ? l.fvServersCutOff
-            : speed.works
-            ? l.fvServersSpeed(speed.mbps.toStringAsFixed(1))
+            : download.drop
+            ? l.fvServersDrop
             : l.fvServersNoDownload,
       );
     }
-    return parts.where((part) => part.isNotEmpty).join(' · ');
+    return parts.join(' · ');
   }
 }
 

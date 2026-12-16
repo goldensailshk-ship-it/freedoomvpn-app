@@ -26,10 +26,15 @@ void main() {
     final result = await client.probeDownload(
       xrayJson: '{"outbounds":[]}',
       outboundTag: 'fv-n0-0',
+      url: 'https://probe.example.org/file',
+      bytes: 393216,
     );
     expect(sent['method'], 'probeDownload');
     expect(sent['payload']['outboundTag'], 'fv-n0-0');
-    expect(sent['payload']['stallMs'], 3000);
+    expect(sent['payload']['stallMs'], 2500);
+    expect(sent['payload']['maxBytes'], 393216);
+    expect(sent['payload']['stallAfterMax'], 32768);
+    expect(sent['payload']['dropRatio'], 0.2);
     expect(result.works, isTrue);
     expect(result.mbps, 23.5);
   });
@@ -40,7 +45,12 @@ void main() {
       invoke: (_) async => jsonEncode({'success': false, 'error': 'boom'}),
     );
     expect(
-      (await failing.probeDownload(xrayJson: '{}', outboundTag: 't')).error,
+      (await failing.probeDownload(
+        xrayJson: '{}',
+        outboundTag: 't',
+        url: 'https://u/',
+        bytes: 1,
+      )).error,
       'boom',
     );
     final throwing = FreedoomCoreClient(
@@ -48,7 +58,12 @@ void main() {
       invoke: (_) async => throw Exception('channel'),
     );
     expect(
-      (await throwing.probeDownload(xrayJson: '{}', outboundTag: 't')).works,
+      (await throwing.probeDownload(
+        xrayJson: '{}',
+        outboundTag: 't',
+        url: 'https://u/',
+        bytes: 1,
+      )).works,
       isFalse,
     );
     final desktop = FreedoomCoreClient(
@@ -56,7 +71,12 @@ void main() {
       invoke: (_) async => throw StateError('not called'),
     );
     expect(
-      (await desktop.probeDownload(xrayJson: '{}', outboundTag: 't')).error,
+      (await desktop.probeDownload(
+        xrayJson: '{}',
+        outboundTag: 't',
+        url: 'https://u/',
+        bytes: 1,
+      )).error,
       'unsupported platform',
     );
   });
@@ -76,7 +96,12 @@ void main() {
         },
       }),
     );
-    final result = await client.probeDownload(xrayJson: '{}', outboundTag: 't');
+    final result = await client.probeDownload(
+      xrayJson: '{}',
+      outboundTag: 't',
+      url: 'https://u/',
+      bytes: 1,
+    );
     expect(result.cutOff, isTrue);
     expect(result.works, isFalse);
   });

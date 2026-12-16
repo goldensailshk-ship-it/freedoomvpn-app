@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
-import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/pages/freedoom/code/page.dart';
 import 'package:onexray/pages/freedoom/links/page.dart';
@@ -195,19 +194,42 @@ void main() {
     expect(chosen, [2]);
   });
 
-  testWidgets('servers sort by latency and mark the choice', (tester) async {
+  testWidgets('servers show grades, sort by score, mark the choice', (
+    tester,
+  ) async {
     final selected = <String?>[];
     await tester.pumpWidget(
       _app(
         FreedoomServersView(
           state: const FreedoomServersState(
             loaded: true,
-            names: ['Москва', 'Берлин', 'Рига', 'Хельсинки'],
+            canTestSpeed: true,
+            names: ['Москва', 'Берлин', 'Рига', 'Хельсинки', 'Осло'],
             choice: 'Рига',
             delays: {
-              'Москва': 300,
-              'Берлин': 80,
-              'Хельсинки': PingDelayConstants.error,
+              'Москва': 40,
+              'Берлин': 90,
+              'Рига': 500,
+              'Хельсинки': null,
+            },
+            speeds: {
+              'Москва': FreedoomProbeResult(
+                firstByteMs: 50,
+                bytes: 4096,
+                durationMs: 3000,
+                kbps: 10,
+                complete: false,
+                cutOff: true,
+                stalled: true,
+              ),
+              'Берлин': FreedoomProbeResult(
+                firstByteMs: 100,
+                bytes: 393216,
+                durationMs: 400,
+                kbps: 31234,
+                complete: true,
+                cutOff: false,
+              ),
             },
           ),
           onRefresh: _noop,
@@ -219,9 +241,18 @@ void main() {
         .widgetList<ListTile>(find.byType(ListTile))
         .map((tile) => (tile.title! as Text).data)
         .toList();
-    expect(titles, ['Автоматически', 'Берлин', 'Москва', 'Рига', 'Хельсинки']);
-    expect(find.text('80 мс'), findsOneWidget);
-    expect(find.text('нет ответа'), findsOneWidget);
+    expect(titles, [
+      'Автоматически',
+      'Берлин',
+      'Рига',
+      'Осло',
+      'Москва',
+      'Хельсинки',
+    ]);
+    expect(find.text('Быстрый · 90 мс · 31.2 Мбит/с'), findsOneWidget);
+    expect(find.text('Средний · 500 мс · по пингу'), findsOneWidget);
+    expect(find.text('Ограничен · 40 мс · обрезается'), findsOneWidget);
+    expect(find.text('Недоступен'), findsOneWidget);
     await tester.tap(find.text('Берлин'));
     await tester.tap(find.byKey(const ValueKey('freedoom-server-auto')));
     expect(selected, ['Берлин', null]);
@@ -241,49 +272,5 @@ void main() {
       find.byKey(const ValueKey('freedoom-servers-empty')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('working downloads lead and throttled nodes sink', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
-            loaded: true,
-            canTestSpeed: true,
-            names: ['Москва', 'Берлин', 'Рига'],
-            delays: {'Москва': 40, 'Берлин': 90, 'Рига': 60},
-            speeds: {
-              'Москва': FreedoomProbeResult(
-                firstByteMs: 50,
-                bytes: 4096,
-                durationMs: 3000,
-                kbps: 10,
-                complete: false,
-                cutOff: true,
-              ),
-              'Берлин': FreedoomProbeResult(
-                firstByteMs: 100,
-                bytes: 524288,
-                durationMs: 400,
-                kbps: 31234,
-                complete: true,
-                cutOff: false,
-              ),
-            },
-          ),
-          onRefresh: _noop,
-          onSelect: (_) {},
-        ),
-      ),
-    );
-    final titles = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => (tile.title! as Text).data)
-        .toList();
-    expect(titles, ['Автоматически', 'Берлин', 'Рига', 'Москва']);
-    expect(find.text('90 мс · 31.2 Мбит/с'), findsOneWidget);
-    expect(find.text('40 мс · обрезается'), findsOneWidget);
   });
 }

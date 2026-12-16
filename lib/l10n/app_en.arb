@@ -3102,7 +3102,7 @@
   "fvServersTitle": "Servers",
   "fvServersAuto": "Automatic",
   "fvServersAutoHint": "The fastest server is chosen for you",
-  "fvServersRefresh": "Check speed",
+  "fvServersRefresh": "Check servers",
   "fvServersDelay": "{ms} ms",
   "@fvServersDelay": {
     "placeholders": {
@@ -3123,5 +3123,12 @@
     }
   },
   "fvServersCutOff": "throttled",
-  "fvServersNoDownload": "no download"
+  "fvServersNoDownload": "no download",
+  "fvGradeFast": "Fast",
+  "fvGradeMedium": "Medium",
+  "fvGradeSlow": "Slow",
+  "fvGradeLimited": "Limited",
+  "fvGradeUnavailable": "Unavailable",
+  "fvByPing": "by ping",
+  "fvServersDrop": "speed drops"
 }

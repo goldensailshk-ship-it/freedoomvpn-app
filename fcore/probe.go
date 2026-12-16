@@ -27,8 +27,17 @@ type ProbeRequest struct {
 	// TimeoutMs bounds the whole probe; 0 = 15 s.
 	TimeoutMs int64 `json:"timeoutMs"`
 	// StallMs: no new bytes for this long after the first ones counts as a
-	// cut-off (DPI passes a few KB, then stops the flow); 0 = 3 s.
+	// stall; 0 = 2.5 s.
 	StallMs int64 `json:"stallMs"`
+	// A stall after StallAfterMin..StallAfterMax bytes is a cut-off (DPI
+	// passes a few KB, then stops the flow). 0/0 = 1 KiB..32 KiB.
+	StallAfterMin int64 `json:"stallAfterMin"`
+	StallAfterMax int64 `json:"stallAfterMax"`
+	// Drop: speed of the last EndWindow bytes below DropRatio times the
+	// speed of the first StartWindow bytes. 0 = 0.2, 32 KiB, 128 KiB.
+	DropRatio   float64 `json:"dropRatio"`
+	StartWindow int64   `json:"startWindow"`
+	EndWindow   int64   `json:"endWindow"`
 }
 
 // ProbeResult is what the App ranks nodes by.
@@ -41,16 +50,67 @@ type ProbeResult struct {
 	Kbps int64 `json:"kbps"`
 	// Complete: MaxBytes or the whole body arrived.
 	Complete bool `json:"complete"`
-	// CutOff: bytes arrived, then the flow stalled before completion.
-	CutOff bool   `json:"cutOff"`
-	Error  string `json:"error,omitempty"`
+	// Stalled: bytes arrived, then no progress for StallMs.
+	Stalled bool `json:"stalled"`
+	// CutOff: the stall came after StallAfterMin..StallAfterMax bytes.
+	CutOff bool `json:"cutOff"`
+	// Drop: the end of the transfer was much slower than its start.
+	Drop      bool   `json:"drop"`
+	StartKbps int64  `json:"startKbps"`
+	EndKbps   int64  `json:"endKbps"`
+	Error     string `json:"error,omitempty"`
 }
 
 const (
 	defaultMaxBytes = 512 * 1024
 	defaultTimeout  = 15 * time.Second
-	defaultStall    = 3 * time.Second
+	defaultStall    = 2500 * time.Millisecond
+	defaultStallMin = 1024
+	defaultStallMax = 32 * 1024
+	defaultDrop     = 0.2
+	defaultStartWin = 32 * 1024
+	defaultEndWin   = 128 * 1024
 )
+
+type sample struct {
+	at    time.Time
+	bytes int64
+}
+
+// kbps between two samples; 0 when the interval is empty.
+func kbps(from, to sample) int64 {
+	elapsed := to.at.Sub(from.at)
+	if elapsed <= 0 || to.bytes <= from.bytes {
+		return 0
+	}
+	return (to.bytes - from.bytes) * 8 * int64(time.Second) / int64(elapsed) / 1000
+}
+
+// windowSpeeds: speed of the first `start` bytes after the first byte and of
+// the last `end` bytes; zeros when the transfer is too short for a window.
+func windowSpeeds(samples []sample, start, end int64) (int64, int64) {
+	if len(samples) < 2 {
+		return 0, 0
+	}
+	first := samples[0]
+	last := samples[len(samples)-1]
+	var startKbps, endKbps int64
+	for _, s := range samples[1:] {
+		if s.bytes-first.bytes >= start {
+			startKbps = kbps(first, s)
+			break
+		}
+	}
+	if last.bytes-first.bytes >= start+end {
+		for i := len(samples) - 2; i >= 0; i-- {
+			if last.bytes-samples[i].bytes >= end {
+				endKbps = kbps(samples[i], last)
+				break
+			}
+		}
+	}
+	return startKbps, endKbps
+}
 
 // ProbeDownload starts a private Xray instance with the node's outbounds
 // only, so it never touches the running VPN, and measures the download.
@@ -101,6 +161,18 @@ func measure(dial dialFunc, req ProbeRequest) ProbeResult {
 	stall := time.Duration(req.StallMs) * time.Millisecond
 	if stall <= 0 {
 		stall = defaultStall
+	}
+	stallMin, stallMax := req.StallAfterMin, req.StallAfterMax
+	if stallMin <= 0 || stallMax < stallMin {
+		stallMin, stallMax = defaultStallMin, defaultStallMax
+	}
+	dropRatio := req.DropRatio
+	if dropRatio <= 0 || dropRatio >= 1 {
+		dropRatio = defaultDrop
+	}
+	startWindow, endWindow := req.StartWindow, req.EndWindow
+	if startWindow <= 0 || endWindow <= 0 {
+		startWindow, endWindow = defaultStartWin, defaultEndWin
 	}
 
 	transport := &http.Transport{DialContext: dial, DisableKeepAlives: true}
@@ -161,6 +233,7 @@ func measure(dial dialFunc, req ProbeRequest) ProbeResult {
 	}()
 
 	var firstByte time.Time
+	var samples []sample
 	buffer := make([]byte, 32*1024)
 	var readErr error
 	for result.Bytes < maxBytes {
@@ -171,6 +244,7 @@ func measure(dial dialFunc, req ProbeRequest) ProbeResult {
 				result.FirstByteMs = firstByte.Sub(start).Milliseconds()
 			}
 			result.Bytes += int64(n)
+			samples = append(samples, sample{at: time.Now(), bytes: result.Bytes})
 			select {
 			case progress <- struct{}{}:
 			default:
@@ -191,14 +265,18 @@ func measure(dial dialFunc, req ProbeRequest) ProbeResult {
 				int64(elapsed) / 1000
 		}
 	}
-	isStalled := false
+	result.StartKbps, result.EndKbps = windowSpeeds(samples, startWindow, endWindow)
+	if result.StartKbps > 0 && result.EndKbps > 0 &&
+		float64(result.EndKbps) < dropRatio*float64(result.StartKbps) {
+		result.Drop = true
+	}
 	select {
 	case <-stalled:
-		isStalled = true
+		result.Stalled = readErr != nil && result.Bytes > 0
 	default:
 	}
-	if readErr != nil && result.Bytes > 0 && isStalled {
-		result.CutOff = true
+	if result.Stalled {
+		result.CutOff = result.Bytes >= stallMin && result.Bytes <= stallMax
 		return finish(errors.New("transfer stalled"))
 	}
 	return finish(readErr)
