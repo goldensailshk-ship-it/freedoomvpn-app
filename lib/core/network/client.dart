@@ -43,16 +43,16 @@ class NetClient {
 
   static Future<String> defaultUserAgent() async {
     var version = '0.0.0';
-    var userAgent = 'OneXray (${Platform.operatingSystem})';
+    var userAgent = 'FreedoomVPN (${Platform.operatingSystem})';
     try {
       final packageInfo = await PackageInfo.fromPlatform();
       version = packageInfo.version;
       userAgent =
-          'OneXray/$version '
+          'FreedoomVPN/$version '
           '(${packageInfo.packageName}; build:${packageInfo.buildNumber}; '
           '${Platform.operatingSystem})';
     } catch (error) {
-      ygLogger('Unable to build the OneXray User-Agent: $error');
+      ygLogger('Unable to build the FreedoomVPN User-Agent: $error');
     }
     // Providers can select an Xray JSON template by this leading product.
     return 'v2rayN/$version $userAgent';

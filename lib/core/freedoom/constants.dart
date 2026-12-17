@@ -9,6 +9,14 @@ class FreedoomConstants {
   /// nodes run the same version (checked 13.12.2026).
   static const xrayVersion = '26.11.9';
 
+  /// LICENSE-EXCEPTION of OneXray: "Based on OneXray" with this link on the
+  /// About screen.
+  static const oneXrayUrl = 'https://github.com/YuanDevTeam/OneXray';
+
+  /// GPL-3.0: the App's own source code.
+  static const sourceUrl =
+      'https://github.com/goldensailshk-ship-it/freedoomvpn-app';
+
   /// Identifier of the App's subscription source in the OneXray database.
   /// Not downloaded directly: the content comes from the signed
   /// configuration through the API client and its fallback addresses.
