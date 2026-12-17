@@ -325,10 +325,19 @@ class FreedoomSessionService {
   }
 
   /// Calls the API with the access token; refreshes it once on 401.
+  /// An API call with the session's access token (refreshed once on 401).
+  Future<Map<String, dynamic>> call(
+    String method,
+    String path, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? body,
+  }) => _authorized(method, path, query: query, body: body);
+
   Future<Map<String, dynamic>> _authorized(
     String method,
     String path, {
     Map<String, dynamic>? query,
+    Map<String, dynamic>? body,
   }) async {
     final tokens = _decodeTokens(await store.read(_tokensKey));
     if (tokens == null) {
@@ -339,6 +348,7 @@ class FreedoomSessionService {
         method,
         path,
         query: query,
+        body: body,
         accessToken: tokens.accessToken,
       );
     } on FreedoomApiException catch (error) {
@@ -351,6 +361,7 @@ class FreedoomSessionService {
       method,
       path,
       query: query,
+      body: body,
       accessToken: refreshed.accessToken,
     );
   }

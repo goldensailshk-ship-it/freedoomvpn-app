@@ -519,3 +519,15 @@ open-source notices OneXray's LICENSE-EXCEPTION and GPL-3.0 require:
 source code (`FreedoomConstants.sourceUrl`), Flutter's license page and a
 licence note. OneXray's own update check, rating and community links are
 gone.
+
+## FreedoomVPN heartbeat and messages
+
+`FreedoomNotificationsService` (started with the App services, only with a
+session): `POST /app/heartbeat` (install id, platform, version, push token —
+none yet, notifications allowed) at start and at most once a day; `GET
+/notifications?since=<last seen id>` at start and every 5 minutes while the
+VPN is connected. New unread messages are shown once as system notifications
+on the `org.freedoomvpn.messages` channel and marked read with `POST
+/notifications/read`; seen ids (last 200) are kept in `notifications_seen`.
+FCM push and polling from the VPN process while the App is closed are later
+steps.
