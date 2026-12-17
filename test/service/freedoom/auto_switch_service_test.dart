@@ -12,7 +12,7 @@ import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/shared/ping/batch.dart';
 
-Map<String, dynamic> _node(String name) => {
+Map<String, dynamic> _node(String name, {bool direct = false}) => {
   'remarks': name,
   'outbounds': [
     {
@@ -24,8 +24,17 @@ Map<String, dynamic> _node(String name) => {
         ],
       },
     },
+    if (direct) {'tag': 'direct', 'protocol': 'freedom'},
   ],
-  'routing': {'rules': <Object>[]},
+  'routing': {
+    'rules': [
+      if (direct)
+        {
+          'domain': ['geosite:category-ru'],
+          'outboundTag': 'direct',
+        },
+    ],
+  },
 };
 
 String _address(String xrayJson) =>
@@ -34,10 +43,10 @@ String _address(String xrayJson) =>
         as String;
 
 class _Harness {
-  _Harness() {
+  _Harness({this.groups = false}) {
     final core = FreedoomCoreClient(supported: true, invoke: _invoke);
     nodes = () => FreedoomNodesService(
-      xray: () async => [_node('A'), _node('B'), _node('C')],
+      xray: () async => [_node('A'), _node('B'), _node('C', direct: groups)],
       settings: () async => const FreedoomProbeSettings(),
       store: store,
       ping: (sources, _, _) async => [
@@ -58,11 +67,14 @@ class _Harness {
       history: history,
       core: core,
       socket: () async => '/data/fv-api.sock',
+      moveToGroup: (node) async => moves.add(node),
       connection: connection,
       now: () => now,
     );
   }
 
+  final bool groups;
+  final moves = <String>[];
   final store = MemoryFreedoomStore();
   final connection = ValueNotifier(const ConnectionView());
   var now = DateTime.utc(2026, 12, 16, 12);
@@ -153,6 +165,29 @@ void main() {
     h.cut.add('A');
     await h.service.checkNow();
     expect(h.probed.toSet(), {'A', 'B', 'C'});
+    expect(h.overrides, ['fv-n1-0']);
+  });
+
+  test('a better node in another group moves the App there', () async {
+    final h = _Harness(groups: true);
+    h.cut.addAll(['A', 'B']);
+    h.kbps['C'] = 20000;
+    await h.service.check();
+    expect(h.moves, ['C']);
+    expect(h.overrides, isEmpty);
+  });
+
+  test('group moves wait; a limited node is left within its group', () async {
+    final h = _Harness(groups: true);
+    h.cut.addAll(['A', 'B']);
+    h.kbps['C'] = 20000;
+    await h.service.check();
+    expect(h.moves, ['C']);
+    // 5 minutes later, still in the first group: A is cut, B works again.
+    h.now = h.now.add(const Duration(minutes: 5));
+    h.cut.remove('B');
+    await h.service.check();
+    expect(h.moves, ['C']);
     expect(h.overrides, ['fv-n1-0']);
   });
 }

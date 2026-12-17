@@ -560,3 +560,15 @@ a stall). A stall or drop runs `FreedoomAutoSwitchService.checkNow` (step 1,
 step 2 for the current node and the 2 best, then the usual decision), at most
 once per 2 minutes; healthy traffic removes the limited mark of a manually
 chosen node in the current network.
+
+## FreedoomVPN route groups (automatic mode)
+
+Nodes with different panel rules form separate groups, one provider profile
+each; the App connects through the first stored profile. `group_choice` (a
+node name) puts its group first when the profiles are rebuilt. The automatic
+step scores every node; a target in the running group is switched through
+the balancer, a target in another group calls
+`FreedoomSubscriptionSource.chooseGroup` (rebuild from the stored
+configuration, reconnect when connected), at most once per
+`switch_back_minutes`. While a group move waits, a limited current node moves
+to the best working node of its own group.
