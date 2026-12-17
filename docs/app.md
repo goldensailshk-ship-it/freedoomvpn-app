@@ -582,3 +582,12 @@ never share the `fv-auto` balancer. `server_mode` (`foreign` by default, or
 `ru`) picks the running route group among the groups of that server group;
 automatic choice, step 2 and suggestions use only nodes of the running
 server group. Probe reports carry `group`.
+
+The main screen shows `FreedoomModeSwitch` («Зарубежный интернет» /
+«Российские сервисы») only when the configuration has Russian nodes.
+`FreedoomModeService.setMode` saves `server_mode`, drops a manual server of
+the other group, rebuilds the profiles from the stored configuration and
+reconnects when connected; by hand it also stores `mode_auto=off` (automatic
+mode choice off until turned on in settings). The servers screen lists
+«Зарубежные» and «Россия» separately; a manual server of the other group
+switches the mode the same way. Screen step 2 checks only nodes of the mode.

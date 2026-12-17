@@ -91,6 +91,10 @@ class FreedoomNodesService {
     ];
   }
 
+  /// [FreedoomServerGroup] of each node name.
+  Future<Map<String, String>> serverGroups() async =>
+      FreedoomRouteGroups.serverGroups(await _xray());
+
   /// Manual choice; `null` = automatic.
   Future<String?> choice() => _store.read(FreedoomSubscriptionSource.choiceKey);
 

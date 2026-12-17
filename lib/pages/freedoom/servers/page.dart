@@ -6,18 +6,21 @@ import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
-import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/telemetry_service.dart';
 
 class FreedoomServersState {
   const FreedoomServersState({
     this.names = const [],
+    this.groups = const {},
+    this.mode = FreedoomServerGroup.foreign,
     this.choice,
     this.delays = const {},
     this.speeds = const {},
@@ -33,6 +36,20 @@ class FreedoomServersState {
 
   /// Node names in panel order.
   final List<String> names;
+
+  /// [FreedoomServerGroup] of each node.
+  final Map<String, String> groups;
+
+  /// Server mode: automatic checks run within its group.
+  final String mode;
+
+  bool get hasRussian => groups.values.contains(FreedoomServerGroup.ru);
+
+  String groupOf(String name) => groups[name] ?? FreedoomServerGroup.foreign;
+
+  /// Within the current mode (all nodes when the configuration has no
+  /// Russian ones).
+  bool inMode(String name) => !hasRussian || groupOf(name) == mode;
 
   /// Manual choice; `null` = automatic.
   final String? choice;
@@ -97,6 +114,8 @@ class FreedoomServersState {
 
   FreedoomServersState copyWith({
     List<String>? names,
+    Map<String, String>? groups,
+    String? mode,
     String? Function()? choice,
     Map<String, int?>? delays,
     Map<String, FreedoomProbeResult>? speeds,
@@ -110,6 +129,8 @@ class FreedoomServersState {
     Object? Function()? error,
   }) => FreedoomServersState(
     names: names ?? this.names,
+    groups: groups ?? this.groups,
+    mode: mode ?? this.mode,
     choice: choice == null ? this.choice : choice(),
     delays: delays ?? this.delays,
     speeds: speeds ?? this.speeds,
@@ -127,10 +148,11 @@ class FreedoomServersState {
 class FreedoomServersController extends PageCubit<FreedoomServersState> {
   FreedoomServersController(
     this.nodes, {
-    this._choose = FreedoomSubscriptionSource.choose,
+    Future<void> Function(String? node)? choose,
     FreedoomNodeHistoryService? history,
     Future<FreedoomProbeTraffic> Function()? traffic,
-  }) : _history = history ?? FreedoomNodeHistoryService.instance,
+  }) : _choose = choose ?? FreedoomModeService.instance.chooseNode,
+       _history = history ?? FreedoomNodeHistoryService.instance,
        _traffic = traffic ?? FreedoomTelemetryService.instance.traffic,
        super(const FreedoomServersState()) {
     _load();
@@ -152,12 +174,16 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   Future<void> _load() async {
     try {
       final names = await nodes.names();
+      final groups = await nodes.serverGroups();
+      final mode = await nodes.mode();
       final choice = await nodes.choice();
       final settings = await nodes.settings();
       final records = await _history.current();
       emit(
         state.copyWith(
           names: names,
+          groups: groups,
+          mode: mode,
           choice: () =>
               choice != null && names.contains(choice) ? choice : null,
           settings: settings,
@@ -184,7 +210,9 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       if (state.canTestSpeed) {
         final candidates = [
           for (final name in state.sorted)
-            if (state.quality(name).score(state.settings) > 0) name,
+            if (state.inMode(name) &&
+                state.quality(name).score(state.settings) > 0)
+              name,
         ];
         await nodes.speedTest(
           names: all ? null : candidates.take(state.settings.topN),
@@ -213,7 +241,13 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     emit(state.copyWith(applying: true, error: () => null));
     try {
       await _choose(node);
-      emit(state.copyWith(applying: false, choice: () => node));
+      emit(
+        state.copyWith(
+          applying: false,
+          choice: () => node,
+          mode: await nodes.mode(),
+        ),
+      );
       return true;
     } on Exception catch (error) {
       emit(state.copyWith(applying: false, error: () => error));
@@ -288,17 +322,29 @@ class FreedoomServersView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (final name in state.sorted)
-            Card(
-              child: ListTile(
-                key: ValueKey('freedoom-server-$name'),
-                title: Text(name),
-                subtitle: Text(_details(l, state, name)),
-                trailing: _Mark(selected: state.choice == name),
-                enabled: enabled,
-                onTap: () => onSelect(name),
-              ),
-            ),
+          for (final section in _sections(l))
+            if (section.names.isNotEmpty) ...[
+              if (section.title != null)
+                Padding(
+                  key: ValueKey('freedoom-servers-section-${section.group}'),
+                  padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+                  child: Text(
+                    section.title!,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              for (final name in section.names)
+                Card(
+                  child: ListTile(
+                    key: ValueKey('freedoom-server-$name'),
+                    title: Text(name),
+                    subtitle: Text(_details(l, state, name)),
+                    trailing: _Mark(selected: state.choice == name),
+                    enabled: enabled,
+                    onTap: () => onSelect(name),
+                  ),
+                ),
+            ],
           const SizedBox(height: 16),
           OutlinedButton.icon(
             key: const ValueKey('freedoom-servers-refresh'),
@@ -325,6 +371,34 @@ class FreedoomServersView extends StatelessWidget {
         FreedoomErrorText(error == null ? null : freedoomErrorText(l, error)),
       ],
     );
+  }
+
+  /// «Зарубежные» and «Россия» when there are Russian nodes, else one
+  /// untitled list.
+  List<({String group, String? title, List<String> names})> _sections(
+    AppLocalizations l,
+  ) {
+    if (!state.hasRussian) {
+      return [
+        (group: FreedoomServerGroup.foreign, title: null, names: state.sorted),
+      ];
+    }
+    List<String> of(String group) => [
+      for (final name in state.sorted)
+        if (state.groupOf(name) == group) name,
+    ];
+    return [
+      (
+        group: FreedoomServerGroup.foreign,
+        title: l.fvServersForeign,
+        names: of(FreedoomServerGroup.foreign),
+      ),
+      (
+        group: FreedoomServerGroup.ru,
+        title: l.fvServersRussia,
+        names: of(FreedoomServerGroup.ru),
+      ),
+    ];
   }
 
   /// "850 КБ", "12.4 МБ" (decimal units, as operators bill).

@@ -301,4 +301,45 @@ void main() {
     expect(titles, ['Автоматически', 'B', 'C', 'A']);
     expect(find.text('Ограничен'), findsOneWidget);
   });
+
+  testWidgets('Russian servers get their own section', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['Москва', 'Берлин', 'Рига'],
+            groups: {'Москва': 'ru', 'Берлин': 'foreign', 'Рига': 'foreign'},
+          ),
+          onRefresh: _noop,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('Зарубежные'), findsOneWidget);
+    expect(find.text('Россия'), findsOneWidget);
+    final foreign = tester.getTopLeft(find.text('Зарубежные')).dy;
+    final russia = tester.getTopLeft(find.text('Россия')).dy;
+    expect(tester.getTopLeft(find.text('Берлин')).dy, greaterThan(foreign));
+    expect(tester.getTopLeft(find.text('Рига')).dy, lessThan(russia));
+    expect(tester.getTopLeft(find.text('Москва')).dy, greaterThan(russia));
+  });
+
+  testWidgets('without Russian servers there are no sections', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['Берлин'],
+            groups: {'Берлин': 'foreign'},
+          ),
+          onRefresh: _noop,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('Зарубежные'), findsNothing);
+    expect(find.text('Берлин'), findsOneWidget);
+  });
 }
