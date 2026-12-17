@@ -71,7 +71,11 @@ void main() {
       lastWorking: lastWorking,
     ),
     signingKeys: () => keys,
-    headers: () async => {'X-HWID': 'h1'},
+    headers: () async => {
+      'X-HWID': 'h1',
+      'X-Install-Id': 'i1',
+      'User-Agent': 'FreedoomVPN/1.0',
+    },
   );
 
   test('route order: last working, the others, then through the VPN', () {
@@ -105,6 +109,22 @@ void main() {
       'https://b.example/api/v1/app/config',
     ]);
     expect(direct.requests.last.headers['X-HWID'], 'h1');
+  });
+
+  test('anonymous requests carry no device headers or token', () async {
+    final direct = _Hosts({'a.example': '{"ok":true}'});
+    await client(direct).send(
+      'POST',
+      '/app/probe-report',
+      body: {'reports': <Object>[]},
+      accessToken: 'secret',
+      anonymous: true,
+    );
+    final headers = direct.requests.single.headers;
+    expect(headers['User-Agent'], 'FreedoomVPN/1.0');
+    expect(headers.containsKey('X-HWID'), isFalse);
+    expect(headers.containsKey('X-Install-Id'), isFalse);
+    expect(headers.containsKey('Authorization'), isFalse);
   });
 
   test('uses the VPN only when every direct address is down', () async {

@@ -295,14 +295,21 @@ class FreedoomDeviceInfo {
 /// wifi / mobile / ethernet / other / none; `key` is an anonymous id
 /// (Wi-Fi: hash of gateway, DNS and IPv6 prefix; mobile: MCC-MNC).
 class FreedoomNetworkInfo {
-  FreedoomNetworkInfo({required this.kind, required this.key});
+  FreedoomNetworkInfo({
+    required this.kind,
+    required this.key,
+    this.operatorName,
+  });
 
   String kind;
 
   String key;
 
+  /// Mobile operator name (no permission needed); null on Wi-Fi.
+  String? operatorName;
+
   List<Object?> _toList() {
-    return <Object?>[kind, key];
+    return <Object?>[kind, key, operatorName];
   }
 
   Object encode() {
@@ -314,6 +321,7 @@ class FreedoomNetworkInfo {
     return FreedoomNetworkInfo(
       kind: result[0]! as String,
       key: result[1]! as String,
+      operatorName: result[2] as String?,
     );
   }
 
@@ -326,7 +334,9 @@ class FreedoomNetworkInfo {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(kind, other.kind) && _deepEquals(key, other.key);
+    return _deepEquals(kind, other.kind) &&
+        _deepEquals(key, other.key) &&
+        _deepEquals(operatorName, other.operatorName);
   }
 
   @override
@@ -335,7 +345,7 @@ class FreedoomNetworkInfo {
 
   @override
   String toString() {
-    return 'FreedoomNetworkInfo(kind: $kind, key: $key)';
+    return 'FreedoomNetworkInfo(kind: $kind, key: $key, operatorName: $operatorName)';
   }
 }
 

@@ -418,10 +418,19 @@ def notifications_read(h, body, query):
     h._json(200, {"ok": True})
 
 
+# Anonymous: the App sends these without X-HWID / X-Install-Id (plan п. 7.4).
+REPORT_FIELDS = {"node", "connection", "at", "operator_code", "operator_name", "protocol", "delay_ms", "kbps", "cut_off", "limited"}
+
+
 def probe_report(h, body, query):
     reports = body.get("reports")
     if not isinstance(reports, list) or len(reports) > 100:
         return h._error(400, "bad_reports", "reports")
+    if h.headers.get("X-HWID") or h.headers.get("X-Install-Id") or h.headers.get("Authorization"):
+        return h._error(400, "not_anonymous", "probe reports must not identify the device")
+    for item in reports:
+        if not isinstance(item, dict) or not {"node", "connection", "at"} <= set(item) or set(item) - REPORT_FIELDS:
+            return h._error(400, "bad_reports", "record fields")
     h._json(200, {"ok": True, "accepted": len(reports)})
 
 

@@ -3,11 +3,14 @@ import 'dart:convert';
 
 import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
+import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/service/freedoom/network_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/store.dart';
+import 'package:onexray/service/freedoom/telemetry_service.dart';
 
 typedef FreedoomNetworkReader = Future<({String kind, String key})> Function();
 
@@ -22,7 +25,11 @@ class FreedoomNodeHistoryService {
     this._changes,
     FreedoomNodesService Function()? nodes,
     DateTime Function()? now,
-  }) : _store = store ?? FreedoomServices.instance.store,
+    Future<({String kind, String key, String? operator})> Function()? details,
+    void Function(List<FreedoomProbeRecord> records)? onReport,
+  }) : _details = details ?? FreedoomNetworkService.instance.details,
+       _onReport = onReport ?? _report,
+       _store = store ?? FreedoomServices.instance.store,
        _network = network ?? FreedoomNetworkService.instance.current,
        _nodes = nodes ?? FreedoomNodesService.new,
        _now = now ?? DateTime.now;
@@ -36,6 +43,57 @@ class FreedoomNodeHistoryService {
   final Stream<({String kind, String key})>? _changes;
   final FreedoomNodesService Function() _nodes;
   final DateTime Function() _now;
+  final Future<({String kind, String key, String? operator})> Function()
+  _details;
+  final void Function(List<FreedoomProbeRecord> records) _onReport;
+
+  static void _report(List<FreedoomProbeRecord> records) => unawaited(
+    FreedoomTelemetryService.instance.report(records).catchError((_) {}),
+  );
+
+  /// Anonymous report records for these results (plan п. 7.4).
+  Future<void> _enqueue(Map<String, FreedoomNodeQuality> results) async {
+    if (results.isEmpty) return;
+    final network = await _details();
+    final protocols = <String, String?>{};
+    for (final group in FreedoomRouteGroups.build(await _nodes().xray())) {
+      for (final member in group.members) {
+        final outbounds =
+            FreedoomRouteGroups.probeConfig(group, member)['outbounds'] as List;
+        protocols.putIfAbsent(
+          member.name,
+          () => describeProtocol(
+            outbounds.isEmpty ? null : outbounds.first as Map<String, dynamic>,
+          ),
+        );
+      }
+    }
+    final at = FreedoomProbeRecord.roundTime(_now());
+    final mobile = network.kind == 'mobile';
+    _onReport([
+      for (final entry in results.entries)
+        if (entry.value.measured)
+          FreedoomProbeRecord(
+            node: entry.key,
+            connection: mobile || network.kind == 'wifi'
+                ? network.kind
+                : 'other',
+            at: at,
+            operatorCode: mobile && network.key.startsWith('mobile:')
+                ? network.key.substring('mobile:'.length)
+                : null,
+            operatorName: mobile ? network.operator : null,
+            protocol: protocols[entry.key],
+            delayMs: entry.value.delayMs,
+            kbps: entry.value.download?.works ?? false
+                ? entry.value.download!.kbps
+                : null,
+            cutOff: entry.value.download?.cutOff ?? false,
+            limited:
+                entry.value.download != null && !entry.value.download!.works,
+          ),
+    ]);
+  }
 
   StreamSubscription<({String kind, String key})>? _subscription;
   Timer? _timer;
@@ -62,6 +120,7 @@ class FreedoomNodeHistoryService {
     final network = (await _network()).key;
     final history = (await load()).record(network, results, settings, _now());
     await _save(history);
+    await _enqueue(results);
     return history.nodes(network);
   }
 
@@ -109,5 +168,9 @@ class FreedoomNodeHistoryService {
       _now(),
     );
     await _save(history);
+    await _enqueue({
+      for (final entry in downloads.entries)
+        entry.key: FreedoomNodeQuality(measured: true, download: entry.value),
+    });
   }
 }

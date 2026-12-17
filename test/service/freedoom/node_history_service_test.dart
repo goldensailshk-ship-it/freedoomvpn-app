@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
+import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
@@ -33,6 +34,7 @@ void main() {
     var network = 'mobile:25001';
     var nodeWorks = false;
     final retried = <(String, int)>[];
+    final reports = <FreedoomProbeRecord>[];
     final changes = StreamController<({String kind, String key})>();
     addTearDown(changes.close);
     final service = FreedoomNodeHistoryService(
@@ -63,6 +65,8 @@ void main() {
         ),
       ),
       now: () => now,
+      details: () async => (kind: 'mobile', key: network, operator: 'MTS'),
+      onReport: reports.addAll,
     );
 
     await service.record({
@@ -80,6 +84,14 @@ void main() {
       ),
       'B': const FreedoomNodeQuality(measured: true, delayMs: 90),
     }, const FreedoomProbeSettings());
+
+    expect(reports.map((r) => r.node), ['A', 'B']);
+    expect(reports.first.operatorCode, '25001');
+    expect(reports.first.operatorName, 'MTS');
+    expect(reports.first.protocol, 'vless');
+    expect(reports.first.cutOff, isTrue);
+    expect(reports.first.at, DateTime.utc(2026, 12, 16, 10));
+    expect(reports.last.delayMs, 90);
 
     await service.retryDue();
     expect(retried, isEmpty);

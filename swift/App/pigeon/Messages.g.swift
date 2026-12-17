@@ -367,39 +367,45 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
 struct FreedoomNetworkInfo: Hashable, CustomStringConvertible {
   var kind: String
   var key: String
+  /// Mobile operator name (no permission needed); null on Wi-Fi.
+  var operatorName: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> FreedoomNetworkInfo? {
     let kind = pigeonVar_list[0] as! String
     let key = pigeonVar_list[1] as! String
+    let operatorName: String? = nilOrValue(pigeonVar_list[2])
 
     return FreedoomNetworkInfo(
       kind: kind,
-      key: key
+      key: key,
+      operatorName: operatorName
     )
   }
   func toList() -> [Any?] {
     return [
       kind,
       key,
+      operatorName,
     ]
   }
   static func == (lhs: FreedoomNetworkInfo, rhs: FreedoomNetworkInfo) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.kind, rhs.kind) && MessagesPigeonInternal.deepEquals(lhs.key, rhs.key)
+    return MessagesPigeonInternal.deepEquals(lhs.kind, rhs.kind) && MessagesPigeonInternal.deepEquals(lhs.key, rhs.key) && MessagesPigeonInternal.deepEquals(lhs.operatorName, rhs.operatorName)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("FreedoomNetworkInfo")
     MessagesPigeonInternal.deepHash(value: kind, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: key, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: operatorName, hasher: &hasher)
   }
 
   public var description: String {
-    return "FreedoomNetworkInfo(kind: \(String(describing: kind)), key: \(String(describing: key)))"
+    return "FreedoomNetworkInfo(kind: \(String(describing: kind)), key: \(String(describing: key)), operatorName: \(String(describing: operatorName)))"
   }
 }
 

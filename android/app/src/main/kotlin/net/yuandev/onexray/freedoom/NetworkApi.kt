@@ -75,9 +75,11 @@ class FreedoomNetworkApi(
                 val telephony =
                     context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
                 val operator = runCatching { telephony?.networkOperator }.getOrNull()
+                val name = runCatching { telephony?.networkOperatorName }.getOrNull()
                 FreedoomNetworkInfo(
                     kind = "mobile",
                     key = "mobile:" + (operator?.takeIf { it.isNotBlank() } ?: "unknown"),
+                    operatorName = name?.takeIf { it.isNotBlank() },
                 )
             }
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ->

@@ -33,11 +33,12 @@ class MockApiTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
 
-    def call(self, method, path, body=None, token=None, prefix=server.PREFIX):
+    def call(self, method, path, body=None, token=None, prefix=server.PREFIX, anonymous=False):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + prefix + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
-        req.add_header("X-HWID", "hwid-test")
+        if not anonymous:
+            req.add_header("X-HWID", "hwid-test")
         if token:
             req.add_header("Authorization", "Bearer " + token)
         try:
@@ -117,6 +118,17 @@ class MockApiTest(unittest.TestCase):
         _, body = self.call("POST", "/app/trial", {"hwid": "dev-9"})
         self.assertEqual(_open(body["config"])["sub_status"], "paused")
         self.call("POST", "/mock/state", {"sub_status": "active"}, prefix="")
+
+    def test_probe_report_is_anonymous(self):
+        record = {"node": "Moscow", "connection": "mobile", "at": "2026-12-16T12:10:00Z", "operator_code": "25001", "kbps": 9000, "cut_off": False}
+        status, body = self.call("POST", "/app/probe-report", {"reports": [record]}, anonymous=True)
+        self.assertEqual((status, body["accepted"]), (200, 1))
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [record]})
+        self.assertEqual(status, 400)
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [dict(record, hwid="x")]}, anonymous=True)
+        self.assertEqual(status, 400)
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [record] * 101}, anonymous=True)
+        self.assertEqual(status, 400)
 
     def test_speedtest(self):
         req = urllib.request.Request(self.base + "/speedtest/file?size=65536")

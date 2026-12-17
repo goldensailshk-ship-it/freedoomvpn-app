@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:onexray/core/db/database/constants.dart';
@@ -9,6 +10,7 @@ import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/freedoom/telemetry_service.dart';
 import 'package:onexray/service/shared/ping/batch.dart';
 import 'package:onexray/service/shared/ping/state.dart';
 
@@ -31,7 +33,9 @@ class FreedoomNodesService {
     FreedoomStore? store,
     FreedoomPingRunner? ping,
     FreedoomCoreClient? core,
+    void Function(int bytes)? onTraffic,
   }) : _core = core ?? FreedoomCoreClient(),
+       _onTraffic = onTraffic ?? _countTraffic,
        _xray = xray ?? _storedXray,
        _settings = settings ?? _storedSettings,
        _store = store ?? FreedoomServices.instance.store,
@@ -43,6 +47,14 @@ class FreedoomNodesService {
   final FreedoomStore _store;
   final FreedoomCoreClient _core;
   final FreedoomPingRunner _ping;
+  final void Function(int bytes) _onTraffic;
+
+  /// Step 1 costs about 5 KB per node for 3 samples (plan п. 7.4).
+  static const stepOneBytesPerSample = 1700;
+
+  static void _countTraffic(int bytes) => unawaited(
+    FreedoomTelemetryService.instance.countBytes(bytes).catchError((_) {}),
+  );
 
   /// Whether real download tests run on this platform.
   bool get canTestSpeed => _core.supported;
@@ -140,6 +152,7 @@ class FreedoomNodesService {
           result[p.name] = delay;
         }
       }
+      _onTraffic(probes.length * settings.pingSamples * stepOneBytesPerSample);
       // An address that answers through no node is the address's fault.
       if (result.values.any((delay) => delay != null)) break;
     }
@@ -171,6 +184,7 @@ class FreedoomNodesService {
           bytes: bytes,
           settings: settings,
         );
+        _onTraffic(probe.bytes);
         final previous = result[p.name];
         if (previous == null ||
             (probe.works && (!previous.works || probe.kbps > previous.kbps))) {

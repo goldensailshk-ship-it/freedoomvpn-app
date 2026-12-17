@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
+import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
@@ -12,6 +13,7 @@ import 'package:onexray/pages/shared/page_cubit.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/freedoom/telemetry_service.dart';
 
 class FreedoomServersState {
   const FreedoomServersState({
@@ -20,6 +22,7 @@ class FreedoomServersState {
     this.delays = const {},
     this.speeds = const {},
     this.records = const {},
+    this.traffic = const FreedoomProbeTraffic(),
     this.settings = const FreedoomProbeSettings(),
     this.canTestSpeed = false,
     this.loaded = false,
@@ -42,6 +45,9 @@ class FreedoomServersState {
 
   /// History of the current network (smoothed scores, limited marks).
   final Map<String, FreedoomNodeRecord> records;
+
+  /// Bytes spent on checks today and this month.
+  final FreedoomProbeTraffic traffic;
   final FreedoomProbeSettings settings;
   final bool canTestSpeed;
   final bool loaded;
@@ -95,6 +101,7 @@ class FreedoomServersState {
     Map<String, int?>? delays,
     Map<String, FreedoomProbeResult>? speeds,
     Map<String, FreedoomNodeRecord>? records,
+    FreedoomProbeTraffic? traffic,
     FreedoomProbeSettings? settings,
     bool? canTestSpeed,
     bool? loaded,
@@ -107,6 +114,7 @@ class FreedoomServersState {
     delays: delays ?? this.delays,
     speeds: speeds ?? this.speeds,
     records: records ?? this.records,
+    traffic: traffic ?? this.traffic,
     settings: settings ?? this.settings,
     canTestSpeed: canTestSpeed ?? this.canTestSpeed,
     loaded: loaded ?? this.loaded,
@@ -121,7 +129,9 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     this.nodes, {
     this._choose = FreedoomSubscriptionSource.choose,
     FreedoomNodeHistoryService? history,
+    Future<FreedoomProbeTraffic> Function()? traffic,
   }) : _history = history ?? FreedoomNodeHistoryService.instance,
+       _traffic = traffic ?? FreedoomTelemetryService.instance.traffic,
        super(const FreedoomServersState()) {
     _load();
   }
@@ -129,6 +139,15 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   final FreedoomNodesService nodes;
   final Future<void> Function(String? node) _choose;
   final FreedoomNodeHistoryService _history;
+  final Future<FreedoomProbeTraffic> Function() _traffic;
+
+  Future<FreedoomProbeTraffic> _readTraffic() async {
+    try {
+      return await _traffic();
+    } on Object {
+      return state.traffic;
+    }
+  }
 
   Future<void> _load() async {
     try {
@@ -143,6 +162,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
               choice != null && names.contains(choice) ? choice : null,
           settings: settings,
           records: records,
+          traffic: await _readTraffic(),
           canTestSpeed: nodes.canTestSpeed,
           loaded: true,
         ),
@@ -175,7 +195,13 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       final records = await _history.record({
         for (final name in state.names) name: state.quality(name),
       }, state.settings);
-      emit(state.copyWith(measuring: false, records: records));
+      emit(
+        state.copyWith(
+          measuring: false,
+          records: records,
+          traffic: await _readTraffic(),
+        ),
+      );
     } on Exception catch (error) {
       emit(state.copyWith(measuring: false, error: () => error));
     }
@@ -285,11 +311,26 @@ class FreedoomServersView extends StatelessWidget {
                 : const Icon(LucideIcons.gauge),
             label: Text(l.fvServersRefresh),
           ),
+          const SizedBox(height: 8),
+          Text(
+            l.fvProbeTraffic(
+              _size(l, state.traffic.dayBytes),
+              _size(l, state.traffic.monthBytes),
+            ),
+            key: const ValueKey('freedoom-probe-traffic'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
         FreedoomErrorText(error == null ? null : freedoomErrorText(l, error)),
       ],
     );
   }
+
+  /// "850 КБ", "12.4 МБ" (decimal units, as operators bill).
+  static String _size(AppLocalizations l, int bytes) => bytes < 1000 * 1000
+      ? l.fvSizeKb('${(bytes / 1000).round()}')
+      : l.fvSizeMb((bytes / 1000000).toStringAsFixed(1));
 
   /// "Быстрый · 90 мс · 31.2 Мбит/с", "Средний · 120 мс · по пингу",
   /// "Ограничен · 40 мс · обрезается", "Недоступен".
