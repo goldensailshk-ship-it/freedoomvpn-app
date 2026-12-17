@@ -31,6 +31,7 @@ void main() {
   test('records carry no device data and round-trip', () {
     final record = FreedoomProbeRecord(
       node: 'Moscow',
+      group: 'ru',
       connection: 'mobile',
       at: DateTime.utc(2026, 12, 16, 12, 30),
       operatorCode: '25001',
@@ -40,8 +41,10 @@ void main() {
       kbps: 9000,
     );
     final json = record.toJson();
+    expect(json['group'], 'ru');
     expect(json.keys.toSet(), {
       'node',
+      'group',
       'connection',
       'at',
       'operator_code',

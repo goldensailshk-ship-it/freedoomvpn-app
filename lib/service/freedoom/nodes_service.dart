@@ -94,6 +94,11 @@ class FreedoomNodesService {
   /// Manual choice; `null` = automatic.
   Future<String?> choice() => _store.read(FreedoomSubscriptionSource.choiceKey);
 
+  /// Server mode ([FreedoomSubscriptionSource.modeKey]).
+  Future<String> mode() async => FreedoomSubscriptionSource.modeOf(
+    await _store.read(FreedoomSubscriptionSource.modeKey),
+  );
+
   /// A node of the running group in automatic mode (see
   /// [FreedoomSubscriptionSource.groupKey]).
   Future<String?> groupChoice() =>

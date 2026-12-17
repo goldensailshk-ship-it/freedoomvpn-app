@@ -113,6 +113,11 @@ class MockApiTest(unittest.TestCase):
         status, _ = self.call("GET", "/subscription", token=fresh["access_token"])
         self.assertEqual(status, 401)
 
+    def test_nodes_are_marked_with_their_group(self):
+        _, body = self.call("POST", "/app/trial", {"hwid": "dev-groups"})
+        groups = [node["group"] for node in _open(body["config"])["xray"]]
+        self.assertEqual(groups, ["foreign", "foreign", "foreign", "ru"])
+
     def test_pause_state(self):
         self.call("POST", "/mock/state", {"sub_status": "paused"}, prefix="")
         _, body = self.call("POST", "/app/trial", {"hwid": "dev-9"})
@@ -120,7 +125,7 @@ class MockApiTest(unittest.TestCase):
         self.call("POST", "/mock/state", {"sub_status": "active"}, prefix="")
 
     def test_probe_report_is_anonymous(self):
-        record = {"node": "Moscow", "connection": "mobile", "at": "2026-12-16T12:10:00Z", "operator_code": "25001", "kbps": 9000, "cut_off": False}
+        record = {"node": "Moscow", "group": "ru", "connection": "mobile", "at": "2026-12-16T12:10:00Z", "operator_code": "25001", "kbps": 9000, "cut_off": False}
         status, body = self.call("POST", "/app/probe-report", {"reports": [record]}, anonymous=True)
         self.assertEqual((status, body["accepted"]), (200, 1))
         status, _ = self.call("POST", "/app/probe-report", {"reports": [record]})

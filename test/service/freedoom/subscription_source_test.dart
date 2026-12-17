@@ -149,6 +149,29 @@ void main() {
     expect(remarks(null), ['A, C', 'B']);
   });
 
+  test('the mode picks its server group first', () {
+    final payload = _payload([
+      _node('A', 'n1.example.org'),
+      {..._node('M', 'n2.example.org'), 'group': 'ru'},
+      _node('C', 'n3.example.org'),
+    ]);
+    List<Object?> remarks({String? group, String mode = 'foreign'}) =>
+        (jsonDecode(
+          FreedoomSubscriptionSource.content(
+            payload,
+            group: group,
+            mode: mode,
+          ).text,
+        ) as List).map((c) => c['remarks']).toList();
+    // Same rules, different server groups: never one balancer.
+    expect(remarks(), ['A, C', 'M']);
+    expect(remarks(mode: 'ru'), ['M', 'A, C']);
+    // A remembered group of the other mode is ignored.
+    expect(remarks(group: 'M'), ['A, C', 'M']);
+    expect(FreedoomSubscriptionSource.modeOf('ru'), 'ru');
+    expect(FreedoomSubscriptionSource.modeOf('other'), 'foreign');
+  });
+
   group('stored source', () {
     late AppDatabase database;
     late SubscriptionService service;

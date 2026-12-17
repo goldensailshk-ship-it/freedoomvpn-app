@@ -1,11 +1,12 @@
 /// One anonymous node check result for `POST /app/probe-report` (plan
-/// п. 7.4): node, operator, connection type, protocol, speed, latency,
+/// п. 7.4): node, its server group, operator, connection type, protocol, speed, latency,
 /// cut-off, time to 10 minutes. No tower, coordinates, IP, HWID or account.
 class FreedoomProbeRecord {
   const FreedoomProbeRecord({
     required this.node,
     required this.connection,
     required this.at,
+    this.group = 'foreign',
     this.operatorCode,
     this.operatorName,
     this.protocol,
@@ -18,6 +19,7 @@ class FreedoomProbeRecord {
   factory FreedoomProbeRecord.fromJson(Map<String, dynamic> json) =>
       FreedoomProbeRecord(
         node: json['node'] as String,
+        group: json['group'] as String? ?? 'foreign',
         connection: json['connection'] as String? ?? 'other',
         at: DateTime.parse(json['at'] as String),
         operatorCode: json['operator_code'] as String?,
@@ -31,6 +33,9 @@ class FreedoomProbeRecord {
 
   /// Host name from the panel.
   final String node;
+
+  /// `ru` or `foreign` (FreedoomServerGroup), from the configuration.
+  final String group;
 
   /// mobile / wifi / other (5G/LTE is not read: it needs a permission).
   final String connection;
@@ -60,6 +65,7 @@ class FreedoomProbeRecord {
 
   Map<String, dynamic> toJson() => {
     'node': node,
+    'group': group,
     'connection': connection,
     'at': at.toUtc().toIso8601String(),
     'operator_code': ?operatorCode,

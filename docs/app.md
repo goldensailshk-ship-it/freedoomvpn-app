@@ -572,3 +572,13 @@ the balancer, a target in another group calls
 configuration, reconnect when connected), at most once per
 `switch_back_minutes`. While a group move waits, a limited current node moves
 to the best working node of its own group.
+
+## FreedoomVPN server groups and modes
+
+Each node of the signed `xray` array may carry `"group"`: `ru` (panel host
+tag `RUS`) or `foreign` (default, also for unknown values). The mark is
+removed from the runnable configuration; nodes of different server groups
+never share the `fv-auto` balancer. `server_mode` (`foreign` by default, or
+`ru`) picks the running route group among the groups of that server group;
+automatic choice, step 2 and suggestions use only nodes of the running
+server group. Probe reports carry `group`.
