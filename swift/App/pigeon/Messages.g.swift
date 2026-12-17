@@ -319,6 +319,8 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
   var deviceId: String
   var model: String
   var osVersion: String
+  /// Preferred ABI (Build.SUPPORTED_ABIS[0]) for the update APK.
+  var abi: String? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -326,11 +328,13 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
     let deviceId = pigeonVar_list[0] as! String
     let model = pigeonVar_list[1] as! String
     let osVersion = pigeonVar_list[2] as! String
+    let abi: String? = nilOrValue(pigeonVar_list[3])
 
     return FreedoomDeviceInfo(
       deviceId: deviceId,
       model: model,
-      osVersion: osVersion
+      osVersion: osVersion,
+      abi: abi
     )
   }
   func toList() -> [Any?] {
@@ -338,13 +342,14 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
       deviceId,
       model,
       osVersion,
+      abi,
     ]
   }
   static func == (lhs: FreedoomDeviceInfo, rhs: FreedoomDeviceInfo) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.deviceId, rhs.deviceId) && MessagesPigeonInternal.deepEquals(lhs.model, rhs.model) && MessagesPigeonInternal.deepEquals(lhs.osVersion, rhs.osVersion)
+    return MessagesPigeonInternal.deepEquals(lhs.deviceId, rhs.deviceId) && MessagesPigeonInternal.deepEquals(lhs.model, rhs.model) && MessagesPigeonInternal.deepEquals(lhs.osVersion, rhs.osVersion) && MessagesPigeonInternal.deepEquals(lhs.abi, rhs.abi)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -352,10 +357,11 @@ struct FreedoomDeviceInfo: Hashable, CustomStringConvertible {
     MessagesPigeonInternal.deepHash(value: deviceId, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: model, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: osVersion, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: abi, hasher: &hasher)
   }
 
   public var description: String {
-    return "FreedoomDeviceInfo(deviceId: \(String(describing: deviceId)), model: \(String(describing: model)), osVersion: \(String(describing: osVersion)))"
+    return "FreedoomDeviceInfo(deviceId: \(String(describing: deviceId)), model: \(String(describing: model)), osVersion: \(String(describing: osVersion)), abi: \(String(describing: abi)))"
   }
 }
 
@@ -1331,6 +1337,37 @@ class AndroidAutomationHostApiSetup {
       }
     } else {
       clearChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// Result of an update install request: `started`, `permission` (the
+/// system "install unknown apps" screen was opened) or `failed`.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol FreedoomUpdateHostApi {
+  func install(apkPath: String) throws -> String
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class FreedoomUpdateHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { MessagesPigeonCodec.shared }
+  /// Sets up an instance of `FreedoomUpdateHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: FreedoomUpdateHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    let installChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.onexray.FreedoomUpdateHostApi.install\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      installChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let apkPathArg = args[0] as! String
+        do {
+          let result = try api.install(apkPath: apkPathArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      installChannel.setMessageHandler(nil)
     }
   }
 }

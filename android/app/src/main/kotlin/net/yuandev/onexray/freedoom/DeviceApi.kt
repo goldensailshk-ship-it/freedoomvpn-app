@@ -28,6 +28,7 @@ class FreedoomDeviceApi(private val context: Context) : FreedoomDeviceHostApi {
             deviceId = androidId,
             model = model,
             osVersion = Build.VERSION.RELEASE.orEmpty(),
+            abi = Build.SUPPORTED_ABIS.firstOrNull(),
         )
     }
 }

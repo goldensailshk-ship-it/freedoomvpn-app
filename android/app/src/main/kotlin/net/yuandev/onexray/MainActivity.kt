@@ -26,6 +26,8 @@ import net.yuandev.onexray.pigeon.FreedoomDeviceHostApi
 import net.yuandev.onexray.freedoom.FreedoomCoreApi
 import net.yuandev.onexray.freedoom.FreedoomDeviceApi
 import net.yuandev.onexray.freedoom.FreedoomNetworkApi
+import net.yuandev.onexray.freedoom.FreedoomUpdateApi
+import net.yuandev.onexray.pigeon.FreedoomUpdateHostApi
 import net.yuandev.onexray.pigeon.FreedoomNetworkHostApi
 
 class MainActivity : FlutterFragmentActivity() {
@@ -52,6 +54,7 @@ class MainActivity : FlutterFragmentActivity() {
         AndroidAutomationHostApi.setUp(flutterEngine.dartExecutor, AutomationApi(this))
         FreedoomDeviceHostApi.setUp(flutterEngine.dartExecutor, FreedoomDeviceApi(this))
         FreedoomCoreHostApi.setUp(flutterEngine.dartExecutor, FreedoomCoreApi())
+        FreedoomUpdateHostApi.setUp(flutterEngine.dartExecutor, FreedoomUpdateApi(this))
         networkApi?.dispose()
         networkApi = FreedoomNetworkApi(this, flutterEngine.dartExecutor).also {
             FreedoomNetworkHostApi.setUp(flutterEngine.dartExecutor, it)
