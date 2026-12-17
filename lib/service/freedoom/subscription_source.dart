@@ -108,12 +108,7 @@ abstract final class FreedoomSubscriptionSource {
     SubscriptionService? service,
   ]) async {
     await FreedoomServices.instance.store.write(choiceKey, node);
-    _reuseStored = true;
-    try {
-      await sync(service);
-    } finally {
-      _reuseStored = false;
-    }
+    await rebuild(service: service);
   }
 
   static FreedoomSourceContent content(
@@ -177,12 +172,22 @@ abstract final class FreedoomSubscriptionSource {
     SubscriptionService? service,
   ]) async {
     await FreedoomServices.instance.store.write(groupKey, node);
+    await rebuild(reconnect: true, service: service);
+  }
+
+  /// Rebuilds the profiles from the stored configuration (no API call)
+  /// after a choice changed; with [reconnect], reconnects when connected.
+  static Future<void> rebuild({
+    bool reconnect = false,
+    SubscriptionService? service,
+  }) async {
     _reuseStored = true;
     try {
       await sync(service);
     } finally {
       _reuseStored = false;
     }
+    if (!reconnect) return;
     final coordinator = ConnectionCoordinator.instance;
     if (coordinator.state.value.phase == ConnectionPhase.connected) {
       await coordinator.apply(await coordinator.configuration);

@@ -11,6 +11,7 @@ import 'package:onexray/pages/shared/widgets/app_activity.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/pages/connect/controller.dart';
+import 'package:onexray/pages/freedoom/mode/switch.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/connect/view.dart';
 import 'package:onexray/pages/main/page_visibility.dart';
@@ -68,59 +69,67 @@ class _ConnectPageState extends State<ConnectPage> {
                   ),
                 );
               }
-              return ConnectView(
-                view: state.connectionView,
-                showCaptureMode:
-                    connectionPlatform == ConnectionPlatform.macos ||
-                    connectionPlatform == ConnectionPlatform.windows ||
-                    connectionPlatform == ConnectionPlatform.linux,
-                proxyMode: state.configuration.policy.usesProxy(
-                  connectionPlatform,
-                ),
-                proxyPort: state.configuration.policy.proxyPort,
-                trafficBuilder: (desktop) =>
-                    BlocSelector<
-                      ConnectController,
-                      ConnectPageState,
-                      ConnectionView
-                    >(
-                      selector: (state) => state.connectionView,
-                      builder: (context, view) =>
-                          TrafficReadout(view: view, desktop: desktop),
+              // FreedoomVPN: server mode above the usual connect screen.
+              return Column(
+                children: [
+                  const FreedoomModeSwitch(),
+                  Expanded(
+                    child: ConnectView(
+                      view: state.connectionView,
+                      showCaptureMode:
+                          connectionPlatform == ConnectionPlatform.macos ||
+                          connectionPlatform == ConnectionPlatform.windows ||
+                          connectionPlatform == ConnectionPlatform.linux,
+                      proxyMode: state.configuration.policy.usesProxy(
+                        connectionPlatform,
+                      ),
+                      proxyPort: state.configuration.policy.proxyPort,
+                      trafficBuilder: (desktop) =>
+                          BlocSelector<
+                            ConnectController,
+                            ConnectPageState,
+                            ConnectionView
+                          >(
+                            selector: (state) => state.connectionView,
+                            builder: (context, view) =>
+                                TrafficReadout(view: view, desktop: desktop),
+                          ),
+                      hasServers: state.servers.isNotEmpty,
+                      expert: state.configuration.connection.expert,
+                      raws: state.raws,
+                      pendingChange: state.pendingChange,
+                      activeRawId: state.configuration.connection.expert
+                          ? state.configuration.connection.rawId
+                          : null,
+                      location: controller.selectionTitle(l),
+                      targetKind: controller.selectionKindLabel(l),
+                      runningPath: controller.runningRoute?.path,
+                      fallbackMessage: controller.fallbackMessage(l),
+                      locationDetail: controller.selectionDetail(l),
+                      locationHealth: controller.selectionHealth(l),
+                      method: controller.homeMethodTitle(l),
+                      methodDetail:
+                          state.configuration.connection.expert ||
+                              controller.providerConfiguration ||
+                              state.configuration.connection.trafficMode ==
+                                  TrafficMode.custom
+                          ? controller.methodDescription(l)
+                          : null,
+                      methodEnabled:
+                          !state.configuration.connection.expert &&
+                          !controller.providerConfiguration,
+                      onConnection: () => controller.connectionAction(context),
+                      onAddServers: () => controller.addServers(context),
+                      // FreedoomVPN: own server screen (automatic or one node).
+                      onServer: () => context.push(FreedoomPath.servers),
+                      providerConfigurationCount:
+                          state.catalog.providerConfigurations.length,
+                      onProviderConfigurations: () =>
+                          controller.chooseProviderConfigurations(context),
+                      onMethod: () => controller.chooseTrafficMethod(context),
                     ),
-                hasServers: state.servers.isNotEmpty,
-                expert: state.configuration.connection.expert,
-                raws: state.raws,
-                pendingChange: state.pendingChange,
-                activeRawId: state.configuration.connection.expert
-                    ? state.configuration.connection.rawId
-                    : null,
-                location: controller.selectionTitle(l),
-                targetKind: controller.selectionKindLabel(l),
-                runningPath: controller.runningRoute?.path,
-                fallbackMessage: controller.fallbackMessage(l),
-                locationDetail: controller.selectionDetail(l),
-                locationHealth: controller.selectionHealth(l),
-                method: controller.homeMethodTitle(l),
-                methodDetail:
-                    state.configuration.connection.expert ||
-                        controller.providerConfiguration ||
-                        state.configuration.connection.trafficMode ==
-                            TrafficMode.custom
-                    ? controller.methodDescription(l)
-                    : null,
-                methodEnabled:
-                    !state.configuration.connection.expert &&
-                    !controller.providerConfiguration,
-                onConnection: () => controller.connectionAction(context),
-                onAddServers: () => controller.addServers(context),
-                // FreedoomVPN: own server screen (automatic or one node).
-                onServer: () => context.push(FreedoomPath.servers),
-                providerConfigurationCount:
-                    state.catalog.providerConfigurations.length,
-                onProviderConfigurations: () =>
-                    controller.chooseProviderConfigurations(context),
-                onMethod: () => controller.chooseTrafficMethod(context),
+                  ),
+                ],
               );
             },
           ),

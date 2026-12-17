@@ -1148,5 +1148,9 @@
   "fvUpdateFailed": "Не удалось скачать обновление. Попробуйте позже.",
   "fvUpdateDamaged": "Скачанный файл повреждён. Попробуйте позже.",
   "fvUpdateCheck": "Проверить обновления",
-  "fvUpdateLatest": "Установлена последняя версия"
+  "fvUpdateLatest": "Установлена последняя версия",
+  "fvModeForeign": "Зарубежный интернет",
+  "fvModeRussian": "Российские сервисы",
+  "fvServersForeign": "Зарубежные",
+  "fvServersRussia": "Россия"
 }
