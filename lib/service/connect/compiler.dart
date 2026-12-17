@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/db/database/enum.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
@@ -839,6 +840,12 @@ class ConnectionCompiler {
     final policy = _object(config, 'policy');
     final system = _object(policy, 'system');
     system.addAll(_runtimeStatsPolicy().toJson());
+    // FreedoomVPN watches its node outbounds (plan п. 7.2): per-outbound
+    // counters only for its own balancer profiles.
+    if (FreedoomRouteGroups.hasBalancer(config)) {
+      system['statsOutboundUplink'] = true;
+      system['statsOutboundDownlink'] = true;
+    }
     final levels = policy['levels'];
     if (levels is Map<String, dynamic>) {
       for (final level in levels.values) {

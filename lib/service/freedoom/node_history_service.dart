@@ -124,6 +124,14 @@ class FreedoomNodeHistoryService {
     return history.nodes(network);
   }
 
+  /// Removes the «limited» mark of [node] in the current network.
+  Future<void> confirm(String node) async {
+    final network = (await _network()).key;
+    final history = await load();
+    final next = history.confirmed(network, node, _now());
+    if (!identical(next, history)) await _save(next);
+  }
+
   /// Records of the current network.
   Future<Map<String, FreedoomNodeRecord>> current() async =>
       (await load()).nodes((await _network()).key);

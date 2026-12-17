@@ -1855,6 +1855,37 @@ void main() {
     },
   );
 
+  test('FreedoomVPN balancer profiles count node outbound traffic', () {
+    Map<String, dynamic> compile(Map<String, dynamic> routing) =>
+        ConnectionCompiler.compile(
+          settings: ConnectionSettings(expert: true, rawId: 8),
+          entries: [],
+          raw: {
+            'outbounds': [
+              {'tag': 'fv-n0-0', 'protocol': 'freedom'},
+            ],
+            'routing': routing,
+          },
+          regions: catalog,
+          options: options(),
+        ).config;
+    final ours = compile({
+      'rules': [
+        {'network': 'tcp,udp', 'balancerTag': 'fv-auto'},
+      ],
+      'balancers': [
+        {
+          'tag': 'fv-auto',
+          'selector': ['fv-n0-0'],
+        },
+      ],
+    });
+    expect(ours['policy']['system']['statsOutboundUplink'], true);
+    expect(ours['policy']['system']['statsOutboundDownlink'], true);
+    final other = compile({'rules': <Object>[]});
+    expect(other['policy']['system']['statsOutboundUplink'], false);
+  });
+
   test('Raw keeps source/additional inbound/policy/DNS/routing but overrides runtime fields', () {
     const source = ''' {"inbounds":[{"tag":"tunIn","protocol":"tun","settings":{"name":"ignored"}},
       {"tag":"extra","protocol":"socks","listen":"127.0.0.1","port":18185}],

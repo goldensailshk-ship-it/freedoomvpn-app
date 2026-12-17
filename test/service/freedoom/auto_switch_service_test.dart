@@ -71,6 +71,7 @@ class _Harness {
   final cut = <String>{};
   String principle = 'fv-n0-0';
   final overrides = <String>[];
+  final probed = <String>[];
   late final FreedoomNodesService Function() nodes;
   late final FreedoomNodeHistoryService history;
   late final FreedoomAutoSwitchService service;
@@ -93,6 +94,7 @@ class _Harness {
       default:
         final address = _address(payload['xrayJson'] as String);
         final name = address.split('.').first;
+        probed.add(name);
         return jsonEncode({
           'success': true,
           'data': cut.contains(name)
@@ -140,5 +142,17 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(h.overrides, isEmpty);
     expect(suggestions.single.current, 'A');
+  });
+
+  test('a traffic alarm checks the current node and the 2 best', () async {
+    final h = _Harness();
+    h.delays
+      ..['A.example.org'] = 400
+      ..['B.example.org'] = 100
+      ..['C.example.org'] = 200;
+    h.cut.add('A');
+    await h.service.checkNow();
+    expect(h.probed.toSet(), {'A', 'B', 'C'});
+    expect(h.overrides, ['fv-n1-0']);
   });
 }

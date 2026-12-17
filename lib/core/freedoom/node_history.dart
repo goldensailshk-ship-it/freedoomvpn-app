@@ -171,6 +171,16 @@ class FreedoomNodeHistory {
     }
   });
 
+  /// Real traffic proved [node] works (plan п. 7.3: a manually chosen
+  /// «limited» node passed 2 MB in 2 minutes without stalls).
+  FreedoomNodeHistory confirmed(String network, String node, DateTime now) {
+    final old = nodes(network)[node];
+    if (old == null || !old.limited) return this;
+    return _update(network, now, (nodes) {
+      nodes[node] = FreedoomNodeRecord(score: old.score, checkedAt: now);
+    });
+  }
+
   static FreedoomNodeRecord _withDownload(
     FreedoomNodeRecord record,
     FreedoomProbeResult? download,

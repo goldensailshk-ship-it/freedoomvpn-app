@@ -97,15 +97,22 @@ class FreedoomAutoSwitchService {
   /// One automatic step now (tests and the timer).
   Future<void> check({bool initial = false}) => _run(initial: initial);
 
-  Future<void> _run({bool initial = false}) =>
-      _running ??= _step(initial: initial)
+  /// The traffic of the current node looks bad (plan п. 7.2, «Наблюдение
+  /// за текущей нодой»): step 1 for all, step 2 for the current node and
+  /// the [watchTop] best, then the usual decision.
+  Future<void> checkNow() => _run(top: watchTop);
+
+  static const watchTop = 2;
+
+  Future<void> _run({bool initial = false, int? top}) =>
+      _running ??= _step(initial: initial, top: top)
           .catchError((Object _) {})
           .whenComplete(() {
             _running = null;
             if (_connected) _schedule();
           });
 
-  Future<void> _step({required bool initial}) async {
+  Future<void> _step({required bool initial, int? top}) async {
     final nodes = _nodes();
     final socket = await _socket();
     if (socket == null) return;
@@ -153,7 +160,12 @@ class FreedoomAutoSwitchService {
         for (final name in checked)
           if (delays[name] != null) name,
       ]..sort((a, b) => delays[a]!.compareTo(delays[b]!));
-      final probeNames = {...ranked.take(settings.topN), ?current};
+      final probeNames = {
+        ...(top == null ? ranked : ranked.where((n) => n != current)).take(
+          top ?? settings.topN,
+        ),
+        ?current,
+      };
       final downloads = await nodes.speedTest(names: probeNames);
       await _history.record({
         for (final name in checked)

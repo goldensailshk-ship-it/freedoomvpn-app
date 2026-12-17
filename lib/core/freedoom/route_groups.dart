@@ -65,6 +65,19 @@ abstract final class FreedoomRouteGroups {
     };
   }
 
+  /// Whether [config] routes through the FreedoomVPN balancer.
+  static bool hasBalancer(Map<String, dynamic> config) {
+    final balancers =
+        ((config['routing'] as Map?)?['balancers'] as List?) ?? const [];
+    return balancers.any((b) => b is Map && b['tag'] == balancerTag);
+  }
+
+  /// Whether [tag] is a node proxy outbound (`fv-n<node>-<k>`), not a
+  /// dialer chain (`fv-n<node>-c<k>`).
+  static bool isNodeTag(String tag) => _nodeTag.hasMatch(tag);
+
+  static final _nodeTag = RegExp(r'^fv-n\d+-\d+$');
+
   /// Default address for the latency samples of automatic choice.
   static const defaultProbeUrl = 'https://cp.cloudflare.com/';
 
