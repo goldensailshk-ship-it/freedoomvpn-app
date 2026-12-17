@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:onexray/pages/freedoom/mode/setting_row.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/main/navigation.dart';
@@ -105,6 +106,8 @@ class SettingsPage extends StatelessWidget {
                         AppPageDestination.desktopSettings,
                       ),
                     ),
+                    // FreedoomVPN: automatic server mode by country.
+                    const FreedoomAutoModeRow(),
                     if (AppPlatform.isAndroid)
                       SettingRow(
                         title: l10n.trafficWidgetAdd,

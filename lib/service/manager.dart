@@ -18,6 +18,7 @@ import 'package:onexray/service/shared/menu/tray/service.dart';
 import 'package:onexray/service/shared/menu/window/service.dart';
 import 'package:onexray/service/shared/notification/service.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
+import 'package:onexray/service/freedoom/country_service.dart';
 import 'package:onexray/service/freedoom/node_watch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/notifications_service.dart';
@@ -110,6 +111,8 @@ abstract final class ServiceManager {
     FreedoomAutoSwitchService.instance.start();
     // FreedoomVPN: watches the traffic of the running node.
     FreedoomNodeWatchService.instance.start();
+    // FreedoomVPN: automatic server mode by country.
+    FreedoomCountryService.instance.start();
     // FreedoomVPN: anonymous node check reports every 10 minutes.
     FreedoomTelemetryService.instance.start();
     // FreedoomVPN: heartbeat and service messages.

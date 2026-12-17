@@ -3195,5 +3195,11 @@
   "fvModeForeign": "Foreign internet",
   "fvModeRussian": "Russian services",
   "fvServersForeign": "Foreign",
-  "fvServersRussia": "Russia"
+  "fvServersRussia": "Russia",
+  "fvModeQuestion": "You are outside Russia. Switch to Russian servers to reach Russian services?",
+  "fvModeYes": "Yes",
+  "fvModeNo": "No",
+  "fvModeNever": "Don't ask again",
+  "fvModeAutomatic": "Choose the mode automatically",
+  "fvModeAutomaticHint": "By country: in Russia foreign internet, abroad offer Russian servers"
 }

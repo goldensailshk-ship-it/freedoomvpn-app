@@ -233,6 +233,7 @@ class AppRemoteConfig {
     required this.botUsername,
     this.endpointsEnvelope,
     this.probeEnvelope,
+    this.modeEnvelope,
   });
 
   final bool paymentsEnabled;
@@ -249,6 +250,10 @@ class AppRemoteConfig {
   /// Signed node check settings (`probe`), see FreedoomProbeSettings.
   final Object? probeEnvelope;
 
+  /// Signed `mode` object: thresholds of automatic mode choice and the
+  /// `country` by IP, see FreedoomModeSettings.
+  final Object? modeEnvelope;
+
   factory AppRemoteConfig.fromJson(Map<String, dynamic> json) {
     final days = json['trial_days'];
     final min = json['min_version'];
@@ -261,6 +266,7 @@ class AppRemoteConfig {
       botUsername: bot is String && bot.isNotEmpty ? bot : null,
       endpointsEnvelope: json['api_endpoints'],
       probeEnvelope: json['probe'],
+      modeEnvelope: json['mode'],
     );
   }
 }

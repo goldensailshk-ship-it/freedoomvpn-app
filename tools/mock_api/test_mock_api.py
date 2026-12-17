@@ -113,6 +113,13 @@ class MockApiTest(unittest.TestCase):
         status, _ = self.call("GET", "/subscription", token=fresh["access_token"])
         self.assertEqual(status, 401)
 
+    def test_config_has_signed_mode(self):
+        _, body = self.call("GET", "/app/config")
+        mode = _open(body["mode"])
+        self.assertEqual(mode["country"], "RU")
+        self.assertEqual(mode["country_stable_minutes"], 30)
+        self.assertEqual(mode["ask_interval_hours"], 24)
+
     def test_nodes_are_marked_with_their_group(self):
         _, body = self.call("POST", "/app/trial", {"hwid": "dev-groups"})
         groups = [node["group"] for node in _open(body["config"])["xray"]]

@@ -591,3 +591,17 @@ reconnects when connected; by hand it also stores `mode_auto=off` (automatic
 mode choice off until turned on in settings). The servers screen lists
 «Зарубежные» and «Россия» separately; a manual server of the other group
 switches the mode the same way. Screen step 2 checks only nodes of the mode.
+
+`FreedoomCountryService` chooses the mode by country while the App process
+lives: every 10 minutes and 15 seconds after a network change it reads the
+MCC of a mobile network key (`mobile:25001` → `250`) and `country` of the
+signed `mode` object of `GET /app/config` (fetched each time; offline means
+the MCC alone; Wi-Fi means the IP country alone; both known and different
+means no answer). `FreedoomCountryWatch` confirms a new location after
+`country_stable_minutes` (`country_watch` in the secure store). Confirmed
+Russia in «Российские сервисы» switches to «Зарубежный интернет»; confirmed
+abroad in «Зарубежный интернет» asks the main shell's question at most every
+`ask_interval_hours` (`mode_asked_at`): «Да» switches to «Российские сервисы»
+keeping automatic choice, «Больше не спрашивать» stores `mode_auto=off`.
+Nothing happens with automatic choice off or without Russian nodes. Settings
+show «Выбирать режим автоматически» when there are Russian nodes.

@@ -19,6 +19,7 @@ Test controls (not part of the real API), under /mock:
 
 import argparse
 import json
+import os
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
@@ -39,6 +40,15 @@ def now():
 
 def iso(moment):
     return moment.isoformat().replace("+00:00", "Z")
+
+
+def mode_payload():
+    country = os.environ.get("MOCK_COUNTRY", "RU").strip().upper() or None
+    return {
+        "country": country,
+        "country_stable_minutes": 30,
+        "ask_interval_hours": 24,
+    }
 
 
 def sample_xray(n_nodes=3, ru_nodes=0):
@@ -273,6 +283,10 @@ def app_config(h, body, query):
             "bot_username": "freedoomvpn_test_bot",
             "api_endpoints": envelope(endpoints_payload()),
             "probe": envelope(PROBE),
+            # Automatic mode choice (owner decision of 17.12.2026): the
+            # country by IP and the thresholds, signed together. The mock
+            # country comes from MOCK_COUNTRY ("RU" by default, "" = null).
+            "mode": envelope(mode_payload()),
             "speedtest": {"url_204": "/speedtest/204", "url_file": "/speedtest/file"},
         },
     )
