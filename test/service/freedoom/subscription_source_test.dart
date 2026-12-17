@@ -134,6 +134,21 @@ void main() {
     expect(configs.map((c) => c['remarks']), ['A, C', 'B']);
   });
 
+  test('the running group comes first, so the App connects through it', () {
+    final payload = _payload([
+      _node('A', 'n1.example.org'),
+      _node('B', 'n2.example.org', ruRoute: 'direct'),
+      _node('C', 'n3.example.org'),
+    ]);
+    List<Object?> remarks(String? group) => (jsonDecode(
+      FreedoomSubscriptionSource.content(payload, group: group).text,
+    ) as List).map((c) => c['remarks']).toList();
+    expect(remarks('B'), ['B', 'A, C']);
+    expect(remarks('C'), ['A, C', 'B']);
+    expect(remarks('gone'), ['A, C', 'B']);
+    expect(remarks(null), ['A, C', 'B']);
+  });
+
   group('stored source', () {
     late AppDatabase database;
     late SubscriptionService service;

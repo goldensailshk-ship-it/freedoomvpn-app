@@ -10,6 +10,7 @@ import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 
 /// Suggestion in manual mode: the chosen node is limited, [better] works.
 class FreedoomSwitchSuggestion {
@@ -23,13 +24,17 @@ class FreedoomSwitchSuggestion {
 /// best node of this network by history; then a background check every
 /// `background_minutes` (random in the range) and a switch by
 /// [FreedoomSwitchPolicy] through the private Xray API, without a restart.
-/// In manual mode it only suggests another node. Android for now.
+/// When the best node is in another group (other panel rules), the App
+/// moves to that group with a short restart, at most every
+/// `switch_back_minutes`. In manual mode it only suggests another node.
+/// Android for now.
 class FreedoomAutoSwitchService {
   FreedoomAutoSwitchService({
     FreedoomNodesService Function()? nodes,
     FreedoomNodeHistoryService? history,
     FreedoomCoreClient? core,
     Future<String?> Function()? socket,
+    Future<void> Function(String node)? moveToGroup,
     this._connection,
     DateTime Function()? now,
     math.Random? random,
@@ -37,6 +42,7 @@ class FreedoomAutoSwitchService {
        _history = history ?? FreedoomNodeHistoryService.instance,
        _core = core ?? FreedoomCoreClient(),
        _socket = socket ?? FreedoomApiSocket.path,
+       _moveToGroup = moveToGroup ?? FreedoomSubscriptionSource.chooseGroup,
        _now = now ?? DateTime.now,
        _random = random ?? math.Random();
 
@@ -46,6 +52,7 @@ class FreedoomAutoSwitchService {
   final FreedoomNodeHistoryService _history;
   final FreedoomCoreClient _core;
   final Future<String?> Function() _socket;
+  final Future<void> Function(String node) _moveToGroup;
   final ValueListenable<ConnectionView>? _connection;
   final DateTime Function() _now;
   final math.Random _random;
@@ -54,6 +61,7 @@ class FreedoomAutoSwitchService {
   Stream<FreedoomSwitchSuggestion> get suggestions => _suggestions.stream;
 
   var _state = const FreedoomSwitchState();
+  DateTime? _groupSwitchAt;
   List<int> _backgroundMinutes = const [10, 15];
   Timer? _timer;
   bool _connected = false;
@@ -122,10 +130,14 @@ class FreedoomAutoSwitchService {
     final settings = await nodes.settings();
     _backgroundMinutes = settings.backgroundMinutes;
 
-    // The running profile is the first group (automatic) or the pinned
-    // node's group (manual); its members are the switch candidates.
+    // The running profile is the running group (automatic) or the pinned
+    // node's group (manual); its members are switched without a restart.
+    final running = FreedoomSubscriptionSource.runningGroup(
+      groups,
+      await nodes.groupChoice(),
+    );
     final members = choice == null
-        ? groups.first.members
+        ? groups[running].members
         : [
             for (final group in groups)
               for (final member in group.members)
@@ -134,14 +146,13 @@ class FreedoomAutoSwitchService {
     if (members.isEmpty) return;
     final tagOf = {for (final m in members) m.name: m.tag};
     final nameOf = {for (final m in members) m.tag: m.name};
-    // Manual mode compares the chosen node with every node (a suggestion
-    // means a reconnect anyway); automatic mode with its own group.
-    final checked = choice == null
-        ? tagOf.keys.toList()
-        : [
-            for (final group in groups)
-              for (final member in group.members) member.name,
-          ];
+    // Both modes compare with every node: in manual mode a suggestion
+    // means a reconnect anyway; in automatic mode another group is a short
+    // restart, used when the running group has nothing better.
+    final checked = [
+      for (final group in groups)
+        for (final member in group.members) member.name,
+    ];
 
     String? current;
     if (choice != null) {
@@ -200,9 +211,9 @@ class FreedoomAutoSwitchService {
     }
 
     if (initial) {
-      // On connect: the best node of this network by history, if known.
+      // On connect: the best node of the running group by history, if known.
       final best = scores.entries
-          .where((e) => e.value > 0)
+          .where((e) => e.value > 0 && tagOf.containsKey(e.key))
           .fold<MapEntry<String, double>?>(
             null,
             (best, e) => best == null || e.value > best.value ? e : best,
@@ -223,9 +234,43 @@ class FreedoomAutoSwitchService {
       settings: settings,
       now: _now(),
     );
-    _state = decision.state;
     final target = decision.target;
-    if (target != null) await _switch(socket, tagOf[target]!);
+    if (target == null || tagOf.containsKey(target)) {
+      _state = decision.state;
+      if (target != null) await _switch(socket, tagOf[target]!);
+      return;
+    }
+
+    // The best node is in another group: a restart, so not more often than
+    // `switch_back_minutes`; a limited node is left within its group then.
+    final now = _now();
+    final groupAllowed =
+        _groupSwitchAt == null ||
+        now.difference(_groupSwitchAt!) >=
+            Duration(minutes: settings.switchBackMinutes);
+    if (groupAllowed) {
+      _groupSwitchAt = now;
+      _state = decision.state;
+      await _moveToGroup(target);
+      return;
+    }
+    if (records[current]?.limited ?? false) {
+      final inGroup = [
+        for (final entry in scores.entries)
+          if (entry.key != current &&
+              entry.value > 0 &&
+              tagOf.containsKey(entry.key))
+            entry,
+      ]..sort((a, b) => b.value.compareTo(a.value));
+      if (inGroup.isNotEmpty) {
+        _state = FreedoomSwitchState(
+          lastSwitchAt: now,
+          leftNode: current,
+          leftAt: now,
+        );
+        await _switch(socket, tagOf[inGroup.first.key]!);
+      }
+    }
   }
 
   Future<void> _switch(String socket, String tag) => _core.overrideBalancer(

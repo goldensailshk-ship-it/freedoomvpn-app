@@ -43,6 +43,19 @@ abstract final class FreedoomSubscriptionSource {
   /// Store key of the manual node choice (node name); absent = automatic.
   static const choiceKey = 'node_choice';
 
+  /// Store key of the running group in automatic mode: the name of a node
+  /// in it; absent or unknown = the first group.
+  static const groupKey = 'group_choice';
+
+  /// Index of the group containing [anchor] (see [groupKey]), else 0.
+  static int runningGroup(List<FreedoomRouteGroup> groups, String? anchor) {
+    if (anchor == null) return 0;
+    final index = groups.indexWhere(
+      (group) => group.members.any((member) => member.name == anchor),
+    );
+    return index < 0 ? 0 : index;
+  }
+
   static bool _reuseStored = false;
 
   /// Fetches and verifies the configuration for the current session, or
@@ -60,6 +73,7 @@ abstract final class FreedoomSubscriptionSource {
     return content(
       payload,
       pinned: await services.store.read(choiceKey),
+      group: await services.store.read(groupKey),
       probeUrl: ping.realUrl,
       apiSocket: await FreedoomApiSocket.path(),
     );
@@ -83,15 +97,23 @@ abstract final class FreedoomSubscriptionSource {
   static FreedoomSourceContent content(
     ConfigPayload payload, {
     String? pinned,
+    String? group,
     String probeUrl = FreedoomRouteGroups.defaultProbeUrl,
     String? apiSocket,
     DateTime? now,
   }) {
-    final groups = FreedoomRouteGroups.build(
+    final built = FreedoomRouteGroups.build(
       payload.xray,
       pinned: pinned,
       probeUrl: probeUrl,
     );
+    // The App connects through the first profile: the running group first.
+    final running = runningGroup(built, group);
+    final groups = [
+      if (built.isNotEmpty) built[running],
+      for (var i = 0; i < built.length; i++)
+        if (i != running) built[i],
+    ];
     final isPinned =
         pinned != null &&
         groups.length == 1 &&
@@ -123,6 +145,25 @@ abstract final class FreedoomSubscriptionSource {
     }
     final names = {for (final member in group.members) member.name};
     return names.join(', ');
+  }
+
+  /// Moves automatic choice to the group of [node] and, when connected,
+  /// reconnects through it (the profile differs: a short restart).
+  static Future<void> chooseGroup(
+    String node, [
+    SubscriptionService? service,
+  ]) async {
+    await FreedoomServices.instance.store.write(groupKey, node);
+    _reuseStored = true;
+    try {
+      await sync(service);
+    } finally {
+      _reuseStored = false;
+    }
+    final coordinator = ConnectionCoordinator.instance;
+    if (coordinator.state.value.phase == ConnectionPhase.connected) {
+      await coordinator.apply(await coordinator.configuration);
+    }
   }
 
   /// Creates the source on first use, otherwise refreshes it. Throws the

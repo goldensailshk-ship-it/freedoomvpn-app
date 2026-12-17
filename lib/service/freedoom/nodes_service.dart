@@ -94,6 +94,11 @@ class FreedoomNodesService {
   /// Manual choice; `null` = automatic.
   Future<String?> choice() => _store.read(FreedoomSubscriptionSource.choiceKey);
 
+  /// A node of the running group in automatic mode (see
+  /// [FreedoomSubscriptionSource.groupKey]).
+  Future<String?> groupChoice() =>
+      _store.read(FreedoomSubscriptionSource.groupKey);
+
   Future<List<_Probe>> _probes() async => [
     for (final group in FreedoomRouteGroups.build(await _xray()))
       for (final member in group.members)
