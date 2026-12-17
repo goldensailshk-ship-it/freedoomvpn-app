@@ -12,30 +12,32 @@ import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/shared/ping/batch.dart';
 
-Map<String, dynamic> _node(String name, {bool direct = false}) => {
-  'remarks': name,
-  'outbounds': [
+Map<String, dynamic> _node(String name, {bool direct = false, String? group}) =>
     {
-      'tag': 'proxy',
-      'protocol': 'vless',
-      'settings': {
-        'vnext': [
-          {'address': '$name.example.org', 'port': 443},
+      'remarks': name,
+      'group': ?group,
+      'outbounds': [
+        {
+          'tag': 'proxy',
+          'protocol': 'vless',
+          'settings': {
+            'vnext': [
+              {'address': '$name.example.org', 'port': 443},
+            ],
+          },
+        },
+        if (direct) {'tag': 'direct', 'protocol': 'freedom'},
+      ],
+      'routing': {
+        'rules': [
+          if (direct)
+            {
+              'domain': ['geosite:category-ru'],
+              'outboundTag': 'direct',
+            },
         ],
       },
-    },
-    if (direct) {'tag': 'direct', 'protocol': 'freedom'},
-  ],
-  'routing': {
-    'rules': [
-      if (direct)
-        {
-          'domain': ['geosite:category-ru'],
-          'outboundTag': 'direct',
-        },
-    ],
-  },
-};
+    };
 
 String _address(String xrayJson) =>
     ((jsonDecode(xrayJson) as Map)['outbounds'] as List)
@@ -43,10 +45,14 @@ String _address(String xrayJson) =>
         as String;
 
 class _Harness {
-  _Harness({this.groups = false}) {
+  _Harness({this.groups = false, this.russianC = false}) {
     final core = FreedoomCoreClient(supported: true, invoke: _invoke);
     nodes = () => FreedoomNodesService(
-      xray: () async => [_node('A'), _node('B'), _node('C', direct: groups)],
+      xray: () async => [
+        _node('A'),
+        _node('B'),
+        _node('C', direct: groups, group: russianC ? 'RU' : null),
+      ],
       settings: () async => const FreedoomProbeSettings(),
       store: store,
       ping: (sources, _, _) async => [
@@ -74,6 +80,7 @@ class _Harness {
   }
 
   final bool groups;
+  final bool russianC;
   final moves = <String>[];
   final store = MemoryFreedoomStore();
   final connection = ValueNotifier(const ConnectionView());
@@ -189,5 +196,27 @@ void main() {
     await h.service.check();
     expect(h.moves, ['C']);
     expect(h.overrides, ['fv-n1-0']);
+  });
+
+  test('«Зарубежный интернет» never moves to a Russian node', () async {
+    final h = _Harness(russianC: true);
+    h.cut.addAll(['A', 'B']);
+    h.kbps['C'] = 50000;
+    for (var i = 0; i < 4; i++) {
+      await h.service.check();
+      h.now = h.now.add(const Duration(minutes: 20));
+    }
+    expect(h.moves, isEmpty);
+    expect(h.overrides, isEmpty);
+    expect(h.probed, isNot(contains('C')));
+  });
+
+  test('«Российские сервисы» runs within Russian nodes', () async {
+    final h = _Harness(russianC: true);
+    await h.store.write(FreedoomSubscriptionSource.modeKey, 'ru');
+    h.kbps['A'] = 50000;
+    await h.service.check();
+    expect(h.probed.toSet(), {'C'});
+    expect(h.moves, isEmpty);
   });
 }

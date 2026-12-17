@@ -47,13 +47,34 @@ abstract final class FreedoomSubscriptionSource {
   /// in it; absent or unknown = the first group.
   static const groupKey = 'group_choice';
 
-  /// Index of the group containing [anchor] (see [groupKey]), else 0.
-  static int runningGroup(List<FreedoomRouteGroup> groups, String? anchor) {
-    if (anchor == null) return 0;
-    final index = groups.indexWhere(
-      (group) => group.members.any((member) => member.name == anchor),
-    );
-    return index < 0 ? 0 : index;
+  /// Store key of the server mode: [FreedoomServerGroup.foreign]
+  /// («Зарубежный интернет», default) or [FreedoomServerGroup.ru]
+  /// («Российские сервисы»). Automatic choice stays within its group.
+  static const modeKey = 'server_mode';
+
+  static String modeOf(String? stored) => stored == FreedoomServerGroup.ru
+      ? FreedoomServerGroup.ru
+      : FreedoomServerGroup.foreign;
+
+  /// Index of the running group: the group of [mode] containing [anchor]
+  /// (see [groupKey]), else the first group of [mode], else 0 (the
+  /// configuration has no nodes of that mode).
+  static int runningGroup(
+    List<FreedoomRouteGroup> groups,
+    String? anchor, {
+    String mode = FreedoomServerGroup.foreign,
+  }) {
+    bool inMode(FreedoomRouteGroup group) => group.serverGroup == mode;
+    if (anchor != null) {
+      final index = groups.indexWhere(
+        (group) =>
+            inMode(group) &&
+            group.members.any((member) => member.name == anchor),
+      );
+      if (index >= 0) return index;
+    }
+    final first = groups.indexWhere(inMode);
+    return first < 0 ? 0 : first;
   }
 
   static bool _reuseStored = false;
@@ -74,6 +95,7 @@ abstract final class FreedoomSubscriptionSource {
       payload,
       pinned: await services.store.read(choiceKey),
       group: await services.store.read(groupKey),
+      mode: modeOf(await services.store.read(modeKey)),
       probeUrl: ping.realUrl,
       apiSocket: await FreedoomApiSocket.path(),
     );
@@ -98,6 +120,7 @@ abstract final class FreedoomSubscriptionSource {
     ConfigPayload payload, {
     String? pinned,
     String? group,
+    String mode = FreedoomServerGroup.foreign,
     String probeUrl = FreedoomRouteGroups.defaultProbeUrl,
     String? apiSocket,
     DateTime? now,
@@ -108,7 +131,7 @@ abstract final class FreedoomSubscriptionSource {
       probeUrl: probeUrl,
     );
     // The App connects through the first profile: the running group first.
-    final running = runningGroup(built, group);
+    final running = runningGroup(built, group, mode: mode);
     final groups = [
       if (built.isNotEmpty) built[running],
       for (var i = 0; i < built.length; i++)

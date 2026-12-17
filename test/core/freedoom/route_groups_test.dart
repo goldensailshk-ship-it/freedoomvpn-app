@@ -368,4 +368,30 @@ void main() {
     );
     expect(FreedoomRouteGroups.hasBalancer({'routing': {}}), isFalse);
   });
+
+  test('server groups never share a balancer; the mark is not passed on', () {
+    final ru = {..._node('Moscow', address: 'm.example.org'), 'group': 'RU'};
+    final groups = FreedoomRouteGroups.build([
+      _node('A', address: 'a.example.org'),
+      ru,
+      {..._node('B', address: 'b.example.org'), 'group': 'foreign'},
+    ]);
+    expect(groups.map((g) => g.serverGroup), ['foreign', 'ru']);
+    expect(groups.first.members.map((m) => m.name), ['A', 'B']);
+    expect(groups.last.members.map((m) => m.name), ['Moscow']);
+    for (final group in groups) {
+      expect(group.config.containsKey('group'), isFalse);
+    }
+    expect(
+      FreedoomRouteGroups.serverGroups([
+        _node('A', address: 'a.example.org'),
+        ru,
+      ]),
+      {'A': 'foreign', 'Moscow': 'ru'},
+    );
+    expect(
+      FreedoomRouteGroups.keepsPanelRouting(ru, groups.last.config),
+      isTrue,
+    );
+  });
 }

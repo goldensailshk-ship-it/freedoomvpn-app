@@ -41,13 +41,20 @@ def iso(moment):
     return moment.isoformat().replace("+00:00", "Z")
 
 
-def sample_xray(n_nodes=3):
-    """Remnawave-like Xray JSON array: one config per node (host)."""
+def sample_xray(n_nodes=3, ru_nodes=0):
+    """Remnawave-like Xray JSON array: one config per node (host).
+
+    The backend marks each node with "group": "ru" for hosts tagged RUS in
+    the panel, otherwise "foreign" (owner decision of 17.12.2026). The last
+    ru_nodes nodes are Russian.
+    """
     configs = []
     for i in range(1, n_nodes + 1):
+        russian = i > n_nodes - ru_nodes
         configs.append(
             {
-                "remarks": f"🇩🇪 Mock node {i}",
+                "remarks": f"🇷🇺 Mock RU node {i}" if russian else f"🇩🇪 Mock node {i}",
+                "group": "ru" if russian else "foreign",
                 "outbounds": [
                     {
                         "tag": "proxy",
@@ -119,7 +126,7 @@ class State:
                 "issued_at": iso(issued),
                 "expires_at": iso(issued + timedelta(days=7)),
                 "sub_status": status or self.sub_status,
-                "xray": sample_xray(),
+                "xray": sample_xray(4, ru_nodes=1),
             }
         )
 
@@ -419,7 +426,7 @@ def notifications_read(h, body, query):
 
 
 # Anonymous: the App sends these without X-HWID / X-Install-Id (plan п. 7.4).
-REPORT_FIELDS = {"node", "connection", "at", "operator_code", "operator_name", "protocol", "delay_ms", "kbps", "cut_off", "limited"}
+REPORT_FIELDS = {"node", "group", "connection", "at", "operator_code", "operator_name", "protocol", "delay_ms", "kbps", "cut_off", "limited"}
 
 
 def probe_report(h, body, query):

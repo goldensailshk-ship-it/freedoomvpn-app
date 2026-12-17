@@ -109,6 +109,14 @@ abstract final class FreedoomRouteGroups {
     return [for (final group in groups.values) group.build(probeUrl: probeUrl)];
   }
 
+  /// [FreedoomServerGroup] of each node name.
+  static Map<String, String> serverGroups(List<Map<String, dynamic>> nodes) => {
+    for (var index = 0; index < nodes.length; index++)
+      _NodeParts.split(nodes[index], index).name: FreedoomServerGroup.of(
+        nodes[index],
+      ),
+  };
+
   /// Names of all nodes in panel order (one per node, as shown to users).
   static List<String> nodeNames(List<Map<String, dynamic>> nodes) => [
     for (var index = 0; index < nodes.length; index++)
@@ -177,9 +185,30 @@ abstract final class FreedoomRouteGroups {
   }
 }
 
+/// Server group of a node (owner decision of 17.12.2026): the backend marks
+/// each node of the signed `xray` array with `"group": "ru"` for hosts
+/// tagged `RUS` in the panel, otherwise `"foreign"`. Missing or unknown
+/// values mean [foreign]. Nodes of different groups never share a balancer.
+abstract final class FreedoomServerGroup {
+  static const foreign = 'foreign';
+  static const ru = 'ru';
+
+  static String of(Map<String, dynamic> node) {
+    final value = node['group'];
+    return value is String && value.trim().toLowerCase() == ru ? ru : foreign;
+  }
+}
+
 /// One runnable configuration and the nodes its balancer chooses from.
 class FreedoomRouteGroup {
-  const FreedoomRouteGroup({required this.config, required this.members});
+  const FreedoomRouteGroup({
+    required this.config,
+    required this.members,
+    this.serverGroup = FreedoomServerGroup.foreign,
+  });
+
+  /// [FreedoomServerGroup] of all its nodes.
+  final String serverGroup;
 
   /// Complete Xray JSON (panel inbounds, routing, dns; balancer added).
   final Map<String, dynamic> config;
@@ -216,9 +245,11 @@ class _NodeParts {
     required this.routing,
     required this.defaultIsProxy,
     required this.key,
+    required this.group,
   });
 
   final int index;
+  final String group;
   final Map<String, dynamic> source;
   final String name;
 
@@ -306,11 +337,14 @@ class _NodeParts {
           rule,
     ];
 
+    final group = FreedoomServerGroup.of(source);
     final rest = Map<String, dynamic>.of(source)
       ..remove('remarks')
+      ..remove('group')
       ..remove('outbounds')
       ..['routing'] = routing;
     final key = _canonical({
+      'group': group,
       'rest': rest,
       'shared': shared,
       'defaultIsProxy': defaultIsProxy,
@@ -328,6 +362,7 @@ class _NodeParts {
       routing: routing,
       defaultIsProxy: defaultIsProxy,
       key: key,
+      group: group,
     );
   }
 }
@@ -376,7 +411,9 @@ class _GroupBuilder {
       }
     }
 
-    final config = _copy(base.source)..remove('remarks');
+    final config = _copy(base.source)
+      ..remove('remarks')
+      ..remove('group');
     final routing = FreedoomRouteGroups._routing(
       _copy(base.routing),
       catchAll: base.defaultIsProxy,
@@ -417,6 +454,7 @@ class _GroupBuilder {
     return FreedoomRouteGroup(
       config: config,
       members: List.unmodifiable(members),
+      serverGroup: base.group,
     );
   }
 }

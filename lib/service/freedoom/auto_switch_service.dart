@@ -135,6 +135,7 @@ class FreedoomAutoSwitchService {
     final running = FreedoomSubscriptionSource.runningGroup(
       groups,
       await nodes.groupChoice(),
+      mode: await nodes.mode(),
     );
     final members = choice == null
         ? groups[running].members
@@ -146,12 +147,24 @@ class FreedoomAutoSwitchService {
     if (members.isEmpty) return;
     final tagOf = {for (final m in members) m.name: m.tag};
     final nameOf = {for (final m in members) m.tag: m.name};
-    // Both modes compare with every node: in manual mode a suggestion
-    // means a reconnect anyway; in automatic mode another group is a short
-    // restart, used when the running group has nothing better.
+    // Only nodes of the running server group (owner decision of
+    // 17.12.2026: «Зарубежный интернет» never moves to Russian servers and
+    // back). Within it, both modes compare with every node: in manual mode
+    // a suggestion means a reconnect anyway; in automatic mode another
+    // route group is a short restart, used when the running one has
+    // nothing better.
+    final serverGroup = choice == null
+        ? groups[running].serverGroup
+        : groups
+              .firstWhere(
+                (group) => group.members.any((m) => m.name == choice),
+                orElse: () => groups[running],
+              )
+              .serverGroup;
     final checked = [
       for (final group in groups)
-        for (final member in group.members) member.name,
+        if (group.serverGroup == serverGroup)
+          for (final member in group.members) member.name,
     ];
 
     String? current;

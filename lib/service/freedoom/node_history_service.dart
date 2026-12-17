@@ -56,7 +56,9 @@ class FreedoomNodeHistoryService {
     if (results.isEmpty) return;
     final network = await _details();
     final protocols = <String, String?>{};
-    for (final group in FreedoomRouteGroups.build(await _nodes().xray())) {
+    final xray = await _nodes().xray();
+    final groups = FreedoomRouteGroups.serverGroups(xray);
+    for (final group in FreedoomRouteGroups.build(xray)) {
       for (final member in group.members) {
         final outbounds =
             FreedoomRouteGroups.probeConfig(group, member)['outbounds'] as List;
@@ -75,6 +77,7 @@ class FreedoomNodeHistoryService {
         if (entry.value.measured)
           FreedoomProbeRecord(
             node: entry.key,
+            group: groups[entry.key] ?? FreedoomServerGroup.foreign,
             connection: mobile || network.kind == 'wifi'
                 ? network.kind
                 : 'other',
