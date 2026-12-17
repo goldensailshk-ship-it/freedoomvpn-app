@@ -242,6 +242,7 @@ class FreedoomDeviceInfo {
     required this.deviceId,
     required this.model,
     required this.osVersion,
+    this.abi,
   });
 
   String deviceId;
@@ -250,8 +251,11 @@ class FreedoomDeviceInfo {
 
   String osVersion;
 
+  /// Preferred ABI (Build.SUPPORTED_ABIS[0]) for the update APK.
+  String? abi;
+
   List<Object?> _toList() {
-    return <Object?>[deviceId, model, osVersion];
+    return <Object?>[deviceId, model, osVersion, abi];
   }
 
   Object encode() {
@@ -264,6 +268,7 @@ class FreedoomDeviceInfo {
       deviceId: result[0]! as String,
       model: result[1]! as String,
       osVersion: result[2]! as String,
+      abi: result[3] as String?,
     );
   }
 
@@ -278,7 +283,8 @@ class FreedoomDeviceInfo {
     }
     return _deepEquals(deviceId, other.deviceId) &&
         _deepEquals(model, other.model) &&
-        _deepEquals(osVersion, other.osVersion);
+        _deepEquals(osVersion, other.osVersion) &&
+        _deepEquals(abi, other.abi);
   }
 
   @override
@@ -287,7 +293,7 @@ class FreedoomDeviceInfo {
 
   @override
   String toString() {
-    return 'FreedoomDeviceInfo(deviceId: $deviceId, model: $model, osVersion: $osVersion)';
+    return 'FreedoomDeviceInfo(deviceId: $deviceId, model: $model, osVersion: $osVersion, abi: $abi)';
   }
 }
 
@@ -1372,6 +1378,46 @@ class AndroidAutomationHostApi {
       pigeonVar_channelName,
       isNullValid: true,
     );
+  }
+}
+
+/// Result of an update install request: `started`, `permission` (the
+/// system "install unknown apps" screen was opened) or `failed`.
+class FreedoomUpdateHostApi {
+  /// Constructor for [FreedoomUpdateHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  FreedoomUpdateHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  Future<String> install(String apkPath) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.FreedoomUpdateHostApi.install$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[apkPath],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as String;
   }
 }
 

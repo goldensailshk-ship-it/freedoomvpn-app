@@ -1138,5 +1138,15 @@
   "fvAboutBasedOn": "Основано на OneXray",
   "fvAboutSource": "Исходный код FreedoomVPN",
   "fvAboutLicenses": "Лицензии",
-  "fvAboutLicenseNote": "FreedoomVPN — свободная программа на условиях GPL-3.0 с исключением OneXray для VPN-провайдеров. Ядро: Xray-core (MPL-2.0) и libXray (MIT)."
+  "fvAboutLicenseNote": "FreedoomVPN — свободная программа на условиях GPL-3.0 с исключением OneXray для VPN-провайдеров. Ядро: Xray-core (MPL-2.0) и libXray (MIT).",
+  "fvUpdateTitle": "Доступна версия {version}",
+  "fvUpdateRequired": "Эта версия больше не поддерживается. Обновите приложение, чтобы продолжить.",
+  "fvUpdateNow": "Обновить",
+  "fvUpdateLater": "Позже",
+  "fvUpdateDownloading": "Скачиваем обновление…",
+  "fvUpdatePermission": "Разрешите установку приложений из FreedoomVPN и нажмите «Обновить» ещё раз.",
+  "fvUpdateFailed": "Не удалось скачать обновление. Попробуйте позже.",
+  "fvUpdateDamaged": "Скачанный файл повреждён. Попробуйте позже.",
+  "fvUpdateCheck": "Проверить обновления",
+  "fvUpdateLatest": "Установлена последняя версия"
 }

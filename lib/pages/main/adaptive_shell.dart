@@ -7,6 +7,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
+import 'package:onexray/pages/freedoom/update/dialog.dart';
+import 'package:onexray/service/freedoom/update_service.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/pages/main/navigation.dart';
@@ -123,6 +125,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       _scheduleAppLinkDrain();
       _suggestionSubscription = FreedoomAutoSwitchService.instance.suggestions
           .listen(_showSwitchSuggestion);
+      unawaited(_checkFreedoomUpdate());
       TrayService().onConfigurationChange = (values, label, validate) =>
           applyTrayConfiguration(context, values, label, validate);
       TrayService().onSubscriptionFormatConfirmation = (name) =>
@@ -137,6 +140,17 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       );
       _refreshQuickActions();
     });
+  }
+
+  /// FreedoomVPN own updater: at most every 6 hours, Android only.
+  Future<void> _checkFreedoomUpdate() async {
+    if (!FreedoomUpdateService.supported) return;
+    try {
+      final update = await FreedoomUpdateService.instance.check();
+      if (update != null && mounted) await showFreedoomUpdate(context, update);
+    } on Object {
+      // Offline or API down: the next start checks again.
+    }
   }
 
   /// FreedoomVPN manual mode: the chosen server is limited, offer another.

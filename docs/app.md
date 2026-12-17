@@ -531,3 +531,17 @@ on the `org.freedoomvpn.messages` channel and marked read with `POST
 /notifications/read`; seen ids (last 200) are kept in `notifications_seen`.
 FCM push and polling from the VPN process while the App is closed are later
 steps.
+
+## FreedoomVPN updates (Android)
+
+`FreedoomUpdateService`: at most every 6 hours (from the main shell) and on
+"Check for updates" in About, `GET /app/version?platform=android&channel=
+stable&abi=<Build.SUPPORTED_ABIS[0]>` (no `abi` for others: universal APK).
+A newer version opens a dialog with the changelog; below `min_version` it has
+no "Later" and cannot be dismissed. "Later" hides that version until a newer
+one. The APK is downloaded into `cacheDir/updates` from `url`, then
+`fallback_url` (GitHub), checked against `sha256`, and handed to the system
+installer through the `${applicationId}.updates` FileProvider
+(`FreedoomUpdateApi`, `REQUEST_INSTALL_PACKAGES`). Without the "install
+unknown apps" permission the system settings screen opens first. Android
+itself rejects an APK signed with another key.

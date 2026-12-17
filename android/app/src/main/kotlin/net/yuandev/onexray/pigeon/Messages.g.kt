@@ -383,7 +383,9 @@ data class BackupLocation (
 data class FreedoomDeviceInfo (
   val deviceId: String,
   val model: String,
-  val osVersion: String
+  val osVersion: String,
+  /** Preferred ABI (Build.SUPPORTED_ABIS[0]) for the update APK. */
+  val abi: String? = null
 )
  {
   companion object {
@@ -391,7 +393,8 @@ data class FreedoomDeviceInfo (
       val deviceId = pigeonVar_list[0] as String
       val model = pigeonVar_list[1] as String
       val osVersion = pigeonVar_list[2] as String
-      return FreedoomDeviceInfo(deviceId, model, osVersion)
+      val abi = pigeonVar_list[3] as String?
+      return FreedoomDeviceInfo(deviceId, model, osVersion, abi)
     }
   }
   fun toList(): List<Any?> {
@@ -399,6 +402,7 @@ data class FreedoomDeviceInfo (
       deviceId,
       model,
       osVersion,
+      abi,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -409,7 +413,7 @@ data class FreedoomDeviceInfo (
       return true
     }
     val other = other as FreedoomDeviceInfo
-    return MessagesPigeonUtils.deepEquals(this.deviceId, other.deviceId) && MessagesPigeonUtils.deepEquals(this.model, other.model) && MessagesPigeonUtils.deepEquals(this.osVersion, other.osVersion)
+    return MessagesPigeonUtils.deepEquals(this.deviceId, other.deviceId) && MessagesPigeonUtils.deepEquals(this.model, other.model) && MessagesPigeonUtils.deepEquals(this.osVersion, other.osVersion) && MessagesPigeonUtils.deepEquals(this.abi, other.abi)
   }
 
   override fun hashCode(): Int {
@@ -417,10 +421,11 @@ data class FreedoomDeviceInfo (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.deviceId)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.model)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.osVersion)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.abi)
     return result
   }
   override fun toString(): String {
-    return "FreedoomDeviceInfo(deviceId=$deviceId, model=$model, osVersion=$osVersion)"
+    return "FreedoomDeviceInfo(deviceId=$deviceId, model=$model, osVersion=$osVersion, abi=$abi)"
   }
 }
 
@@ -1512,6 +1517,44 @@ interface AndroidAutomationHostApi {
                 reply.reply(MessagesPigeonUtils.wrapResult(null))
               }
             }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/**
+ * Result of an update install request: `started`, `permission` (the
+ * system "install unknown apps" screen was opened) or `failed`.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface FreedoomUpdateHostApi {
+  fun install(apkPath: String): String
+
+  companion object {
+    /** The codec used by FreedoomUpdateHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      MessagesPigeonCodec()
+    }
+    /** Sets up an instance of `FreedoomUpdateHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: FreedoomUpdateHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.onexray.FreedoomUpdateHostApi.install$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val apkPathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.install(apkPathArg))
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)

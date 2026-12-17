@@ -8,7 +8,9 @@ import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/pages/shared/widgets/setting_row.dart';
 import 'package:onexray/pages/shared/widgets/settings_page.dart';
 import 'package:onexray/pages/theme/layout.dart';
+import 'package:onexray/pages/freedoom/update/dialog.dart';
 import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/freedoom/update_service.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -43,6 +45,27 @@ class _AboutOneXrayPageState extends State<AboutOneXrayPage> {
     }
   }
 
+  Future<void> _checkUpdate() async {
+    final l = AppLocalizations.of(context)!;
+    FreedoomUpdate? update;
+    try {
+      update = await FreedoomUpdateService.instance.check(manual: true);
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(l.fvUpdateFailed)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (update == null) {
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(l.fvUpdateLatest)));
+      return;
+    }
+    await showFreedoomUpdate(context, update);
+  }
+
   Future<void> _open(Uri uri) =>
       (widget.open ??
       (uri) => launchUrl(uri, mode: LaunchMode.externalApplication))(uri);
@@ -57,6 +80,7 @@ class _AboutOneXrayPageState extends State<AboutOneXrayPage> {
         site: _site(),
         bot: _bot,
         onOpen: _open,
+        onCheckUpdate: FreedoomUpdateService.supported ? _checkUpdate : null,
       ),
     ),
   );
@@ -79,7 +103,11 @@ class FreedoomAboutView extends StatelessWidget {
     required this.site,
     required this.bot,
     required this.onOpen,
+    this.onCheckUpdate,
   });
+
+  /// "Check for updates" (Android).
+  final VoidCallback? onCheckUpdate;
 
   final String appVersion;
   final String xrayVersion;
@@ -125,6 +153,14 @@ class FreedoomAboutView extends StatelessWidget {
                       value: xrayVersion,
                       compact: true,
                     ),
+                    if (onCheckUpdate != null)
+                      SettingRow(
+                        key: const ValueKey('freedoom-about-update'),
+                        title: l10n.fvUpdateCheck,
+                        leading: const Icon(LucideIcons.download),
+                        showChevron: true,
+                        onTap: onCheckUpdate,
+                      ),
                   ],
                 ),
                 if (site != null || bot != null) ...[

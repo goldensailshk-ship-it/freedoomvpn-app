@@ -144,10 +144,21 @@ class FreedoomDeviceInfo {
     required this.deviceId,
     required this.model,
     required this.osVersion,
+    this.abi,
   });
   final String deviceId;
   final String model;
   final String osVersion;
+
+  /// Preferred ABI (Build.SUPPORTED_ABIS[0]) for the update APK.
+  final String? abi;
+}
+
+/// Result of an update install request: `started`, `permission` (the
+/// system "install unknown apps" screen was opened) or `failed`.
+@HostApi()
+abstract class FreedoomUpdateHostApi {
+  String install(String apkPath);
 }
 
 @HostApi()
