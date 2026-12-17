@@ -545,3 +545,18 @@ installer through the `${applicationId}.updates` FileProvider
 (`FreedoomUpdateApi`, `REQUEST_INSTALL_PACKAGES`). Without the "install
 unknown apps" permission the system settings screen opens first. Android
 itself rejects an APK signed with another key.
+
+## FreedoomVPN node watch (Android)
+
+`FreedoomNodeWatchService` reads the core metrics (`/debug/vars` on the
+loopback metrics port) every 2 seconds while the VPN is connected and the
+App process lives. Profiles with the `fv-auto` balancer enable
+`statsOutboundUplink`/`statsOutboundDownlink`; the watch sums the node proxy
+outbounds (`fv-n<node>-<k>`, not chains). `FreedoomTrafficWatch` reports a
+stall (at least 1 KB sent, nothing received for 8 s), a drop (the last minute
+received under 1/5 of the minute before, which had at least 1 MB, while at
+least 4 KB was still sent) and healthy traffic (2 MB within 2 minutes without
+a stall). A stall or drop runs `FreedoomAutoSwitchService.checkNow` (step 1,
+step 2 for the current node and the 2 best, then the usual decision), at most
+once per 2 minutes; healthy traffic removes the limited mark of a manually
+chosen node in the current network.

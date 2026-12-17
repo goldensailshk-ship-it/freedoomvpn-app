@@ -350,4 +350,22 @@ void main() {
       'tag': 'panel',
     });
   });
+
+  test('node proxy tags are told from chains', () {
+    expect(FreedoomRouteGroups.isNodeTag('fv-n0-0'), isTrue);
+    expect(FreedoomRouteGroups.isNodeTag('fv-n12-3'), isTrue);
+    expect(FreedoomRouteGroups.isNodeTag('fv-n0-c0'), isFalse);
+    expect(FreedoomRouteGroups.isNodeTag('direct'), isFalse);
+    expect(
+      FreedoomRouteGroups.hasBalancer({
+        'routing': {
+          'balancers': [
+            {'tag': FreedoomRouteGroups.balancerTag},
+          ],
+        },
+      }),
+      isTrue,
+    );
+    expect(FreedoomRouteGroups.hasBalancer({'routing': {}}), isFalse);
+  });
 }

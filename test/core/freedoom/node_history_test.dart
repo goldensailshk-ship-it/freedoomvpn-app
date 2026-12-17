@@ -123,4 +123,24 @@ void main() {
     );
     expect(FreedoomNodeHistory.fromJson('junk').networks, isEmpty);
   });
+
+  test('real traffic removes the limited mark of a node', () {
+    final history = const FreedoomNodeHistory().record(
+      'mobile:25001',
+      {'A': _q(100, _download(works: false))},
+      _settings,
+      _t0,
+    );
+    expect(history.nodes('mobile:25001')['A']!.limited, isTrue);
+    final confirmed = history.confirmed('mobile:25001', 'A', _t0);
+    expect(confirmed.nodes('mobile:25001')['A']!.limited, isFalse);
+    expect(
+      confirmed.due('mobile:25001', _t0.add(const Duration(hours: 1))),
+      isEmpty,
+    );
+    expect(
+      identical(confirmed.confirmed('mobile:25001', 'A', _t0), confirmed),
+      isTrue,
+    );
+  });
 }

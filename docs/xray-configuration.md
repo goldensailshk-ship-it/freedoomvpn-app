@@ -299,6 +299,7 @@ TUN 使用本次隧道 IPv4 DNS 和启用 IPv6 时的隧道 IPv6 DNS 补齐服�
 
 运行顺序为提供方原始配置 → `RemnawaveAdapter`（包含共享 VPN 适配）→ 共享 Raw 编译。适配和编译只修改深副本，
 Raw 管理资源路径、Geodata、日志、metrics、stats/policy、IPv6 DNS 查询策略、物理网卡、端口与平台 TUN 字段。
+FreedoomVPN：含 `fv-auto` 负载均衡的配置另开启出站统计（`statsOutboundUplink/Downlink`），供节点流量观察使用。
 不叠加 Smart/Custom 业务规则、地区直连、App Fragment 或 LAN 共享。
 已有入站/出站的相对顺序、原 routing 规则顺序/domainStrategy、DNS、balancers、observatory 和链式引用保留，
 仅调整接入 TUN 的 tag 与直接相关的入口规则，按需增加系统入口、出站及 DNS 规则；
