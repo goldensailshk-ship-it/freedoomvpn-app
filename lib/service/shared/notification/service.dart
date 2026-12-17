@@ -61,6 +61,45 @@ final class NotificationService {
     }
   }
 
+  /// Whether the user allows notifications (Android); `true` elsewhere.
+  Future<bool> enabled() async {
+    if (!AppPlatform.isAndroid) return true;
+    try {
+      return await _localNotification
+              .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin
+              >()
+              ?.areNotificationsEnabled() ??
+          true;
+    } on Object {
+      return true;
+    }
+  }
+
+  /// FreedoomVPN messages from the service (reminders, pause, payments):
+  /// own channel, one notification per message id.
+  Future<void> showMessage({
+    required int id,
+    required String title,
+    String? body,
+  }) async {
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'org.freedoomvpn.messages',
+        'FreedoomVPN',
+        channelDescription: 'FreedoomVPN',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+    );
+    await _localNotification.show(
+      id: 1000 + id % 100000,
+      title: title,
+      body: body,
+      notificationDetails: details,
+    );
+  }
+
   Future<void> pushNotification(String message) async {
     if (AppPlatform.isIOS) {
       await _localNotification
