@@ -37,7 +37,7 @@ void main() {
     expect(receivedAgeHeader, isNull);
     expect(
       receivedUserAgent,
-      'v2rayN/1.0.0 OneXray/1.0.0 '
+      'v2rayN/1.0.0 FreedoomVPN/1.0.0 '
       '(net.yuandev.onexray; build:1; ${Platform.operatingSystem})',
     );
     expect(NetClient().downloadUserAgent, receivedUserAgent);

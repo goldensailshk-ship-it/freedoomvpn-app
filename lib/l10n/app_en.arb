@@ -1,5 +1,5 @@
 {
-  "desktopSystemProxyInactive": "System proxy not managed by OneXray",
+  "desktopSystemProxyInactive": "System proxy not managed by FreedoomVPN",
   "desktopAllViaProxy": "All proxy traffic",
   "desktopAllViaProxyDescription": "Route all proxy requests through the selected servers.",
   "desktopCaptureMode": "Connection mode",
@@ -20,8 +20,8 @@
   "tunnelUninstallSystemExtension": "Uninstall system extension",
   "tunnelVpnRemovalChecking": "Checking VPN configuration…",
   "tunnelVpnRemovalEditionFailed": "Could not identify the VPN edition",
-  "tunnelDeleteVpnConfigurationConfirmation": "This stops the VPN and deletes OneXray's VPN configuration from system settings. Your servers and app settings are kept. You will need to allow VPN access again the next time you connect.",
-  "tunnelUninstallSystemExtensionConfirmation": "This stops the VPN, deletes OneXray's VPN configuration and uninstalls its system extension. Your servers and app settings are kept. macOS may ask for administrator authentication and require a restart. You will need to approve the system extension and VPN access again the next time you connect.",
+  "tunnelDeleteVpnConfigurationConfirmation": "This stops the VPN and deletes FreedoomVPN's VPN configuration from system settings. Your servers and app settings are kept. You will need to allow VPN access again the next time you connect.",
+  "tunnelUninstallSystemExtensionConfirmation": "This stops the VPN, deletes FreedoomVPN's VPN configuration and uninstalls its system extension. Your servers and app settings are kept. macOS may ask for administrator authentication and require a restart. You will need to approve the system extension and VPN access again the next time you connect.",
   "tunnelVpnConfigurationRemoved": "VPN configuration deleted.",
   "tunnelSystemExtensionRemoved": "VPN configuration and system extension removed.",
   "tunnelSystemExtensionRestartRequired": "Restart your Mac to finish uninstalling the system extension.",
@@ -91,7 +91,7 @@
   "lanProxyUsernameInvalid": "Enter a username up to 255 UTF-8 bytes, without colons or control characters.",
   "lanProxyPasswordInvalid": "Enter a password up to 255 UTF-8 bytes, without control characters.",
   "lanProxyClientHint": "On other devices, enter this device's LAN IP address and this port in proxy settings. Sharing is available only while the VPN is running.",
-  "lanProxyNextStartNotice": "Applies the next time you start VPN from OneXray.",
+  "lanProxyNextStartNotice": "Applies the next time you start VPN from FreedoomVPN.",
   "automationTitle": "External automation",
   "automationEnable": "Allow external automation",
   "automationSummary": "Start or stop VPN from Tasker, MacroDroid or Automate using an authenticated Android broadcast.",
@@ -100,8 +100,8 @@
   "automationParameters": "Broadcast parameters",
   "automationCopyParameters": "Copy parameters",
   "automationCopied": "Copied",
-  "automationConfigurationHint": "Uses the last generated configuration. After changes, connect once in OneXray first.",
-  "automationPermissionHint": "Complete VPN and local network permissions in OneXray first. If a request fails, tap the notification to resolve it. OneXray will not open automatically.",
+  "automationConfigurationHint": "Uses the last generated configuration. After changes, connect once in FreedoomVPN first.",
+  "automationPermissionHint": "Complete VPN and local network permissions in FreedoomVPN first. If a request fails, tap the notification to resolve it. FreedoomVPN will not open automatically.",
   "automationHelp": "Automation setup and troubleshooting",
   "localApiTitle": "Local API",
   "localApiEnable": "Enable local API",
@@ -116,7 +116,7 @@
   "localApiResetToken": "Reset token",
   "localApiTokenCopied": "Access token copied",
   "localApiTokenReset": "Access token reset. Copy the new token to your tools.",
-  "localApiAppRequired": "Available only while OneXray is running. Listens on 127.0.0.1 and does not start or stop the VPN.",
+  "localApiAppRequired": "Available only while FreedoomVPN is running. Listens on 127.0.0.1 and does not start or stop the VPN.",
   "jsonEditorErrorLocation": "Line {line}, column {column}",
   "jsonEditorLocateError": "Locate error",
   "jsonEditorCopyError": "Copy error",
@@ -156,7 +156,7 @@
     "placeholders": {"time": {"type": "String"}}
   },
   "trafficWidgetAdd": "Add traffic widget",
-  "trafficWidgetManualHint": "Add the OneXray traffic widget from your launcher's widget picker.",
+  "trafficWidgetManualHint": "Add the FreedoomVPN traffic widget from your launcher's widget picker.",
   "backupAutomatic": "Automatic backup",
   "backupInterval": "Backup interval",
   "backupIntervalHint": "Applies only to automatic backups, independently of data updates.",
@@ -173,8 +173,8 @@
   "backupSwitchToLocal": "Switch to local backup",
   "backupChangeLocation": "Change backup location",
   "backupAndroidHint": "Choose or create one document in Google Drive using the system picker. Future backups overwrite that same document. Creating another file may produce a numbered copy.",
-  "backupWindowsHint": "Choose a folder already synchronized by OneDrive. OneXray writes one fixed backup file there; OneDrive manages synchronization.",
-  "backupAppleHint": "Use iCloud Drive or a file outside OneXray's data folder to keep the backup when removing the app. On iOS, choose a folder to create the file.",
+  "backupWindowsHint": "Choose a folder already synchronized by OneDrive. FreedoomVPN writes one fixed backup file there; OneDrive manages synchronization.",
+  "backupAppleHint": "Use iCloud Drive or a file outside FreedoomVPN's data folder to keep the backup when removing the app. On iOS, choose a folder to create the file.",
   "backupNotConfigured": "No backup location selected",
   "backupExistingTitle": "File already contains data",
   "backupExistingPrompt": "Restore the configurations in this file, or overwrite it with a backup of your current configurations.",
@@ -210,7 +210,7 @@
   "routingNormalConfiguration": "Normal configuration",
   "routingAdvancedJson": "Advanced JSON",
   "routingAdvancedTemplate": "Advanced routing template",
-  "routingAdvancedNotice": "Start outbounds with 1–3 empty objects for entry nodes. OneXray supplies selected servers, the proxy balancer, direct/block and platform settings. You control DNS and rule order. Round robin leaves unmatched traffic on the first entry node. With lowest-latency selection, managed VPN and LAN traffic also use the proxy balancer after your rules. Extra inbounds need explicit routing rules. See the documentation before editing.",
+  "routingAdvancedNotice": "Start outbounds with 1–3 empty objects for entry nodes. FreedoomVPN supplies selected servers, the proxy balancer, direct/block and platform settings. You control DNS and rule order. Round robin leaves unmatched traffic on the first entry node. With lowest-latency selection, managed VPN and LAN traffic also use the proxy balancer after your rules. Extra inbounds need explicit routing rules. See the documentation before editing.",
   "routingFakeDns": "Use FakeDNS",
   "routingFakeDnsHint": "Return virtual IPs and restore domains before routing. Domains matched by local DNS still use real IPs. Cached DNS results may temporarily affect access after disconnecting or reconnecting.",
   "routingFragment": "Use Fragment",
@@ -292,7 +292,7 @@
   "resultFailed": "failed",
   "menuBarStartVpn": "Start VPN",
   "menuBarStopVpn": "Stop VPN",
-  "menuBarShowApp": "Show OneXray",
+  "menuBarShowApp": "Show FreedoomVPN",
   "menuBarQuitApp": "Quit",
   "menuBarQuitAndStopVpn": "Quit and Stop VPN",
   "actionResult": "{action} {result}",
@@ -308,7 +308,7 @@
   },
   "homePageOpenSettings": "Permission is denied. Open Settings to allow it?",
   "permissionDialogTitle": "Permission Required",
-  "systemExtensionApprovalHint": "Allow OneXray’s system extension in System Settings, then try again.\nmacOS 15 or later: General → Login Items & Extensions → Network Extensions.\nmacOS 14 or earlier: Privacy & Security.",
+  "systemExtensionApprovalHint": "Allow FreedoomVPN’s system extension in System Settings, then try again.\nmacOS 15 or later: General → Login Items & Extensions → Network Extensions.\nmacOS 14 or earlier: Privacy & Security.",
   "@systemExtensionApprovalHint": {
     "description": "Guidance shown after macOS system extension activation still requires approval."
   },
@@ -327,7 +327,7 @@
   "subscriptionMissingAgeSecretKey": "This encrypted subscription requires an age secret key",
   "subscriptionDecryptFailed": "Unable to decrypt the subscription with this age key",
   "subscriptionDecryptedTooLarge": "The decrypted subscription exceeds the 16 MiB limit",
-  "sharePageOneXrayLink": "OneXray link",
+  "sharePageOneXrayLink": "FreedoomVPN link",
   "sharePageQRCode": "QRCode",
   "sharePageSaveQRCode": "Save QR image",
   "sharePageShowQRCode": "Show QR code",
@@ -336,11 +336,11 @@
   "settingsPageDesktop": "Desktop",
   "desktopSettingsPageSectionStartup": "Startup",
   "settingsPageLaunchAtLogin": "Launch at login",
-  "settingsPageLaunchAtLoginDescription": "Start OneXray when you sign in",
+  "settingsPageLaunchAtLoginDescription": "Start FreedoomVPN when you sign in",
   "settingsPageStartHidden": "Start hidden",
   "settingsPageStartHiddenDescription": "Open without showing the main window",
   "settingsPageLaunchAtLoginRequiresApproval": "System approval required",
-  "settingsPageLaunchAtLoginApprovalDescription": "Allow OneXray in your system's login or startup app settings",
+  "settingsPageLaunchAtLoginApprovalDescription": "Allow FreedoomVPN in your system's login or startup app settings",
   "settingsPageLaunchAtLoginUnavailable": "Launch at login is unavailable",
   "settingsPageLaunchAtLoginUpdateFailed": "Unable to update launch at login",
   "appUpdateAlreadyLatest": "You are using the latest version",
@@ -490,17 +490,17 @@
   "@prototypeSystemSetup": {
     "description": "Approved prototype copy: System setup"
   },
-  "prototypeWelcome": "Welcome to OneXray",
+  "prototypeWelcome": "Welcome to FreedoomVPN",
   "@prototypeWelcome": {
-    "description": "Approved prototype copy: Welcome to OneXray"
+    "description": "Approved prototype copy: Welcome to FreedoomVPN"
   },
   "prototypeWelcomeSubtitle": "Your servers. A simpler connection.",
   "@prototypeWelcomeSubtitle": {
     "description": "Approved prototype copy: Your servers. A simpler connection."
   },
-  "prototypeNoDataCollection": "OneXray does not collect usage or browsing data.",
+  "prototypeNoDataCollection": "FreedoomVPN does not collect usage or browsing data.",
   "@prototypeNoDataCollection": {
-    "description": "Approved prototype copy: OneXray does not collect usage or browsing data."
+    "description": "Approved prototype copy: FreedoomVPN does not collect usage or browsing data."
   },
   "prototypeBringOwnServers": "You need to provide your own servers or subscriptions.",
   "@prototypeBringOwnServers": {
@@ -510,9 +510,9 @@
   "@prototypePrivacyPolicy": {
     "description": "Approved prototype copy: Privacy policy"
   },
-  "prototypeNoDataUpload": "OneXray does not collect or upload usage, browsing, or analytics data.",
+  "prototypeNoDataUpload": "FreedoomVPN does not collect or upload usage, browsing, or analytics data.",
   "@prototypeNoDataUpload": {
-    "description": "Approved prototype copy: OneXray does not collect or upload usage, browsing, or analytics data."
+    "description": "Approved prototype copy: FreedoomVPN does not collect or upload usage, browsing, or analytics data."
   },
   "prototypeConfiguredSourcesNotice": "You provide your own servers and subscriptions. Connections and data updates contact the sources you configure.",
   "@prototypeConfiguredSourcesNotice": {
@@ -548,9 +548,9 @@
   "@prototypeVpnPermission": {
     "description": "Approved prototype copy: VPN permission"
   },
-  "prototypeAllowAddVpn": "Allow OneXray to add a VPN configuration.",
+  "prototypeAllowAddVpn": "Allow FreedoomVPN to add a VPN configuration.",
   "@prototypeAllowAddVpn": {
-    "description": "Approved prototype copy: Allow OneXray to add a VPN configuration."
+    "description": "Approved prototype copy: Allow FreedoomVPN to add a VPN configuration."
   },
   "prototypeAuthorized": "Authorized",
   "@prototypeAuthorized": {
@@ -576,9 +576,9 @@
   "@prototypeSetupDoesNotStartVpn": {
     "description": "Approved prototype copy: This process will not start the VPN."
   },
-  "prototypeWhereWillYouUse": "Where will you use OneXray?",
+  "prototypeWhereWillYouUse": "Where will you use FreedoomVPN?",
   "@prototypeWhereWillYouUse": {
-    "description": "Approved prototype copy: Where will you use OneXray?"
+    "description": "Approved prototype copy: Where will you use FreedoomVPN?"
   },
   "prototypeChooseCountryRegion": "Choose your country or region",
   "@prototypeChooseCountryRegion": {
@@ -632,9 +632,9 @@
   "@prototypeGoToHome": {
     "description": "Approved prototype copy: Go to Home"
   },
-  "prototypeStartUsingOneXray": "Start using OneXray",
+  "prototypeStartUsingOneXray": "Start using FreedoomVPN",
   "@prototypeStartUsingOneXray": {
-    "description": "Approved prototype copy: Start using OneXray"
+    "description": "Approved prototype copy: Start using FreedoomVPN"
   },
   "prototypeUseCompleteRawJson": "Use a complete Raw JSON configuration",
   "@prototypeUseCompleteRawJson": {
@@ -851,11 +851,11 @@
       }
     }
   },
-  "prototypeRawManagedSettingsNotice": "This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by OneXray.",
+  "prototypeRawManagedSettingsNotice": "This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedoomVPN.",
   "@prototypeRawManagedSettingsNotice": {
-    "description": "Approved prototype copy: This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by OneXray."
+    "description": "Approved prototype copy: This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedoomVPN."
   },
-  "prototypeRawAdditionalSettingsNotice": "Configure additional inbounds, DNS, FakeDNS, and advanced routing here. OneXray manages platform tunIn settings; other tunIn fields are preserved.",
+  "prototypeRawAdditionalSettingsNotice": "Configure additional inbounds, DNS, FakeDNS, and advanced routing here. FreedoomVPN manages platform tunIn settings; other tunIn fields are preserved.",
   "@prototypeRawAdditionalSettingsNotice": {
     "description": "Raw JSON editor guidance: user tunIn fields are preserved except for platform-managed settings."
   },
@@ -912,13 +912,13 @@
   "@prototypeCompleteXrayConfiguration": {
     "description": "Approved prototype copy: Complete Xray configuration"
   },
-  "prototypeRawRuntimeOverrideNotice": "Uses the complete configuration. OneXray manages tunnel platform settings, logs and statistics.",
+  "prototypeRawRuntimeOverrideNotice": "Uses the complete configuration. FreedoomVPN manages tunnel platform settings, logs and statistics.",
   "@prototypeRawRuntimeOverrideNotice": {
     "description": "Raw JSON runtime ownership notice, including the limited platform tunIn override."
   },
-  "prototypeAddServersToOneXray": "Add servers to OneXray",
+  "prototypeAddServersToOneXray": "Add servers to FreedoomVPN",
   "@prototypeAddServersToOneXray": {
-    "description": "Approved prototype copy: Add servers to OneXray"
+    "description": "Approved prototype copy: Add servers to FreedoomVPN"
   },
   "prototypeChooseAddMethod": "Choose how you want to add servers.",
   "@prototypeChooseAddMethod": {
@@ -964,7 +964,7 @@
   "@prototypeSubscriptionLink": {
     "description": "Approved prototype copy: Subscription link"
   },
-  "prototypeSubscriptionDescription": "A subscription is a server list supplied by your provider. OneXray can check it for updates later. Supports VMessAEAD / VLESS, Hysteria2, SS, SOCKS and Trojan share links.",
+  "prototypeSubscriptionDescription": "A subscription is a server list supplied by your provider. FreedoomVPN can check it for updates later. Supports VMessAEAD / VLESS, Hysteria2, SS, SOCKS and Trojan share links.",
   "@prototypeSubscriptionDescription": {
     "description": "Subscription explanation and supported share formats, shown in both the add and edit forms."
   },
@@ -1617,9 +1617,9 @@
   "@prototypeLanguage": {
     "description": "Approved prototype copy: Language"
   },
-  "prototypeChooseLanguage": "Choose the language used throughout OneXray.",
+  "prototypeChooseLanguage": "Choose the language used throughout FreedoomVPN.",
   "@prototypeChooseLanguage": {
-    "description": "Approved prototype copy: Choose the language used throughout OneXray."
+    "description": "Approved prototype copy: Choose the language used throughout FreedoomVPN."
   },
   "prototypeLanguageSavedNotice": "Saving updates the language on every page. Server and subscription names stay as entered.",
   "@prototypeLanguageSavedNotice": {
@@ -1657,9 +1657,9 @@
   "@prototypeAbout": {
     "description": "Approved prototype copy: About"
   },
-  "prototypeAboutOneXray": "About OneXray",
+  "prototypeAboutOneXray": "About FreedoomVPN",
   "@prototypeAboutOneXray": {
-    "description": "Approved prototype copy: About OneXray"
+    "description": "Approved prototype copy: About FreedoomVPN"
   },
   "prototypeAppInformation": "App information, documentation, and support.",
   "@prototypeAppInformation": {
@@ -1673,9 +1673,9 @@
   "@prototypeCheckAppUpdates": {
     "description": "Approved prototype copy: Check for app updates"
   },
-  "prototypeAboutUpdateAvailable": "About OneXray — update available",
+  "prototypeAboutUpdateAvailable": "About FreedoomVPN — update available",
   "@prototypeAboutUpdateAvailable": {
-    "description": "Approved prototype copy: About OneXray — update available"
+    "description": "Approved prototype copy: About FreedoomVPN — update available"
   },
   "prototypeVersionAvailable": "Version {version} is available",
   "@prototypeVersionAvailable": {
@@ -1698,9 +1698,9 @@
   "@prototypeDocumentation": {
     "description": "Approved prototype copy: Documentation"
   },
-  "prototypeRateOneXray": "Rate OneXray",
+  "prototypeRateOneXray": "Rate FreedoomVPN",
   "@prototypeRateOneXray": {
-    "description": "Rate OneXray in the platform app store"
+    "description": "Rate FreedoomVPN in the platform app store"
   },
   "prototypeCommunity": "Community",
   "@prototypeCommunity": {
@@ -2003,9 +2003,9 @@
   "@prototypeRecentXrayConfiguration": {
     "description": "Approved prototype copy: Recently generated Xray configuration"
   },
-  "prototypeManagedLogNotice": "OneXray manages both Xray log files. log settings in Raw JSON do not apply.",
+  "prototypeManagedLogNotice": "FreedoomVPN manages both Xray log files. log settings in Raw JSON do not apply.",
   "@prototypeManagedLogNotice": {
-    "description": "Approved prototype copy: OneXray manages both Xray log files. log settings in Raw JSON do not apply."
+    "description": "Approved prototype copy: FreedoomVPN manages both Xray log files. log settings in Raw JSON do not apply."
   },
   "prototypeFollowing": "Following",
   "@prototypeFollowing": {
@@ -2463,9 +2463,9 @@
       }
     }
   },
-  "prototypeDeletedServerSelectionNotice": "If this server is currently selected or used as the VPN final exit, OneXray will return to Automatic selection.",
+  "prototypeDeletedServerSelectionNotice": "If this server is currently selected or used as the VPN final exit, FreedoomVPN will return to Automatic selection.",
   "@prototypeDeletedServerSelectionNotice": {
-    "description": "Approved prototype copy: If this server is currently selected or used as the VPN final exit, OneXray will return to Automatic selection."
+    "description": "Approved prototype copy: If this server is currently selected or used as the VPN final exit, FreedoomVPN will return to Automatic selection."
   },
   "prototypeDeletedRouteSmartNotice": "Smart Routing will be selected after this route is deleted.",
   "@prototypeDeletedRouteSmartNotice": {
@@ -2524,9 +2524,9 @@
   "@prototypeRoutingPreviewHint": {
     "description": "Approved prototype copy: With the current settings, traffic is handled like this."
   },
-  "prototypeRuleOrderMaintained": "Rule order is maintained by OneXray",
+  "prototypeRuleOrderMaintained": "Rule order is maintained by FreedoomVPN",
   "@prototypeRuleOrderMaintained": {
-    "description": "Approved prototype copy: Rule order is maintained by OneXray"
+    "description": "Approved prototype copy: Rule order is maintained by FreedoomVPN"
   },
   "prototypeCommonAdDomains": "Common ad domains",
   "@prototypeCommonAdDomains": {
@@ -2629,7 +2629,7 @@
     "description": "Approved prototype copy: Save QR image"
   },
   "@sharePageOneXrayLink": {
-    "description": "Approved prototype copy: OneXray link"
+    "description": "Approved prototype copy: FreedoomVPN link"
   },
   "@desktopSettingsPageSectionStartup": {
     "description": "Approved prototype copy: Startup"
@@ -2638,7 +2638,7 @@
     "description": "Approved prototype copy: Launch at login"
   },
   "@settingsPageLaunchAtLoginDescription": {
-    "description": "Approved prototype copy: Start OneXray when you sign in"
+    "description": "Approved prototype copy: Start FreedoomVPN when you sign in"
   },
   "@settingsPageStartHidden": {
     "description": "Approved prototype copy: Start hidden"
@@ -2867,7 +2867,7 @@
   "subscriptionUserAgentHint": "Uses a compatible UA by default; enter a custom value if needed.",
   "subscriptionUserAgentInvalid": "Use a single line of ASCII text for User-Agent.",
   "subscriptionRemnawaveFormatTitle": "Remnawave did not return JSON",
-  "subscriptionConvertToOrdinaryMessage": "Switch “{name}” to a regular subscription managed by OneXray?",
+  "subscriptionConvertToOrdinaryMessage": "Switch “{name}” to a regular subscription managed by FreedoomVPN?",
   "subscriptionConvertToOrdinary": "Convert to regular subscription",
   "@subscriptionConvertToOrdinaryMessage": {
     "placeholders": {
@@ -3166,5 +3166,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "fvAboutHelp": "Help",
+  "fvAboutSite": "Website",
+  "fvAboutSupport": "Support in Telegram",
+  "fvAboutOpenSource": "Open source",
+  "fvAboutBasedOn": "Based on OneXray",
+  "fvAboutSource": "FreedoomVPN source code",
+  "fvAboutLicenses": "Licenses",
+  "fvAboutLicenseNote": "FreedoomVPN is free software under GPL-3.0 with the OneXray exception for VPN providers. Core: Xray-core (MPL-2.0) and libXray (MIT)."
 }

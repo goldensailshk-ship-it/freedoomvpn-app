@@ -213,7 +213,7 @@ void main() {
       await controller.setPanel(SubscriptionPanel.generic);
       expect(
         controller.userAgent.text,
-        'v2rayN/26.10.4 OneXray/26.10.4 '
+        'v2rayN/26.10.4 FreedoomVPN/26.10.4 '
         '(net.yuandev.onexray; build:104; ${Platform.operatingSystem})',
       );
       expect(controller.state.userAgent, controller.userAgent.text);
@@ -261,7 +261,7 @@ void main() {
       buildSignature: '',
     );
     final expectedUserAgent =
-        'v2rayN/26.10.4 OneXray/26.10.4 '
+        'v2rayN/26.10.4 FreedoomVPN/26.10.4 '
         '(net.yuandev.onexray; build:104; ${Platform.operatingSystem})';
     final controller = ServerImportController(
       loadSubscription: (_) async => null,
@@ -409,7 +409,7 @@ void main() {
             buildSignature: '',
           );
           final expectedUserAgent =
-              'v2rayN/26.10.4 OneXray/26.10.4 '
+              'v2rayN/26.10.4 FreedoomVPN/26.10.4 '
               '(net.yuandev.onexray; build:104; ${Platform.operatingSystem})';
           var saves = 0;
           final controller = ServerImportController(
@@ -891,7 +891,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Add servers to OneXray'), findsOneWidget);
+    expect(find.text('Add servers to FreedoomVPN'), findsOneWidget);
     expect(completed, isFalse);
 
     await tester.tap(find.text('Paste link'));
@@ -908,7 +908,7 @@ void main() {
     expect(completed, isTrue);
     expect(result, isNull);
     expect(find.byType(ServerImportFormPage), findsNothing);
-    expect(find.text('Add servers to OneXray'), findsNothing);
+    expect(find.text('Add servers to FreedoomVPN'), findsNothing);
     expect(find.text('Open'), findsOneWidget);
     expect(Navigator.of(tester.element(find.text('Open'))).canPop(), isFalse);
     expect(tester.takeException(), isNull);

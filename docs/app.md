@@ -505,3 +505,17 @@ in the code for upstream merges but are switched off:
   welcome screen opens them (`FreedoomAppLinkGate`).
 - "Add servers" on the main screen opens the welcome screen without a session
   and reloads the FreedoomVPN subscription with one.
+
+## FreedoomVPN brand and About
+
+User-visible "OneXray" in every ARB locale reads "FreedoomVPN" (keys are
+unchanged), as do the notification channel, tray tooltip and download
+User-Agent. Internal names (Windows/Linux core binaries, shortcut and MSIX
+identity) change with the Windows phase. The About screen
+(`AboutOneXrayPage` route, `FreedoomAboutView`) shows the App and Xray-core
+versions, the website and the support bot (from `GET /app/config`), and the
+open-source notices OneXray's LICENSE-EXCEPTION and GPL-3.0 require:
+"Based on OneXray" linking to `FreedoomConstants.oneXrayUrl`, the App's
+source code (`FreedoomConstants.sourceUrl`), Flutter's license page and a
+licence note. OneXray's own update check, rating and community links are
+gone.
