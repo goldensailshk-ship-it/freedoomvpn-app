@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/pages/freedoom/mode/question.dart';
+import 'package:onexray/service/freedoom/country_service.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
@@ -126,6 +128,8 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       _suggestionSubscription = FreedoomAutoSwitchService.instance.suggestions
           .listen(_showSwitchSuggestion);
       unawaited(_checkFreedoomUpdate());
+      // FreedoomVPN: the «outside Russia» question of automatic mode choice.
+      FreedoomCountryService.instance.onAsk = _askFreedoomMode;
       TrayService().onConfigurationChange = (values, label, validate) =>
           applyTrayConfiguration(context, values, label, validate);
       TrayService().onSubscriptionFormatConfirmation = (name) =>
@@ -153,6 +157,9 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
     }
   }
 
+  Future<FreedoomModeAnswer?> _askFreedoomMode() async =>
+      mounted ? showFreedoomModeQuestion(context) : null;
+
   /// FreedoomVPN manual mode: the chosen server is limited, offer another.
   void _showSwitchSuggestion(FreedoomSwitchSuggestion suggestion) {
     if (!mounted) return;
@@ -176,6 +183,9 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
     widget.modalChanges?.removeListener(_scheduleAppLinkDrain);
     unawaited(_appLinkSubscription?.cancel());
     unawaited(_suggestionSubscription?.cancel());
+    if (FreedoomCountryService.instance.onAsk == _askFreedoomMode) {
+      FreedoomCountryService.instance.onAsk = null;
+    }
     final activeAppLink = _activeAppLink;
     if (activeAppLink != null) _shareService.finishAppLink(activeAppLink);
     _settingsMenu.detach(this);

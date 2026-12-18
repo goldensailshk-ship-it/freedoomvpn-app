@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:onexray/core/freedoom/api_models.dart';
+import 'package:onexray/core/freedoom/country_watch.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/device_identity.dart';
@@ -91,6 +92,7 @@ class FreedoomSessionService {
   static const _linkKey = 'link_n';
   static const _trialKey = 'trial_expires_at';
   static const _probeKey = 'probe_settings';
+  static const _modeKey = 'mode_settings';
   static const _configKey = 'config';
 
   /// Reads the stored session; a stored config that no longer checks out
@@ -127,7 +129,30 @@ class FreedoomSessionService {
     if (probe != null) {
       await store.write(_probeKey, jsonEncode(probe));
     }
+    final mode = api.openSigned(config.modeEnvelope);
+    _country = FreedoomModeSettings.countryOf(mode);
+    if (mode != null) {
+      await store.write(_modeKey, jsonEncode(mode));
+    }
     return config;
+  }
+
+  String? _country;
+
+  /// `country` (by IP) of the last signed `mode` object of this run;
+  /// `null` when unknown or not fetched yet.
+  String? get country => _country;
+
+  /// Thresholds of automatic mode choice: the last signed `mode` object,
+  /// else defaults.
+  Future<FreedoomModeSettings> modeSettings() async {
+    final raw = await store.read(_modeKey);
+    if (raw == null) return const FreedoomModeSettings();
+    try {
+      return FreedoomModeSettings.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return const FreedoomModeSettings();
+    }
   }
 
   /// Node check settings: the last signed `probe` object, else defaults.
