@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'dart:convert';
 
+import 'package:onexray/core/freedoom/test_build.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
 import 'package:onexray/core/db/database/enum.dart';
 import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/constants.dart';
@@ -89,6 +93,14 @@ abstract final class FreedoomSubscriptionSource {
         ? (await services.session.load()).config ??
               await services.session.refreshConfig()
         : await services.session.refreshConfig();
+    if (freedoomTestBuild) {
+      unawaited(
+        FreedoomTestLog.instance.add('sync', {
+          'stage': 'loaded',
+          'nodes': payload.xray.length,
+        }),
+      );
+    }
     final ping = PingState();
     await ping.readFromPreferences();
     return content(
@@ -202,6 +214,21 @@ abstract final class FreedoomSubscriptionSource {
     SelectFreedoomSource? select,
   ]) async {
     final subscriptions = service ?? SubscriptionService();
+    final started = DateTime.now();
+    void trace(String stage, [Map<String, Object?> data = const {}]) {
+      // FreedoomVPN Test: where a sync spends its time or fails.
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('sync', {
+            'stage': stage,
+            'ms': DateTime.now().difference(started).inMilliseconds,
+            ...data,
+          }),
+        );
+      }
+    }
+
+    trace('start');
     final existing = await subscriptions.findByUrl(
       FreedoomConstants.subscriptionSourceUrl,
     );
@@ -219,6 +246,10 @@ abstract final class FreedoomSubscriptionSource {
                   r.error,
                 ),
               );
+    trace(existing == null ? 'inserted' : 'refreshed', {
+      'status': status?.name ?? 'success',
+      if (error != null) 'error': '$error',
+    });
     if (status == null) {
       final source = await subscriptions.findByUrl(
         FreedoomConstants.subscriptionSourceUrl,
@@ -226,6 +257,7 @@ abstract final class FreedoomSubscriptionSource {
       if (source != null) {
         await (select ?? selectSource)(source.id);
       }
+      trace('selected');
       return;
     }
     if (error is Exception) {
