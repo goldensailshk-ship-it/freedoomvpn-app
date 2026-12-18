@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/advanced/tunnel/controller.dart';
 import 'package:onexray/pages/advanced/tunnel/widgets.dart';
@@ -82,7 +83,10 @@ class VpnTunnelPane extends StatelessWidget {
                     children: [
                       if (controller.supportsProxy)
                         _proxySettings(context, controller, l),
-                      if (!controller.proxyMode)
+                      // FreedoomVPN: hidden OneXray functions — DNS and IPv6
+                      // come from the panel's configuration; the App keeps
+                      // the per-app VPN choice (core/freedoom/features.dart).
+                      if (freedoomOneXrayExtras && !controller.proxyMode)
                         _entry(
                           context,
                           controller,
@@ -94,16 +98,17 @@ class VpnTunnelPane extends StatelessWidget {
                           ].join(' · '),
                           icon: LucideIcons.network,
                         ),
-                      _entry(
-                        context,
-                        controller,
-                        destination: TunnelDestination.network,
-                        title: 'IPv6',
-                        subtitle: ipv6
-                            ? l.tunnelIpv6Enabled
-                            : l.tunnelIpv6Disabled,
-                        icon: LucideIcons.globe2,
-                      ),
+                      if (freedoomOneXrayExtras)
+                        _entry(
+                          context,
+                          controller,
+                          destination: TunnelDestination.network,
+                          title: 'IPv6',
+                          subtitle: ipv6
+                              ? l.tunnelIpv6Enabled
+                              : l.tunnelIpv6Disabled,
+                          icon: LucideIcons.globe2,
+                        ),
                       if (!controller.proxyMode &&
                           (controller.platform == ConnectionPlatform.ios ||
                               controller.platform == ConnectionPlatform.macos))

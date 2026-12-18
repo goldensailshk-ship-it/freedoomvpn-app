@@ -636,3 +636,16 @@ up to 5000 records. Updates: `FreedoomTestUpdates` reads the newest GitHub
 pre-release `test-*` and its `FreedoomVPN-Test-<version>-android.json`
 (build number and SHA-256 per APK, written by the builder); versions compare
 with the build number in the test build only.
+
+## Hidden OneXray functions
+
+OneXray functions FreedoomVPN does not offer stay in the code and are only
+hidden behind `freedoomOneXrayExtras` (`core/freedoom/features.dart`,
+`--dart-define=FREEDOOM_ONEXRAY_EXTRAS=true` shows them all): the Servers,
+Routing and Xray tabs and the destinations listed in
+`AppPageDestination.freedoomDisabled`; the first-run direct region step
+(phones finish setup right after the privacy notice; desktops keep the VPN /
+local proxy choice); the routing and provider configuration rows of the
+main screen; «Clear connection resources»; tunnel DNS and IPv6 (the per-app
+VPN choice stays). Their tests skip in the usual run and run in CI with the
+define. Each place is marked «hidden OneXray function».

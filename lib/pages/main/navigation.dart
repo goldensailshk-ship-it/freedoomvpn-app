@@ -1,3 +1,4 @@
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/pages/settings/app_update/params.dart';
@@ -22,7 +23,10 @@ enum AppPrimaryDestination {
   /// for users, the OneXray server catalog (import, editing, groups) is
   /// replaced by the FreedoomVPN server screen. Their branches stay
   /// registered (indexes), the tabs are hidden.
-  static const freedoomHidden = {servers, routing, xray};
+  /// FreedoomVPN: hidden OneXray function (core/freedoom/features.dart).
+  static const freedoomHidden = freedoomOneXrayExtras
+      ? <AppPrimaryDestination>{}
+      : {servers, routing, xray};
 
   bool get visible => !freedoomHidden.contains(this);
 
@@ -100,27 +104,30 @@ enum AppPageDestination {
   /// routing editors, backups, the local API, the Android command receiver
   /// and the OneXray updater. Not registered as routes and their entry
   /// points are hidden; the code stays for upstream merges.
-  static const freedoomDisabled = {
-    serversImport,
-    serverEditor,
-    rawEditor,
-    serverManualGroups,
-    manualServerOrder,
-    smartRouting,
-    directRegions,
-    customRouting,
-    advancedRouting,
-    customRule,
-    routingDataAdd,
-    routingDataFile,
-    share,
-    subscriptionEdit,
-    localApi,
-    backup,
-    androidAutomation,
-    autoUpdate,
-    appUpdate,
-  };
+  /// FreedoomVPN: hidden OneXray function (core/freedoom/features.dart).
+  static const freedoomDisabled = freedoomOneXrayExtras
+      ? <AppPageDestination>{}
+      : {
+          serversImport,
+          serverEditor,
+          rawEditor,
+          serverManualGroups,
+          manualServerOrder,
+          smartRouting,
+          directRegions,
+          customRouting,
+          advancedRouting,
+          customRule,
+          routingDataAdd,
+          routingDataFile,
+          share,
+          subscriptionEdit,
+          localApi,
+          backup,
+          androidAutomation,
+          autoUpdate,
+          appUpdate,
+        };
 
   bool get enabled => !freedoomDisabled.contains(this);
 }

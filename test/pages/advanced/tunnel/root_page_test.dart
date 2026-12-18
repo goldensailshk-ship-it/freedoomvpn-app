@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/ffi/windows/mode.dart';
 import 'package:onexray/core/pigeon/messages.g.dart'
@@ -326,6 +327,11 @@ void main() {
     testWidgets(
       'tunnel summaries open isolated drafts and reflect saved values at $size',
       (tester) async {
+        // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         _viewport(tester, size);
         final service = _service();
         final root = PolicyEditorController(
@@ -463,6 +469,11 @@ void main() {
   testWidgets(
     'a detail refresh does not navigate after leaving the tunnel branch',
     (tester) async {
+      // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+      // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+      if (!freedoomOneXrayExtras) {
+        return markTestSkipped('hidden OneXray function');
+      }
       _viewport(tester, const Size(390, 844));
       final service = _service();
       final gate = Completer<void>();
@@ -530,6 +541,11 @@ void main() {
           ? 'returning to the tunnel does not replay a pending detail tap'
           : 'switching tabs cancels a detail tap before the next frame',
       (tester) async {
+        // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         _viewport(tester, const Size(390, 844));
         final service = _service(platform: ConnectionPlatform.android);
         final read = Completer<void>();
@@ -625,6 +641,11 @@ void main() {
   testWidgets('failed detail refresh keeps the root draft and can be retried', (
     tester,
   ) async {
+    // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+    // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+    if (!freedoomOneXrayExtras) {
+      return markTestSkipped('hidden OneXray function');
+    }
     _viewport(tester, const Size(390, 844));
     final service = _service();
     const reason = 'Cannot read saved tunnel configuration';
@@ -684,76 +705,73 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'opening and cancelling details preserves unsaved root defaults',
-    (tester) async {
-      _viewport(tester, const Size(390, 844));
-      final service = _service();
-      final original = service.configuration;
-      final root = PolicyEditorController(
-        draft: PolicyEditorDraft(original),
-        service: service,
-      );
-      addTearDown(root.close);
-      late PolicyEditorController child;
-      await tester.pumpWidget(
-        _app(
-          VpnTunnelPane(
-            createController: () => root,
-            openTunnel: (context, destination, draft) {
-              expect(destination, TunnelDestination.dns);
-              child = PolicyEditorController(draft: draft, service: service);
-              return Navigator.of(context).push<bool>(
-                MaterialPageRoute(
-                  builder: (_) => TunnelDnsPage(
-                    draft: draft,
-                    createController: () => child,
-                  ),
-                ),
-              );
-            },
-          ),
-          390,
+  testWidgets('opening and cancelling details preserves unsaved root defaults', (
+    tester,
+  ) async {
+    // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+    // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+    if (!freedoomOneXrayExtras) {
+      return markTestSkipped('hidden OneXray function');
+    }
+    _viewport(tester, const Size(390, 844));
+    final service = _service();
+    final original = service.configuration;
+    final root = PolicyEditorController(
+      draft: PolicyEditorDraft(original),
+      service: service,
+    );
+    addTearDown(root.close);
+    late PolicyEditorController child;
+    await tester.pumpWidget(
+      _app(
+        VpnTunnelPane(
+          createController: () => root,
+          openTunnel: (context, destination, draft) {
+            expect(destination, TunnelDestination.dns);
+            child = PolicyEditorController(draft: draft, service: service);
+            return Navigator.of(context).push<bool>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    TunnelDnsPage(draft: draft, createController: () => child),
+              ),
+            );
+          },
         ),
-      );
-      await tester.pumpAndSettle();
-      final l = AppLocalizations.of(
-        tester.element(find.byType(VpnTunnelPane)),
-      )!;
-      await _tap(tester, find.byKey(const ValueKey('tunnel-restore-defaults')));
-      final pending = root.draft!.copy();
-      expect(pending.original, same(original));
-      expect(pending.policy, PlatformPolicy.defaults().toJson());
-      expect(pending.policy['dnsIpv4Address'], '8.8.8.8');
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pumpAndSettle();
+        390,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l = AppLocalizations.of(tester.element(find.byType(VpnTunnelPane)))!;
+    await _tap(tester, find.byKey(const ValueKey('tunnel-restore-defaults')));
+    final pending = root.draft!.copy();
+    expect(pending.original, same(original));
+    expect(pending.policy, PlatformPolicy.defaults().toJson());
+    expect(pending.policy['dnsIpv4Address'], '8.8.8.8');
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
 
-      await _tap(tester, find.byKey(const ValueKey('tunnel-open-dns')));
-      expect(find.byType(TunnelDnsPage), findsOneWidget);
-      expect(child.draft!.original, same(original));
-      expect(child.value, pending.policy);
-      final ipv4 = find.descendant(
-        of: find.byKey(const ValueKey('tunnel-dns-ipv4')),
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(ipv4, '2.2.2.2');
-      await _tap(
-        tester,
-        find.widgetWithText(OutlinedButton, l.prototypeCancel),
-      );
+    await _tap(tester, find.byKey(const ValueKey('tunnel-open-dns')));
+    expect(find.byType(TunnelDnsPage), findsOneWidget);
+    expect(child.draft!.original, same(original));
+    expect(child.value, pending.policy);
+    final ipv4 = find.descendant(
+      of: find.byKey(const ValueKey('tunnel-dns-ipv4')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(ipv4, '2.2.2.2');
+    await _tap(tester, find.widgetWithText(OutlinedButton, l.prototypeCancel));
 
-      expect(find.byType(TunnelDnsPage), findsNothing);
-      expect(root.draft!.original, same(original));
-      expect(root.value, pending.policy);
-      expect(service.configuration.encode(), original.encode());
-      expect(service.configuration.policy.dnsIpv4Address, '1.1.1.1');
-      expect(service.saves, 0);
-      expect(find.byType(PolicyActions), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpAndSettle();
-    },
-  );
+    expect(find.byType(TunnelDnsPage), findsNothing);
+    expect(root.draft!.original, same(original));
+    expect(root.value, pending.policy);
+    expect(service.configuration.encode(), original.encode());
+    expect(service.configuration.policy.dnsIpv4Address, '1.1.1.1');
+    expect(service.saves, 0);
+    expect(find.byType(PolicyActions), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets(
     'restore keeps its complete scope as a draft until Save and Cancel reloads',

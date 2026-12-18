@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/widgets/setting_row.dart';
 import 'package:onexray/core/db/database/database.dart';
@@ -226,15 +227,19 @@ class ConnectView extends StatelessWidget {
                             : onProviderConfigurations,
                       ),
                     ],
-                    const SizedBox(height: 8),
-                    choice(
-                      LucideIcons.route,
-                      l.navigationRouting,
-                      method,
-                      methodDetail,
-                      methodEnabled && !expert && !_busy ? onMethod : null,
-                      includeLabel: false,
-                    ),
+                    // FreedoomVPN: hidden OneXray function — routing comes
+                    // only from the panel (core/freedoom/features.dart).
+                    if (freedoomOneXrayExtras) ...[
+                      const SizedBox(height: 8),
+                      choice(
+                        LucideIcons.route,
+                        l.navigationRouting,
+                        method,
+                        methodDetail,
+                        methodEnabled && !expert && !_busy ? onMethod : null,
+                        includeLabel: false,
+                      ),
+                    ],
                   ],
                 ),
               ),

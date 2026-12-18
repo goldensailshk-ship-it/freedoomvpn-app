@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -37,6 +38,11 @@ void main() {
       'real setup saves after firstRun becomes false '
       '${completedBeforePrivacy ? 'before privacy' : 'on the configuration page'}',
       () async {
+        // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         final preferences = PreferencesKey();
         await preferences.saveFirstRun(!completedBeforePrivacy);
         final database = AppDatabase.forTesting(NativeDatabase.memory());
@@ -72,7 +78,46 @@ void main() {
     );
   }
 
+  test(
+    'FreedoomVPN phones finish setup right after the privacy notice',
+    () async {
+      if (freedoomOneXrayExtras) {
+        return markTestSkipped('OneXray functions shown');
+      }
+      final service = _SetupService(platform: ConnectionPlatform.android);
+      final controller = SetupController(service: service);
+      addTearDown(controller.close);
+      await _idle(controller);
+      await controller.acceptPrivacy();
+      expect(controller.state.step, SetupStep.complete);
+      expect(service.finishes, 1);
+      // No direct region is asked, suggested or saved.
+      expect(service.savedRegions, isNull);
+      expect(controller.state.regions, isNull);
+    },
+  );
+
+  test('FreedoomVPN desktops keep the VPN or proxy choice', () async {
+    if (freedoomOneXrayExtras) {
+      return markTestSkipped('OneXray functions shown');
+    }
+    final service = _SetupService(platform: ConnectionPlatform.windows);
+    final controller = SetupController(service: service);
+    addTearDown(controller.close);
+    await _idle(controller);
+    await controller.acceptPrivacy();
+    expect(controller.state.step, SetupStep.configuration);
+    expect(controller.state.regions, isNull);
+    await controller.finish();
+    expect(service.savedRegions, isNull);
+  });
+
   test('privacy and configuration require explicit completion', () async {
+    // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+    // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+    if (!freedoomOneXrayExtras) {
+      return markTestSkipped('hidden OneXray function');
+    }
     final service = _SetupService();
     final controller = SetupController(service: service);
     addTearDown(controller.close);
@@ -134,6 +179,11 @@ void main() {
   });
 
   test('save failure preserves the draft and allows retry', () async {
+    // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+    // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+    if (!freedoomOneXrayExtras) {
+      return markTestSkipped('hidden OneXray function');
+    }
     final service = _SetupService()
       ..step = SetupStep.configuration
       ..saveFailure = true;
@@ -154,6 +204,11 @@ void main() {
     testWidgets('merged configuration reuses selector routes on $platform', (
       tester,
     ) async {
+      // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+      // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+      if (!freedoomOneXrayExtras) {
+        return markTestSkipped('hidden OneXray function');
+      }
       tester.view.physicalSize = const Size(1160, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);

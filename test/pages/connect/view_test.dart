@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/db/database/database.dart';
 import 'package:onexray/core/tools/traffic_format.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
@@ -259,9 +260,32 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('FreedoomVPN shows no OneXray routing row', (tester) async {
+    if (freedoomOneXrayExtras) {
+      return markTestSkipped('OneXray functions shown');
+    }
+    await tester.pumpWidget(
+      app(
+        screen(
+          method: 'Smart routing',
+          methodDetail: 'Direct regions',
+          onMethod: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Smart routing'), findsNothing);
+    expect(find.text('Direct regions'), findsNothing);
+  });
+
   testWidgets(
     'provider traffic method is a read-only explanation on mobile and desktop',
     (tester) async {
+      // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+      // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+      if (!freedoomOneXrayExtras) {
+        return markTestSkipped('hidden OneXray function');
+      }
       addTearDown(() => tester.binding.setSurfaceSize(null));
       var choices = 0;
       for (final width in [390.0, 1160.0]) {
