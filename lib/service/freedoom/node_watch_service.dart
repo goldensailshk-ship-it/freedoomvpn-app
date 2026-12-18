@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/traffic_watch.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 
 /// Reads the Xray metrics of the running core (`/debug/vars`) on [port].
@@ -110,6 +112,15 @@ class FreedoomNodeWatchService {
       final event = _watch.add(
         FreedoomTrafficSample(_now(), counters.uplink, counters.downlink),
       );
+      if (freedoomTestBuild && event != null) {
+        unawaited(
+          FreedoomTestLog.instance.add('watch', {
+            'event': event.name,
+            'up': counters.uplink,
+            'down': counters.downlink,
+          }),
+        );
+      }
       switch (event) {
         case FreedoomWatchEvent.stall || FreedoomWatchEvent.drop:
           final at = _now();

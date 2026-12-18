@@ -621,3 +621,18 @@ response rule «FreedoomVPN» answers `XRAY_JSON`) and store an unsigned
 `ru` by the 🇷🇺 flag or the word `RUS` in the host name unless
 `test_ru_marks` says otherwise. Each test build is published as a GitHub
 pre-release `test-<version>-<run>`.
+
+Test build part 2: Settings → «Отладка (тест)» (`/freedoom/debug`, the route
+and the row exist only in the test build) shows the network, the confirmed
+country, the mode, per-server «Россия» marks (automatic / by hand; a change
+re-reads the panel), the IP country for Wi-Fi set by hand
+(`test_ip_country`, there is no backend), the number of kept measurements
+and the journal `test_log` (automatic checks with scores, switches, group
+moves, suggestions, node-watch events, country observations; newest 1500).
+«Выгрузить замеры» writes one JSON file (network, mode, country state,
+marks, node groups, history, probe traffic, all probe records, journal) and
+opens the share sheet. The test build never sends probe reports and keeps
+up to 5000 records. Updates: `FreedoomTestUpdates` reads the newest GitHub
+pre-release `test-*` and its `FreedoomVPN-Test-<version>-android.json`
+(build number and SHA-256 per APK, written by the builder); versions compare
+with the build number in the test build only.

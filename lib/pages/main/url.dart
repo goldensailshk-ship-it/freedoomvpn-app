@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
+import 'package:onexray/pages/freedoom/debug/page.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/service/shared/failure.dart';
@@ -153,6 +155,12 @@ abstract final class RouterPath {
             path: 'servers',
             builder: (_, _) => const FreedoomServersPage(),
           ),
+          // FreedoomVPN Test only: not even registered in the working build.
+          if (freedoomTestBuild)
+            GoRoute(
+              path: 'debug',
+              builder: (_, _) => const FreedoomTestDebugPage(),
+            ),
           GoRoute(
             path: 'links',
             redirect: (_, state) => state.extra is List<SubscriptionLink>

@@ -6,6 +6,8 @@ import 'package:onexray/core/freedoom/app_release.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/freedoom/test_updates.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/store.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -86,10 +88,19 @@ class FreedoomUpdateService {
 
   static Future<Map<String, dynamic>> _defaultFetch(
     Map<String, dynamic> query,
-  ) => FreedoomServices.instance.api.send('GET', '/app/version', query: query);
+  ) => freedoomTestBuild
+      // FreedoomVPN Test: GitHub pre-releases, no backend.
+      ? FreedoomTestUpdates.fetch(query)
+      : FreedoomServices.instance.api.send('GET', '/app/version', query: query);
 
-  static Future<String> _defaultVersion() async =>
-      (await PackageInfo.fromPlatform()).version;
+  /// The test build compares build numbers too: test builds of one
+  /// version differ only by it.
+  static Future<String> _defaultVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    return freedoomTestBuild
+        ? '${info.version}+${info.buildNumber}'
+        : info.version;
+  }
 
   static Future<String?> _defaultAbi() async {
     try {
@@ -134,7 +145,10 @@ class FreedoomUpdateService {
     await _storage.write(checkedKey, '${now.millisecondsSinceEpoch}');
     final release = FreedoomAppRelease.fromJson(json);
     if (release == null || !release.installable) return null;
-    final current = Version.parse((await _currentVersion()).split('+').first);
+    final raw = await _currentVersion();
+    final current = Version.parse(
+      freedoomTestBuild ? raw : raw.split('+').first,
+    );
     if (!release.newerThan(current)) return null;
     final required = release.requiredFor(current);
     if (!manual &&

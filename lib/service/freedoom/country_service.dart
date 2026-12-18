@@ -3,10 +3,12 @@ import 'dart:convert';
 
 import 'package:onexray/core/freedoom/country_watch.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/network_service.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/store.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
 
 /// Answer to «Вы за пределами России. Переключиться на российские
 /// серверы…?».
@@ -82,7 +84,15 @@ class FreedoomCountryService {
     _changes = null;
   }
 
+  /// FreedoomVPN Test only: the IP country set on the debug screen (there
+  /// is no backend to tell it); empty = unknown.
+  static const testCountryKey = 'test_ip_country';
+
   static Future<String?> _fetchCountry() async {
+    if (freedoomTestBuild) {
+      final value = await FreedoomServices.instance.store.read(testCountryKey);
+      return value == null || value.isEmpty ? null : value;
+    }
     final session = FreedoomServices.instance.session;
     await session.remoteConfig();
     return session.country;
@@ -118,6 +128,15 @@ class FreedoomCountryService {
                 settings,
               );
       await _store.write(watchKey, jsonEncode(watch.toJson()));
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('country', {
+            'network': network,
+            'country': country,
+            ...watch.toJson(),
+          }),
+        );
+      }
 
       final mode = await _modes.load();
       final askedAt = DateTime.tryParse(await _store.read(askedKey) ?? '');

@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
+import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/freedoom/mode/setting_row.dart';
 import 'package:onexray/core/tools/platform.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -108,6 +111,15 @@ class SettingsPage extends StatelessWidget {
                     ),
                     // FreedoomVPN: automatic server mode by country.
                     const FreedoomAutoModeRow(),
+                    // FreedoomVPN Test only: the debug screen.
+                    if (freedoomTestBuild)
+                      SettingRow(
+                        key: const ValueKey('freedoom-test-debug'),
+                        title: 'Отладка (тест)',
+                        leading: const Icon(LucideIcons.bug),
+                        showChevron: true,
+                        onTap: () => context.push(FreedoomPath.debug),
+                      ),
                     if (AppPlatform.isAndroid)
                       SettingRow(
                         title: l10n.trafficWidgetAdd,

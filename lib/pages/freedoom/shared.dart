@@ -13,6 +13,9 @@ abstract final class FreedoomPath {
   static const result = '/freedoom/result';
   static const links = '/freedoom/links';
   static const servers = '/freedoom/servers';
+
+  /// FreedoomVPN Test only: the debug screen.
+  static const debug = '/freedoom/debug';
 }
 
 /// Text for an error of the FreedoomVPN API or session.

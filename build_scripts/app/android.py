@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import shutil
 import zipfile
@@ -29,6 +30,19 @@ def variant_arguments(test: bool) -> list[str]:
         return []
     # Gradle reads the same define (android/app/build.gradle.kts).
     return ["--dart-define=FREEDOOM_TEST=true"]
+
+
+def write_test_manifest(
+    path: Path, version: str, build: int, outputs: list[Path]
+) -> None:
+    files = {}
+    for apk in outputs:
+        abi = apk.stem.rsplit("-android-", 1)[1]
+        files[abi] = {"name": apk.name, "sha256": _sha256(apk)}
+    path.write_text(
+        json.dumps({"version": version, "build": build, "files": files}, indent=2),
+        encoding="utf-8",
+    )
 
 
 def check_marker(apk: Path, test: bool) -> None:
@@ -108,3 +122,12 @@ class AndroidBuilder(Builder):
         (Path(self.output_dir) / f"{name}-{version}-android.sha256").write_text(
             "".join(lines), encoding="utf-8"
         )
+        if test:
+            # Updates between test builds (GitHub pre-releases, no backend):
+            # the build number and the SHA-256 of every APK.
+            write_test_manifest(
+                Path(self.output_dir) / f"{name}-{version}-android.json",
+                version,
+                self.build_number,
+                outputs,
+            )

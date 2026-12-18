@@ -11,6 +11,8 @@ import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 
 /// Suggestion in manual mode: the chosen node is limited, [better] works.
 class FreedoomSwitchSuggestion {
@@ -209,6 +211,25 @@ class FreedoomAutoSwitchService {
             : records[name]?.score ?? 0.0,
     };
 
+    if (freedoomTestBuild) {
+      unawaited(
+        FreedoomTestLog.instance.add('auto_check', {
+          'initial': initial,
+          'watch': top != null,
+          'manual': choice,
+          'current': current,
+          'scores': {
+            for (final e in scores.entries)
+              e.key: double.parse(e.value.toStringAsFixed(3)),
+          },
+          'limited': [
+            for (final name in checked)
+              if (records[name]?.limited ?? false) name,
+          ],
+        }),
+      );
+    }
+
     if (choice != null) {
       final limited = records[choice]?.limited ?? false;
       final better = scores.entries
@@ -218,6 +239,14 @@ class FreedoomAutoSwitchService {
             (best, e) => best == null || e.value > best.value ? e : best,
           );
       if (limited && better != null) {
+        if (freedoomTestBuild) {
+          unawaited(
+            FreedoomTestLog.instance.add('suggest', {
+              'from': choice,
+              'to': better.key,
+            }),
+          );
+        }
         _suggestions.add(FreedoomSwitchSuggestion(choice, better.key));
       }
       return;
@@ -264,6 +293,14 @@ class FreedoomAutoSwitchService {
     if (groupAllowed) {
       _groupSwitchAt = now;
       _state = decision.state;
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('group_move', {
+            'from': current,
+            'to': target,
+          }),
+        );
+      }
       await _moveToGroup(target);
       return;
     }
@@ -286,9 +323,14 @@ class FreedoomAutoSwitchService {
     }
   }
 
-  Future<void> _switch(String socket, String tag) => _core.overrideBalancer(
-    socket: socket,
-    tag: FreedoomRouteGroups.balancerTag,
-    target: tag,
-  );
+  Future<void> _switch(String socket, String tag) {
+    if (freedoomTestBuild) {
+      unawaited(FreedoomTestLog.instance.add('switch', {'to_tag': tag}));
+    }
+    return _core.overrideBalancer(
+      socket: socket,
+      tag: FreedoomRouteGroups.balancerTag,
+      target: tag,
+    );
+  }
 }
