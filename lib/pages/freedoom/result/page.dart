@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/url.dart';
@@ -11,6 +14,7 @@ import 'package:onexray/pages/shared/widgets/button_progress.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Where to go after the login result.
@@ -87,12 +91,26 @@ class ResultController extends PageCubit<ResultState> {
           await session.chooseLink(info.links.single.number);
         }
       }
-      await syncSource();
-      emit(state.copyWith(next: const ResultToConnect()));
-    } on Exception catch (error) {
-      emit(state.copyWith(error: error));
+      await syncSource().timeout(syncTimeout);
+      emit(state.copyWith(busy: false, next: const ResultToConnect()));
+    } on Object catch (error, stack) {
+      // Any failure, not only exceptions, ends the wait: the button comes
+      // back with the error under it, so the step can be retried.
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('login_error', {
+            'error': '$error',
+            'stack': '$stack'.split('\n').take(15).join('\n'),
+          }),
+        );
+      }
+      emit(state.copyWith(busy: false, error: error));
     }
   }
+
+  /// Saving the configuration as profiles must not keep the screen waiting
+  /// forever.
+  static const syncTimeout = Duration(minutes: 2);
 }
 
 /// Bot address from the remote config; `null` when unknown.
@@ -217,6 +235,13 @@ class FreedoomResultView extends StatelessWidget {
           child: ButtonProgress(busy: state.busy, child: Text(l.fvContinue)),
         ),
         FreedoomErrorText(error == null ? null : freedoomErrorText(l, error)),
+        // FreedoomVPN Test only: the journal, if this step fails.
+        if (freedoomTestBuild && error != null)
+          TextButton(
+            key: const ValueKey('freedoom-test-debug-link'),
+            onPressed: () => context.push(FreedoomPath.debug),
+            child: const Text('Отладка (тест)'),
+          ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
@@ -25,6 +26,8 @@ String freedoomErrorText(AppLocalizations l, Object error) => switch (error) {
   ForeignLinkException() => l.fvForeignLink,
   ConfigRejectedException() => l.fvErrorConfig,
   SessionExpiredException() => l.fvSessionExpired,
+  // FreedoomVPN Test: the technical reason too, for the test run report.
+  _ when freedoomTestBuild => '${l.fvErrorGeneric}\n$error',
   _ => l.fvErrorGeneric,
 };
 
