@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.os.Parcel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.yuandev.onexray.pigeon.VpnStatus
@@ -38,10 +39,20 @@ class VpnStatusConnection(
             val status = if (it == VpnStatus.CONNECTED) VpnStatus.CONNECTING else VpnStatus.DISCONNECTING
             return@withContext status to null
         }
-        if (service == null && !VpnController.readVpnRunning(context)) {
+        val guessed = service == null
+        if (guessed && !VpnController.readVpnRunning(context)) {
             return@withContext VpnStatus.DISCONNECTED to null
         }
-        val binder = bind()
+        val binder = try {
+            bind()
+        } catch (timeout: TimeoutCancellationException) {
+            // FreedoomVPN: the tun interface was only guessed to be ours by its
+            // address, and other VPN apps (Clash/Mihomo-based ones, Happ…) use
+            // the same 198.18.0.1. Our service did not answer, so it is not
+            // running: report disconnected instead of failing the App launch.
+            if (guessed) return@withContext VpnStatus.DISCONNECTED to null
+            throw timeout
+        }
         val (status, startRequestId) = withContext(Dispatchers.IO) {
             val request = Parcel.obtain()
             val reply = Parcel.obtain()
