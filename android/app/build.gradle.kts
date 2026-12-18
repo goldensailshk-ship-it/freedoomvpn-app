@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -25,7 +26,7 @@ val splitPerAbi = providers.gradleProperty("split-per-abi").orNull?.toBoolean() 
 val dartDefines = providers.gradleProperty("dart-defines").orNull.orEmpty()
     .split(",")
     .filter { it.isNotBlank() }
-    .map { String(java.util.Base64.getDecoder().decode(it)) }
+    .map { encoded -> String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }
 val freedoomTest = "FREEDOOM_TEST=true" in dartDefines
 
 android {
