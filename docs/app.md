@@ -593,11 +593,11 @@ mode choice off until turned on in settings). The servers screen lists
 switches the mode the same way. Screen step 2 checks only nodes of the mode.
 
 `FreedoomCountryService` chooses the mode by country while the App process
-lives: every 10 minutes and 15 seconds after a network change it reads the
-MCC of a mobile network key (`mobile:25001` → `250`) and `country` of the
-signed `mode` object of `GET /app/config` (fetched each time; offline means
-the MCC alone; Wi-Fi means the IP country alone; both known and different
-means no answer). `FreedoomCountryWatch` confirms a new location after
+lives: every 10 minutes and 15 seconds after a network change. On a mobile
+network it uses only the MCC of the registered network (`mobile:25001` →
+`250`; roaming counts as abroad even with a Russian IP); on Wi-Fi only
+`country` of the signed `mode` object of `GET /app/config` (offline: no
+answer). `FreedoomCountryWatch` confirms a new location after
 `country_stable_minutes` (`country_watch` in the secure store). Confirmed
 Russia in «Российские сервисы» switches to «Зарубежный интернет»; confirmed
 abroad in «Зарубежный интернет» asks the main shell's question at most every
