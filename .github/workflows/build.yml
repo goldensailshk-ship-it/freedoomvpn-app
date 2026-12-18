@@ -366,6 +366,7 @@ jobs:
           path: |
             output/FreedoomVPN-*-android-*.apk
             output/FreedoomVPN-*-android.sha256
+            output/FreedoomVPN-*-android.json
           if-no-files-found: error
 
   # =================================================================

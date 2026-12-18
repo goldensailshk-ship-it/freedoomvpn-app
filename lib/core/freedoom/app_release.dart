@@ -1,3 +1,4 @@
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 /// `GET /app/version` (with `abi` for Android): the latest release for this
@@ -60,7 +61,9 @@ class FreedoomAppRelease {
   static Version? _version(Object? value) {
     if (value is! String) return null;
     try {
-      return Version.parse(value.split('+').first);
+      // The test build compares build numbers too (FreedoomVPN Test builds
+      // of one version differ only by it); the API sends no build part.
+      return Version.parse(freedoomTestBuild ? value : value.split('+').first);
     } on FormatException {
       return null;
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
@@ -27,7 +28,10 @@ class FreedoomTelemetryService {
   static const trafficKey = 'probe_traffic';
   static const queueKey = 'probe_queue';
   static const sentKey = 'probe_sent_at';
-  static const maxQueue = 500;
+
+  /// The test build keeps more: it never sends and its measurements are
+  /// exported from the debug screen.
+  static const maxQueue = freedoomTestBuild ? 5000 : 500;
   static const batch = 100;
   static const minInterval = Duration(minutes: 5);
   static const interval = Duration(minutes: 10);
@@ -91,6 +95,8 @@ class FreedoomTelemetryService {
 
   /// Sends the oldest batch if the minimum interval has passed.
   Future<bool> flush() => _locked(() async {
+    // FreedoomVPN Test: no backend; the queue is the measurement log.
+    if (freedoomTestBuild) return false;
     final queue = await _queue();
     if (queue.isEmpty) return false;
     final last = int.tryParse(await _store.read(sentKey) ?? '');

@@ -38,6 +38,23 @@ class AndroidVariantTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 android.check_marker(clean, test=True)
 
+    def test_test_manifest_lists_every_apk(self):
+        import json
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apks = [
+                _apk(root / "FreedoomVPN-Test-26.12.2-android-arm64-v8a.apk", b"a"),
+                _apk(root / "FreedoomVPN-Test-26.12.2-android-universal.apk", b"u"),
+            ]
+            path = root / "FreedoomVPN-Test-26.12.2-android.json"
+            android.write_test_manifest(path, "26.12.2", 10012, apks)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["version"], "26.12.2")
+            self.assertEqual(data["build"], 10012)
+            self.assertEqual(set(data["files"]), {"arm64-v8a", "universal"})
+            self.assertEqual(len(data["files"]["universal"]["sha256"]), 64)
+
     def test_gradle_reads_the_same_define(self):
         gradle = (
             Path(__file__).resolve().parents[2] / "android/app/build.gradle.kts"
