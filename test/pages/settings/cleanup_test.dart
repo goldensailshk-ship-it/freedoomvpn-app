@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -28,6 +29,11 @@ void main() {
     testWidgets(
       'single-column settings keep cleanup scopes distinct and cancellation inert: $locale',
       (tester) async {
+        // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = size;
         addTearDown(tester.view.resetDevicePixelRatio);

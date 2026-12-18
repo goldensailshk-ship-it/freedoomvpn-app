@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/url.dart';
@@ -154,7 +155,7 @@ class SetupController extends PageCubit<SetupPageState> {
       ),
     );
     _modeLoaded = true;
-    if (state.regions == null) {
+    if (freedoomOneXrayExtras && state.regions == null) {
       final region = await service.suggestRegion();
       if (region != null && codes.contains(region)) {
         emit(state.copyWith(regions: [region]));
@@ -167,10 +168,21 @@ class SetupController extends PageCubit<SetupPageState> {
   void showWelcome() =>
       emit(state.copyWith(step: SetupStep.welcome, clearFailure: true));
 
+  /// FreedoomVPN: without the direct region step (hidden OneXray function,
+  /// core/freedoom/features.dart) phones have nothing to choose after the
+  /// privacy notice, so setup finishes at once; desktops keep the VPN /
+  /// local proxy choice.
+  bool get hasConfigurationChoices =>
+      freedoomOneXrayExtras || service.supportsProxy;
+
   Future<void> acceptPrivacy() => _perform(() async {
     await service.acceptPrivacy();
     emit(state.copyWith(step: SetupStep.configuration, clearAction: true));
     await _load();
+    if (!hasConfigurationChoices) {
+      await service.finish(captureMode: state.captureMode);
+      emit(state.copyWith(step: SetupStep.complete));
+    }
   });
 
   Future<void> chooseRegion(BuildContext context) => _perform(() async {

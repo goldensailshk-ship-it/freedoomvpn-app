@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/launch/setup/controller.dart';
 import 'package:onexray/pages/launch/setup/selectors.dart';
@@ -160,18 +161,21 @@ class SetupView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
       ],
-      _SetupRow(
-        icon: LucideIcons.globe2,
-        title: l.prototypeDirectRegions,
-        value: switch (state.regions) {
-          null => l.prototypeChooseCountryRegion,
-          [] => l.prototypeNoDirectRegions,
-          [final code, ...] => setupRegionLabel(l, code),
-        },
-        note: state.regions == null ? l.prototypeRegionSkipNotice : null,
-        busy: state.activeAction == SetupAction.chooseRegion,
-        onTap: _action(SetupAction.chooseRegion),
-      ),
+      // FreedoomVPN: hidden OneXray function — routing comes only from the
+      // panel, direct regions do not apply (core/freedoom/features.dart).
+      if (freedoomOneXrayExtras)
+        _SetupRow(
+          icon: LucideIcons.globe2,
+          title: l.prototypeDirectRegions,
+          value: switch (state.regions) {
+            null => l.prototypeChooseCountryRegion,
+            [] => l.prototypeNoDirectRegions,
+            [final code, ...] => setupRegionLabel(l, code),
+          },
+          note: state.regions == null ? l.prototypeRegionSkipNotice : null,
+          busy: state.activeAction == SetupAction.chooseRegion,
+          onTap: _action(SetupAction.chooseRegion),
+        ),
     ];
   }
 

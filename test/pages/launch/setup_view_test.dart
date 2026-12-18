@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/service/settings/language/locale.dart';
 import 'package:onexray/pages/launch/setup/page.dart';
@@ -144,6 +145,11 @@ void main() {
 
     for (final mobile in [true, false]) {
       testWidgets('combined step fits $locale, mobile=$mobile', (tester) async {
+        // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         _size(tester, mobile);
         final actions = <SetupAction>[];
         await tester.pumpWidget(
@@ -193,9 +199,39 @@ void main() {
     }
   }
 
+  testWidgets('FreedoomVPN shows no direct region step', (tester) async {
+    if (freedoomOneXrayExtras) {
+      return markTestSkipped('OneXray functions shown');
+    }
+    _size(tester, true);
+    await tester.pumpWidget(
+      _app(
+        SetupView(
+          state: const SetupPageState(
+            step: SetupStep.configuration,
+            busy: false,
+            localReady: true,
+          ),
+          onAction: (_) {},
+        ),
+        locale: const Locale('ru'),
+        mobile: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l = AppLocalizations.of(tester.element(find.byType(SetupView)))!;
+    expect(find.text(l.prototypeDirectRegions), findsNothing);
+    expect(find.text(l.prototypeRegionSkipNotice), findsNothing);
+  });
+
   testWidgets('tunnel setup can finish without an adapter preference', (
     tester,
   ) async {
+    // FreedoomVPN: covers a hidden OneXray function; runs in CI with
+    // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+    if (!freedoomOneXrayExtras) {
+      return markTestSkipped('hidden OneXray function');
+    }
     _size(tester, true);
     final actions = <SetupAction>[];
     await tester.pumpWidget(

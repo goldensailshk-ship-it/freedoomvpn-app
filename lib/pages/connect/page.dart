@@ -11,6 +11,7 @@ import 'package:onexray/pages/shared/widgets/app_activity.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/pages/connect/controller.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/pages/freedoom/mode/switch.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/connect/view.dart';
@@ -122,8 +123,12 @@ class _ConnectPageState extends State<ConnectPage> {
                       onAddServers: () => controller.addServers(context),
                       // FreedoomVPN: own server screen (automatic or one node).
                       onServer: () => context.push(FreedoomPath.servers),
-                      providerConfigurationCount:
-                          state.catalog.providerConfigurations.length,
+                      // FreedoomVPN: hidden OneXray function — the panel's
+                      // groups are chosen automatically or on the servers
+                      // screen (core/freedoom/features.dart).
+                      providerConfigurationCount: freedoomOneXrayExtras
+                          ? state.catalog.providerConfigurations.length
+                          : 0,
                       onProviderConfigurations: () =>
                           controller.chooseProviderConfigurations(context),
                       onMethod: () => controller.chooseTrafficMethod(context),

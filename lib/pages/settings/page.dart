@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/freedoom/mode/setting_row.dart';
@@ -150,25 +151,29 @@ class SettingsPage extends StatelessWidget {
                           AppPageDestination.backup,
                         ),
                       ),
-                    SettingRow(
-                      title: l10n.clearConnectionResources,
-                      leading: const Icon(LucideIcons.eraser),
-                      enabled: !state.clearingData,
-                      trailing:
-                          state.clearingData &&
-                              state.cleanupScope == 'resources'
-                          ? const ButtonProgressIndicator(size: 20)
-                          : null,
-                      minHeight: rowHeight,
-                      contentPadding: rowPadding,
-                      titleStyle: AppTypography.rowTitle,
-                      onTap: state.clearingData
-                          ? null
-                          : () => controller.clearData(
-                              context,
-                              resourcesOnly: true,
-                            ),
-                    ),
+                    // FreedoomVPN: hidden OneXray function — it would delete
+                    // routing data the panel's rules use
+                    // (core/freedoom/features.dart).
+                    if (freedoomOneXrayExtras)
+                      SettingRow(
+                        title: l10n.clearConnectionResources,
+                        leading: const Icon(LucideIcons.eraser),
+                        enabled: !state.clearingData,
+                        trailing:
+                            state.clearingData &&
+                                state.cleanupScope == 'resources'
+                            ? const ButtonProgressIndicator(size: 20)
+                            : null,
+                        minHeight: rowHeight,
+                        contentPadding: rowPadding,
+                        titleStyle: AppTypography.rowTitle,
+                        onTap: state.clearingData
+                            ? null
+                            : () => controller.clearData(
+                                context,
+                                resourcesOnly: true,
+                              ),
+                      ),
                     SettingRow(
                       title: l10n.clearAllAppData,
                       leading: const Icon(LucideIcons.trash2),
