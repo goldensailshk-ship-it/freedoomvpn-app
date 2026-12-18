@@ -129,25 +129,50 @@ void main() {
     final h = _Harness();
     await h.after(0);
     await h.after(30);
-    // A border tower: MCC of another country, the IP still in Russia.
+    // A border tower of another country for 5 minutes, then home again.
     h.network = 'mobile:24801';
     await h.after(5);
     h.network = 'mobile:25001';
     await h.after(5);
-    // Even a long stay on that tower: MCC and IP disagree.
-    h.network = 'mobile:24801';
-    await h.after(60);
     await h.after(60);
     expect(h.asked, 0);
   });
 
-  test('offline: the MCC alone decides', () async {
+  test('roaming: a Russian SIM abroad with a Russian IP is asked', () async {
+    // The visited network's MCC; the IP comes from the home operator.
+    final h = _Harness()
+      ..country = 'RU'
+      ..network = 'mobile:29340';
+    await h.after(0);
+    await h.after(30);
+    expect(h.asked, 1);
+  });
+
+  test('a local SIM abroad is asked the same way', () async {
+    final h = _Harness()
+      ..country = 'TH'
+      ..network = 'mobile:52001';
+    await h.after(0);
+    await h.after(30);
+    expect(h.asked, 1);
+  });
+
+  test('mobile networks do not depend on the API', () async {
     final h = _Harness()
       ..offline = true
       ..network = 'mobile:26201';
     await h.after(0);
     await h.after(30);
     expect(h.asked, 1);
+  });
+
+  test('Wi-Fi without the API gives no answer', () async {
+    final h = _Harness()
+      ..offline = true
+      ..network = 'wifi:hotel';
+    await h.after(0);
+    await h.after(60);
+    expect(h.asked, 0);
   });
 
   test('nothing is asked without the main screen', () async {

@@ -51,18 +51,21 @@ class FreedoomModeSettings {
 /// Where the phone is, for mode choice: only «in Russia» or not matters.
 enum FreedoomLocation { russia, abroad }
 
-/// Location from the mobile network code and the country by IP, without
-/// the location permission. MCC 250 is Russia. Both known and disagreeing
-/// (a border tower of another country) gives no answer; one of them alone
-/// decides (Wi-Fi has no MCC; a `null` country means the backend could not
-/// tell).
-FreedoomLocation? freedoomLocation({String? mcc, String? country}) {
-  FreedoomLocation? of(bool russia) =>
+/// Location without the location permission (main chat, 18.12.2026):
+/// on a mobile network only the MCC of the network the phone is registered
+/// in (the country of stay; 250 is Russia). The IP country is not used
+/// there: in roaming a Russian SIM usually goes out through its home
+/// operator with a Russian IP. On Wi-Fi (and other networks) only the IP
+/// country; `null` when the backend could not tell or is unreachable.
+FreedoomLocation? freedoomLocation({
+  required bool mobile,
+  String? mcc,
+  String? country,
+}) {
+  FreedoomLocation of(bool russia) =>
       russia ? FreedoomLocation.russia : FreedoomLocation.abroad;
-  final byMcc = mcc == null ? null : of(mcc == '250');
-  final byIp = country == null ? null : of(country == 'RU');
-  if (byMcc != null && byIp != null) return byMcc == byIp ? byMcc : null;
-  return byMcc ?? byIp;
+  if (mobile) return mcc == null ? null : of(mcc == '250');
+  return country == null ? null : of(country == 'RU');
 }
 
 /// MCC of a mobile network key (`mobile:25001` → `250`), else `null`.

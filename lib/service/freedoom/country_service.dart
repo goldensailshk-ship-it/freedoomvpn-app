@@ -13,11 +13,12 @@ import 'package:onexray/service/freedoom/store.dart';
 enum FreedoomModeAnswer { yes, no, never }
 
 /// Automatic mode choice by country (owner decision of 17.12.2026),
-/// without the location permission: the mobile network code (MCC) and the
-/// country by IP from the signed `mode` object of `GET /app/config` (the
-/// App is excluded from the VPN, so the backend sees the real address).
-/// Every [interval] and on network changes; a new country counts after it
-/// held `country_stable_minutes` and agrees with the IP country. In Russia
+/// without the location permission: on a mobile network the MCC of the
+/// registered network (so roaming counts as abroad), on Wi-Fi the country
+/// by IP from the signed `mode` object of `GET /app/config` (the App is
+/// excluded from the VPN, so the backend sees the real address). Every
+/// [interval] and on network changes; a new country counts after it held
+/// `country_stable_minutes`. In Russia
 /// it switches to «Зарубежный интернет»; abroad it asks [onAsk] at most
 /// every `ask_interval_hours`. Off when «Выбирать режим автоматически» is
 /// off. Runs while the App process lives.
@@ -96,18 +97,26 @@ class FreedoomCountryService {
 
   Future<void> _check() async {
     try {
+      final network = await _networkKey();
+      final mobile = network.startsWith('mobile:');
       String? country;
-      try {
-        country = await _country();
-      } on Object {
-        country = null; // Offline or API down: the MCC alone decides.
+      if (!mobile) {
+        try {
+          country = await _country();
+        } on Object {
+          country = null; // Offline or API down: no answer this time.
+        }
       }
-      final mcc = freedoomMcc(await _networkKey());
+      final mcc = freedoomMcc(network);
       final settings = await _settings();
       final now = _now();
-      final watch = FreedoomCountryWatch.fromJson(
-        _decode(await _store.read(watchKey)),
-      ).observe(freedoomLocation(mcc: mcc, country: country), now, settings);
+      final watch =
+          FreedoomCountryWatch.fromJson(_decode(await _store.read(watchKey)))
+              .observe(
+                freedoomLocation(mobile: mobile, mcc: mcc, country: country),
+                now,
+                settings,
+              );
       await _store.write(watchKey, jsonEncode(watch.toJson()));
 
       final mode = await _modes.load();

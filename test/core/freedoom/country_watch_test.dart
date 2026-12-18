@@ -25,20 +25,27 @@ void main() {
     expect(freedoomMcc('mobile:310260'), '310');
     expect(freedoomMcc('wifi:abc'), isNull);
     expect(freedoomMcc('mobile:unknown'), isNull);
+    // Mobile: only the MCC of the registered network, the IP is ignored
+    // (roaming: a Russian SIM abroad with a Russian IP is abroad).
     expect(
-      freedoomLocation(mcc: '250', country: 'RU'),
+      freedoomLocation(mobile: true, mcc: '250', country: 'DE'),
       FreedoomLocation.russia,
     );
     expect(
-      freedoomLocation(mcc: '262', country: 'DE'),
+      freedoomLocation(mobile: true, mcc: '262', country: 'RU'),
       FreedoomLocation.abroad,
     );
-    // A border tower of another country while the IP says Russia.
-    expect(freedoomLocation(mcc: '248', country: 'RU'), isNull);
-    // Wi-Fi: the IP country alone; unknown IP country: the MCC alone.
-    expect(freedoomLocation(country: 'TR'), FreedoomLocation.abroad);
-    expect(freedoomLocation(mcc: '250'), FreedoomLocation.russia);
-    expect(freedoomLocation(), isNull);
+    expect(freedoomLocation(mobile: true, country: 'RU'), isNull);
+    // Wi-Fi: only the IP country.
+    expect(
+      freedoomLocation(mobile: false, mcc: '250', country: 'TR'),
+      FreedoomLocation.abroad,
+    );
+    expect(
+      freedoomLocation(mobile: false, country: 'RU'),
+      FreedoomLocation.russia,
+    );
+    expect(freedoomLocation(mobile: false), isNull);
   });
 
   test('a new country counts after 30 minutes', () {
