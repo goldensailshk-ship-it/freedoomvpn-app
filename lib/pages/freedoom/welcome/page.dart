@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/constants.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/url.dart';
@@ -178,7 +179,11 @@ class FreedoomWelcomeView extends StatelessWidget {
     required this.onTelegram,
     required this.onCode,
     required this.onEmail,
+    this.testBuild = freedoomTestBuild,
   });
+
+  /// FreedoomVPN Test: only the panel subscription link (no backend).
+  final bool testBuild;
 
   final WelcomeState state;
   final VoidCallback onTrial;
@@ -214,40 +219,56 @@ class FreedoomWelcomeView extends StatelessWidget {
           style: theme.textTheme.bodyLarge,
         ),
         const SizedBox(height: 40),
-        if (state.trialEnded)
-          Text(
-            l.fvTrialEnded,
-            key: const ValueKey('freedoom-trial-ended'),
+        if (testBuild) ...[
+          // FreedoomVPN Test only (test run without the backend).
+          const Text(
+            'Тестовая сборка для пробного пуска: без входа, пробного '
+            'периода и оплаты. Вставьте ссылку подписки из панели '
+            '(https://panel.freedoomnetwork.org/api/sub/…).',
             textAlign: TextAlign.center,
-          )
-        else
-          FilledButton(
-            key: const ValueKey('freedoom-trial'),
-            onPressed: state.trialBusy ? null : onTrial,
-            child: ButtonProgress(
-              busy: state.trialBusy,
-              child: Text(days == null ? l.fvTryFree : l.fvTryFreeDays(days)),
-            ),
           ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          key: const ValueKey('freedoom-telegram'),
-          onPressed: onTelegram,
-          icon: const Icon(LucideIcons.send),
-          label: Text(l.fvLoginTelegram),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton(
-          key: const ValueKey('freedoom-code'),
-          onPressed: onCode,
-          child: Text(l.fvHaveCodeOrLink),
-        ),
-        const SizedBox(height: 8),
-        TextButton(
-          key: const ValueKey('freedoom-email'),
-          onPressed: onEmail,
-          child: Text(l.fvNoTelegramEmail, textAlign: TextAlign.center),
-        ),
+          const SizedBox(height: 16),
+          FilledButton(
+            key: const ValueKey('freedoom-test-link'),
+            onPressed: onCode,
+            child: const Text('Вставить ссылку подписки'),
+          ),
+        ] else ...[
+          if (state.trialEnded)
+            Text(
+              l.fvTrialEnded,
+              key: const ValueKey('freedoom-trial-ended'),
+              textAlign: TextAlign.center,
+            )
+          else
+            FilledButton(
+              key: const ValueKey('freedoom-trial'),
+              onPressed: state.trialBusy ? null : onTrial,
+              child: ButtonProgress(
+                busy: state.trialBusy,
+                child: Text(days == null ? l.fvTryFree : l.fvTryFreeDays(days)),
+              ),
+            ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const ValueKey('freedoom-telegram'),
+            onPressed: onTelegram,
+            icon: const Icon(LucideIcons.send),
+            label: Text(l.fvLoginTelegram),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            key: const ValueKey('freedoom-code'),
+            onPressed: onCode,
+            child: Text(l.fvHaveCodeOrLink),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            key: const ValueKey('freedoom-email'),
+            onPressed: onEmail,
+            child: Text(l.fvNoTelegramEmail, textAlign: TextAlign.center),
+          ),
+        ],
         FreedoomErrorText(error == null ? null : freedoomErrorText(l, error)),
       ],
     );

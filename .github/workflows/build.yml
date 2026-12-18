@@ -31,7 +31,7 @@
 #   and libXray to `libXray/` at the workspace root.
 
 name: Build
-run-name: Build ${{ inputs.target || 'all' }} · ${{ github.ref_name }}
+run-name: Build ${{ inputs.target || 'all' }}${{ inputs.variant == 'test' && ' (test)' || '' }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -47,12 +47,20 @@ on:
           - macos
           - windows
           - linux
+      variant:
+        description: "Android: working App or FreedoomVPN Test (test run without the backend)"
+        required: false
+        type: choice
+        default: release
+        options:
+          - release
+          - test
   push:
     tags:
       - "v*"
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.target || 'all' }}
+  group: build-${{ github.ref }}-${{ inputs.target || 'all' }}-${{ inputs.variant || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -346,6 +354,9 @@ jobs:
       - name: Build
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          # test = FreedoomVPN Test (org.freedoomvpn.app.test); the builder
+          # fails if test-only code is missing there or present in release.
+          FREEDOOM_VARIANT: ${{ inputs.variant || 'release' }}
         run: uv run --project build_scripts python build_scripts/main.py OneXray android
 
       - name: Upload artifact
@@ -356,6 +367,47 @@ jobs:
             output/FreedoomVPN-*-android-*.apk
             output/FreedoomVPN-*-android.sha256
           if-no-files-found: error
+
+  # =================================================================
+  # FreedoomVPN Test — a pre-release per test build, so the owner downloads
+  # the APK on the phone by a direct link (owner test run, 18.12.2026).
+  # =================================================================
+  test_release:
+    needs: android
+    if: inputs.variant == 'test' && needs.android.result == 'success'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-apk
+          path: artifacts
+
+      - name: Create test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          files=$(find artifacts -type f -name 'FreedoomVPN-Test-*' | sort)
+          test -n "$files"
+          version=$(basename "$(ls artifacts/FreedoomVPN-Test-*-android.sha256)" | sed -E 's/^FreedoomVPN-Test-(.+)-android\.sha256$/\1/')
+          tag="test-$version-$RUN"
+          {
+            echo "FreedoomVPN Test $version (сборка $RUN) — только для пробного пуска, не для клиентов."
+            echo
+            echo "Коммит: $SHA"
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat artifacts/FreedoomVPN-Test-*-android.sha256
+            echo '```'
+          } > notes.md
+          gh release create "$tag" $files -R "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "FreedoomVPN Test $version ($RUN)" --notes-file notes.md --prerelease
+          echo "Выпуск: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
 
   # =================================================================
   # GitHub Release — tag builds only. Attaches the Android APKs and their

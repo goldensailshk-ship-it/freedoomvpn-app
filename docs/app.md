@@ -605,3 +605,19 @@ abroad in «Зарубежный интернет» asks the main shell's questi
 keeping automatic choice, «Больше не спрашивать» stores `mode_auto=off`.
 Nothing happens with automatic choice off or without Russian nodes. Settings
 show «Выбирать режим автоматически» when there are Russian nodes.
+
+## FreedoomVPN Test build (owner test run without the backend)
+
+`--dart-define=FREEDOOM_TEST=true` (Build workflow, `variant: test`) builds
+`org.freedoomvpn.app.test` «FreedoomVPN Test» with a TEST band on the icon;
+Gradle reads the same define from `dart-defines`. Test-only code sits behind
+the constant `freedoomTestBuild` and is dropped from the working build; the
+builder fails if the marker `FV-TEST-ONLY` is in a working APK or missing in
+a test APK. The welcome screen offers only the panel subscription link;
+`loginWithSubscriptionLink` and `refreshConfig` read the panel directly
+(`FreedoomTestPanel`, the App's User-Agent and device headers; the panel's
+response rule «FreedoomVPN» answers `XRAY_JSON`) and store an unsigned
+`fv_test` envelope in the agreed payload format, valid 7 days, nodes marked
+`ru` by the 🇷🇺 flag or the word `RUS` in the host name unless
+`test_ru_marks` says otherwise. Each test build is published as a GitHub
+pre-release `test-<version>-<run>`.

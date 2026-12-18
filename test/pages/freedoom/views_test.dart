@@ -342,4 +342,24 @@ void main() {
     expect(find.text('Зарубежные'), findsNothing);
     expect(find.text('Берлин'), findsOneWidget);
   });
+
+  testWidgets('the test build offers only the panel link', (tester) async {
+    var code = 0;
+    await tester.pumpWidget(
+      _app(
+        FreedoomWelcomeView(
+          state: const WelcomeState(),
+          onTrial: () {},
+          onTelegram: () {},
+          onCode: () => code++,
+          onEmail: () {},
+          testBuild: true,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('freedoom-trial')), findsNothing);
+    expect(find.byKey(const ValueKey('freedoom-telegram')), findsNothing);
+    await tester.tap(find.text('Вставить ссылку подписки'));
+    expect(code, 1);
+  });
 }

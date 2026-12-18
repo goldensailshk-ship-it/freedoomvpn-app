@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FreedoomVPN Test build only (owner test run, 18.12.2026): an orange band
+     across the lower part of the icon so the test App is not mistaken for
+     the working one. Same canvas as ic_foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="432dp"
+    android:height="432dp"
+    android:viewportWidth="432"
+    android:viewportHeight="432">
+    <path
+        android:fillColor="#FFF57C00"
+        android:pathData="M0,276h432v60h-432z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M150,290h36v8h-14v26h-8v-26h-14z M194,290h30v8h-22v5h20v8h-20v5h22v8h-30z M232,290h30v8h-22v5h22v21h-30v-8h22v-5h-22z M270,290h36v8h-14v26h-8v-26h-14z" />
+</vector>

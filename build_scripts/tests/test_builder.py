@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -71,11 +72,15 @@ class BuilderTest(unittest.TestCase):
                 self.assertIn("android-arm,android-arm64,android-x64", args)
                 apk_dir = self.root / "build/app/outputs/flutter-apk"
                 apk_dir.mkdir(parents=True, exist_ok=True)
+                def apk(path, content):
+                    with zipfile.ZipFile(path, "w") as archive:
+                        archive.writestr("lib/arm64-v8a/libapp.so", content)
+
                 if "--split-per-abi" in args:
                     for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                        (apk_dir / f"app-{abi}-release.apk").write_bytes(abi.encode())
+                        apk(apk_dir / f"app-{abi}-release.apk", abi.encode())
                 else:
-                    (apk_dir / "app-release.apk").write_bytes(b"universal")
+                    apk(apk_dir / "app-release.apk", b"universal")
                 (apk_dir / "unrelated.log").write_bytes(b"do not collect")
                 events.append("flutter")
 

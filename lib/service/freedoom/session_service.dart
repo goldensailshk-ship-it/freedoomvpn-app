@@ -8,8 +8,10 @@ import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/device_identity.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
 import 'package:onexray/core/freedoom/signed_payload.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/store.dart';
+import 'package:onexray/service/freedoom/test_panel.dart';
 
 /// The link is not a FreedoomVPN subscription link.
 class ForeignLinkException implements Exception {
@@ -79,7 +81,11 @@ class FreedoomSessionService {
     required this.signingKeys,
     required this.endpoints,
     DateTime Function()? now,
+    this._testPanel,
   }) : _now = now ?? DateTime.now;
+
+  /// FreedoomVPN Test only: reads the panel (tests inject a fake).
+  final Future<List<Map<String, dynamic>>> Function(String link)? _testPanel;
 
   final FreedoomApiClient api;
   final FreedoomStore store;
@@ -226,6 +232,11 @@ class FreedoomSessionService {
     if (!endpoints().isOurSubscriptionLink(link)) {
       throw const ForeignLinkException();
     }
+    if (freedoomTestBuild) {
+      // FreedoomVPN Test: straight from the panel, no backend.
+      await store.write(FreedoomTestBuild.panelLinkKey, link.trim());
+      return _fromTestPanel(link.trim());
+    }
     final json = await api.send(
       'POST',
       '/app/link',
@@ -265,6 +276,10 @@ class FreedoomSessionService {
 
   /// Fresh signed configuration for the current session.
   Future<ConfigPayload> refreshConfig() async {
+    if (freedoomTestBuild) {
+      final link = await store.read(FreedoomTestBuild.panelLinkKey);
+      if (link != null) return _fromTestPanel(link);
+    }
     final session = await load();
     if (session.scope == null || session.scope == TokenScope.device) {
       return startDeviceTrial();
@@ -329,8 +344,53 @@ class FreedoomSessionService {
     return config;
   }
 
+  /// FreedoomVPN Test only: the panel's Xray JSON as an unsigned
+  /// configuration, nodes marked `ru` / `foreign` as the backend will.
+  Future<ConfigPayload> _fromTestPanel(String link) async {
+    final identity = await device();
+    final fetch =
+        _testPanel ??
+        (String link) async =>
+            FreedoomTestPanel.fetch(link, await api.headers());
+    final marks = <String, bool>{};
+    try {
+      final raw = jsonDecode(
+        await store.read(FreedoomTestBuild.marksKey) ?? '{}',
+      );
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          if (entry.key is String && entry.value is bool) {
+            marks[entry.key as String] = entry.value as bool;
+          }
+        }
+      }
+    } on FormatException {
+      // No marks: automatic ones only.
+    }
+    return _acceptConfig(
+      FreedoomTestBuild.envelope(
+        xray: await fetch(link),
+        hwid: identity.hwid,
+        now: _now(),
+        marks: marks,
+      ),
+    );
+  }
+
   Future<ConfigPayload> _verify(Object? envelope) async {
     final ConfigPayload config;
+    if (freedoomTestBuild && FreedoomTestBuild.isEnvelope(envelope)) {
+      // FreedoomVPN Test: unsigned, from the panel; device and expiry are
+      // still checked below.
+      try {
+        // Through JSON, as when read from the store.
+        final payload = jsonDecode(jsonEncode((envelope as Map)['payload']));
+        config = ConfigPayload.fromJson(payload as Map<String, dynamic>);
+      } on FormatException catch (error) {
+        throw ConfigRejectedException('format: ${error.message}');
+      }
+      return _checkDeviceAndExpiry(config);
+    }
     try {
       final payload = SignedPayload.open(envelope, signingKeys());
       config = ConfigPayload.fromJson(payload);
@@ -339,6 +399,10 @@ class FreedoomSessionService {
     } on FormatException catch (error) {
       throw ConfigRejectedException('format: ${error.message}');
     }
+    return _checkDeviceAndExpiry(config);
+  }
+
+  Future<ConfigPayload> _checkDeviceAndExpiry(ConfigPayload config) async {
     final identity = await device();
     if (config.hwid != identity.hwid) {
       throw const ConfigRejectedException('other device');

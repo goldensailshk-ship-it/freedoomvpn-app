@@ -18,6 +18,15 @@ val keystoreProperties: Properties? = if (keystoreFile.exists()) {
     null
 }
 val splitPerAbi = providers.gradleProperty("split-per-abi").orNull?.toBoolean() == true
+// FreedoomVPN Test (owner test run without the backend, 18.12.2026): its own
+// applicationId, name and icon, installed next to the working App. One switch
+// for both sides: --dart-define=FREEDOOM_TEST=true (build_scripts), which
+// Flutter hands to Gradle base64-encoded in the dart-defines property.
+val dartDefines = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",")
+    .filter { it.isNotBlank() }
+    .map { String(java.util.Base64.getDecoder().decode(it)) }
+val freedoomTest = "FREEDOOM_TEST=true" in dartDefines
 
 android {
     namespace = "net.yuandev.onexray"
@@ -37,6 +46,14 @@ android {
         targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (freedoomTest) {
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appLabel"] = "FreedoomVPN Test"
+            manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+        } else {
+            manifestPlaceholders["appLabel"] = "FreedoomVPN"
+            manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+        }
         if (!splitPerAbi) {
             ndk {
                 abiFilters.clear()

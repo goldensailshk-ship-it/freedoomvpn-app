@@ -94,6 +94,11 @@ jobs:
       - name: Test
         run: flutter test
 
+      - name: Test the FreedoomVPN Test build code
+        # Test-only code (core/freedoom/test_build.dart) is compiled only
+        # with this define; the usual run skips these tests.
+        run: flutter test --dart-define=FREEDOOM_TEST=true test/test_build
+
   # FreedoomVPN Go package bound together with XTLS/libXray (fcore/).
   fcore:
     runs-on: ubuntu-26.04
