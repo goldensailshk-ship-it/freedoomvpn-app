@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/network/client.dart';
 import 'package:onexray/core/pigeon/host_api.dart';
 import 'package:onexray/core/tools/logger.dart';
@@ -104,7 +105,10 @@ abstract final class ServiceManager {
     _initialized = true;
     // FreedoomVPN: no local HTTP API and no OneXray update check; the App
     // has its own updater (GET /app/version).
-    PingService().startAutomatic();
+    // FreedoomVPN: OneXray pings every subscription row in the background
+    // through the same Xray lock as the servers screen; our own checks
+    // cover the nodes, so it runs only with the hidden OneXray functions.
+    if (freedoomOneXrayExtras) PingService().startAutomatic();
     // FreedoomVPN: retries limited nodes on network change and by timer.
     FreedoomNodeHistoryService.instance.start();
     // FreedoomVPN: switches nodes while the VPN runs (automatic mode).

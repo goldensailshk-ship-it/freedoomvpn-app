@@ -17,9 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import libXray.LibXray
+import net.yuandev.onexray.freedoom.XrayLock
 import net.yuandev.onexray.vpn.VpnController
 import net.yuandev.onexray.vpn.VpnStatusConnection
 import java.io.ByteArrayOutputStream
@@ -77,7 +77,6 @@ class AppHostApi(
     private var permissionCallback: ((PlatformPermissionResult) -> Unit)? = null
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val invokeMutex = Mutex()
 
     override fun getTunFilesDir(callback: (Result<String>) -> Unit) {
         val dirPath = context.filesDir.path
@@ -154,7 +153,8 @@ class AppHostApi(
     override fun invoke(requestJson: String, callback: (Result<String>) -> Unit) {
         scope.launch {
             // Temporary cores share process-global Xray state. The VPN runs in :native.
-            invokeMutex.withLock {
+            // FreedoomVPN: shared with the fcore probes (XrayLock).
+            XrayLock.mutex.withLock {
                 callback(runCatching { LibXray.invoke(requestJson) })
             }
         }

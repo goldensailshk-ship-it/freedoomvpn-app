@@ -166,12 +166,16 @@ class FreedoomNodeHistoryService {
 
   Future<void> _retryDue() async {
     final nodes = _nodes();
-    if (!nodes.canTestSpeed) return;
+    if (!nodes.canTestSpeed || FreedoomNodesService.foregroundBusy) return;
     final network = (await _network()).key;
     final due = (await load()).due(network, _now());
     if (due.isEmpty) return;
     final settings = await nodes.settings();
-    final downloads = await nodes.speedTest(names: due, retry: true);
+    final downloads = await nodes.speedTest(
+      names: due,
+      retry: true,
+      isCancelled: () => FreedoomNodesService.foregroundBusy,
+    );
     final history = (await load()).recordRetries(
       network,
       downloads,

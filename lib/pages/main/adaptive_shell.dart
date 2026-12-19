@@ -659,7 +659,8 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
 
   IconData _icon(AppPrimaryDestination primary) {
     return switch (primary) {
-      AppPrimaryDestination.connect => LucideIcons.power,
+      // FreedoomVPN: the main screen, not a connect button (owner, trial run).
+      AppPrimaryDestination.connect => LucideIcons.house,
       AppPrimaryDestination.servers => LucideIcons.server,
       AppPrimaryDestination.routing => LucideIcons.route,
       AppPrimaryDestination.tunnel => LucideIcons.shieldCheck,
@@ -671,7 +672,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
   String _label(BuildContext context, AppPrimaryDestination primary) {
     final localizations = AppLocalizations.of(context)!;
     return switch (primary) {
-      AppPrimaryDestination.connect => localizations.prototypeConnect,
+      AppPrimaryDestination.connect => localizations.fvNavHome,
       AppPrimaryDestination.servers => localizations.prototypeServers,
       AppPrimaryDestination.routing => localizations.navigationRouting,
       AppPrimaryDestination.tunnel => localizations.prototypeVpnTunnel,

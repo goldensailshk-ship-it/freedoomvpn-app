@@ -326,7 +326,7 @@ void main() {
     );
     expect(
       tester.widget<Semantics>(connectDestination).properties.label,
-      'Connect',
+      'Home',
     );
     expect(
       tester.widget<Semantics>(connectDestination).properties.selected,

@@ -6,6 +6,7 @@ import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/store.dart';
@@ -34,7 +35,9 @@ class FreedoomNodesService {
     FreedoomPingRunner? ping,
     FreedoomCoreClient? core,
     void Function(int bytes)? onTraffic,
-  }) : _core = core ?? FreedoomCoreClient(),
+    FreedoomProbeUrls? urls,
+  }) : _urls = urls ?? FreedoomProbeUrls.shared,
+       _core = core ?? FreedoomCoreClient(),
        _onTraffic = onTraffic ?? _countTraffic,
        _xray = xray ?? _storedXray,
        _settings = settings ?? _storedSettings,
@@ -48,6 +51,23 @@ class FreedoomNodesService {
   final FreedoomCoreClient _core;
   final FreedoomPingRunner _ping;
   final void Function(int bytes) _onTraffic;
+  final FreedoomProbeUrls _urls;
+
+  static int _foreground = 0;
+
+  /// A check the person started (the servers screen) is running: the
+  /// background checks stand aside, they share one Xray lock with it.
+  static bool get foregroundBusy => _foreground > 0;
+
+  /// Runs [check] as a check the person waits for.
+  static Future<T> foreground<T>(Future<T> Function() check) async {
+    _foreground++;
+    try {
+      return await check();
+    } finally {
+      _foreground--;
+    }
+  }
 
   /// Step 1 costs about 5 KB per node for 3 samples (plan п. 7.4).
   static const stepOneBytesPerSample = 1700;
@@ -119,24 +139,33 @@ class FreedoomNodesService {
   ];
 
   /// Step 1: median latency per node name (best of nodes sharing a name);
-  /// `null` = no answer.
-  Future<Map<String, int?>> quickTest() async {
+  /// `null` = no answer. Batch by batch (5 nodes, all samples), so
+  /// [onProgress] shows results while the check runs; [isCancelled] stops
+  /// between batches.
+  Future<Map<String, int?>> quickTest({
+    void Function(Map<String, int?> delays)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
     final settings = await _settings();
     final probes = await _probes();
     if (probes.isEmpty) return {};
-    Map<String, int?> result = {for (final p in probes) p.name: null};
-    for (final url in settings.pingUrls) {
-      final samples = {for (final p in probes) p: <int?>[]};
-      for (var round = 0; round < settings.pingSamples; round++) {
-        for (
-          var start = 0;
-          start < probes.length;
-          start += PingBatchRunner.maxBatchSize
-        ) {
-          final batch = probes
-              .skip(start)
-              .take(PingBatchRunner.maxBatchSize)
-              .toList();
+    final result = <String, int?>{};
+    var confirmed = false;
+    for (
+      var start = 0;
+      start < probes.length;
+      start += PingBatchRunner.maxBatchSize
+    ) {
+      if (isCancelled?.call() ?? false) break;
+      final batch = probes
+          .skip(start)
+          .take(PingBatchRunner.maxBatchSize)
+          .toList();
+      var delays = <_Probe, int?>{};
+      for (final url in _urls.order(settings.pingUrls, ping: true)) {
+        if (confirmed && url != _urls.ping) continue;
+        final samples = {for (final p in batch) p: <int?>[]};
+        for (var round = 0; round < settings.pingSamples; round++) {
           final answers = await _ping(
             [
               for (final p in batch)
@@ -156,42 +185,64 @@ class FreedoomNodesService {
             );
           }
         }
+        _onTraffic(batch.length * settings.pingSamples * stepOneBytesPerSample);
+        delays = {for (final p in batch) p: medianDelay(samples[p]!)};
+        // An address that answers through no node is the address's fault:
+        // the next one is tried. Once one answered in this check, silence
+        // is the nodes' fault.
+        if (delays.values.any((delay) => delay != null)) {
+          confirmed = true;
+          _urls.ping = url;
+          break;
+        }
+        if (confirmed) break;
       }
-      result = {};
-      for (final p in probes) {
-        final delay = medianDelay(samples[p]!);
+      for (final p in batch) {
+        final delay = delays[p];
         final previous = result[p.name];
         if (!result.containsKey(p.name) ||
             (delay != null && (previous == null || delay < previous))) {
           result[p.name] = delay;
         }
       }
-      _onTraffic(probes.length * settings.pingSamples * stepOneBytesPerSample);
-      // An address that answers through no node is the address's fault.
-      if (result.values.any((delay) => delay != null)) break;
+      onProgress?.call(Map.unmodifiable(result));
     }
     return result;
   }
 
   /// Step 2 for [names] (all nodes when `null`), one node at a time.
-  /// Nodes sharing a name report their best working result.
+  /// Nodes sharing a name report their best working result. [onStart]
+  /// names the node being measured; [isCancelled] stops between nodes.
   Future<Map<String, FreedoomProbeResult>> speedTest({
     Iterable<String>? names,
     bool retry = false,
     void Function(String name, FreedoomProbeResult result)? onResult,
+    void Function(String name)? onStart,
+    bool Function()? isCancelled,
   }) async {
     final settings = await _settings();
     final wanted = names?.toSet();
+    final order = wanted?.toList();
     final probes = [
       for (final p in await _probes())
         if (wanted == null || wanted.contains(p.name)) p,
     ];
+    if (order != null) {
+      // In the order asked (the best first).
+      probes.sort(
+        (a, b) => order.indexOf(a.name).compareTo(order.indexOf(b.name)),
+      );
+    }
     final bytes = retry ? settings.retryBytes : settings.downloadBytes;
-    var result = <String, FreedoomProbeResult>{};
-    for (final url in settings.downloadUrls) {
-      result = {};
-      for (final p in probes) {
-        final probe = await _core.probeDownload(
+    final result = <String, FreedoomProbeResult>{};
+    var confirmed = false;
+    for (final p in probes) {
+      if (isCancelled?.call() ?? false) break;
+      onStart?.call(p.name);
+      FreedoomProbeResult? probe;
+      for (final url in _urls.order(settings.downloadUrls, ping: false)) {
+        if (confirmed && url != _urls.download) continue;
+        probe = await _core.probeDownload(
           xrayJson: p.xrayJson,
           outboundTag: p.tag,
           url: FreedoomProbeSettings.downloadUrl(url, bytes),
@@ -199,17 +250,50 @@ class FreedoomNodesService {
           settings: settings,
         );
         _onTraffic(probe.bytes);
-        final previous = result[p.name];
-        if (previous == null ||
-            (probe.works && (!previous.works || probe.kbps > previous.kbps))) {
-          result[p.name] = probe;
-          onResult?.call(p.name, probe);
+        // Not one byte: the address may be at fault, try the next one,
+        // until one address has given data in this check.
+        if (!probe.noData) {
+          confirmed = true;
+          _urls.download = url;
+          break;
         }
+        if (confirmed) break;
       }
-      // Not one byte through any node: try the next test address.
-      if (result.values.any((probe) => !probe.noData)) break;
+      if (probe == null) continue;
+      final previous = result[p.name];
+      if (previous == null ||
+          (probe.works && (!previous.works || probe.kbps > previous.kbps))) {
+        result[p.name] = probe;
+        onResult?.call(p.name, probe);
+      }
     }
     return result;
+  }
+}
+
+/// Test addresses that answered last (process memory): later checks start
+/// with them instead of waiting for a dead address to time out first. The
+/// test build has no backend, so its own `/speedtest` addresses go last.
+class FreedoomProbeUrls {
+  String? ping;
+  String? download;
+
+  static final shared = FreedoomProbeUrls();
+
+  List<String> order(List<String> urls, {required bool ping}) {
+    final known = ping ? this.ping : download;
+    final list = [...urls];
+    if (freedoomTestBuild) {
+      final ours = [
+        for (final url in list)
+          if (url.contains('freedoomnetwork.org')) url,
+      ];
+      list
+        ..removeWhere(ours.contains)
+        ..addAll(ours);
+    }
+    if (known != null && list.remove(known)) list.insert(0, known);
+    return list;
   }
 }
 

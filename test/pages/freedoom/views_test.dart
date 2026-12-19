@@ -233,7 +233,8 @@ void main() {
               ),
             },
           ),
-          onRefresh: _noop,
+          onPing: _noop,
+          onPingAndSpeed: _noop,
           onSelect: selected.add,
         ),
       ),
@@ -250,7 +251,7 @@ void main() {
       'Москва',
       'Хельсинки',
     ]);
-    expect(find.text('Быстрый · 90 мс · 31.2 Мбит/с'), findsOneWidget);
+    expect(find.text('Быстрый · 90 мс · 3.9 МБ/с'), findsOneWidget);
     expect(find.text('Средний · 500 мс · по пингу'), findsOneWidget);
     expect(find.text('Ограничен · 40 мс · обрезается'), findsOneWidget);
     expect(find.text('Недоступен'), findsOneWidget);
@@ -259,12 +260,103 @@ void main() {
     expect(selected, ['Берлин', null]);
   });
 
+  testWidgets('servers: checks at the top, progress, the node in use', (
+    tester,
+  ) async {
+    var pings = 0;
+    var full = 0;
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            measuring: true,
+            names: ['A', 'B', 'C'],
+            delays: {'A': 50, 'B': 70},
+            speedNode: 'A',
+            active: 'B',
+          ),
+          onPing: () => pings++,
+          onPingAndSpeed: () => full++,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('Замер скорости: A'), findsOneWidget);
+    expect(find.textContaining('скорость…'), findsOneWidget);
+    expect(find.textContaining('сейчас используется'), findsOneWidget);
+    expect(find.text('Автоматически'), findsOneWidget);
+    expect(find.textContaining('Сейчас используется: B'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('freedoom-server-active-B')),
+      findsOneWidget,
+    );
+    final buttons = tester.getTopLeft(
+      find.byKey(const ValueKey('freedoom-servers-ping')),
+    );
+    final auto = tester.getTopLeft(
+      find.byKey(const ValueKey('freedoom-server-auto')),
+    );
+    expect(buttons.dy, lessThan(auto.dy));
+    // Busy: the buttons wait for the check to end.
+    await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
+    expect(pings, 0);
+
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            measuring: true,
+            pinging: true,
+            names: ['A', 'B', 'C'],
+            delays: {'A': 50},
+          ),
+          onPing: () => pings++,
+          onPingAndSpeed: () => full++,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    expect(find.text('Проверяем пинг: 1 из 3'), findsOneWidget);
+    expect(find.text('пинг…'), findsNWidgets(2));
+
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            names: ['A'],
+          ),
+          onPing: () => pings++,
+          onPingAndSpeed: () => full++,
+          onSelect: (_) {},
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
+    await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping-speed')));
+    expect((pings, full), (1, 1));
+  });
+
+  test('speed is shown in bytes per second', () async {
+    final l = await AppLocalizations.delegate.load(const Locale('ru'));
+    expect(FreedoomServersView.speed(l, 4), '500 Б/с');
+    expect(FreedoomServersView.speed(l, 3360), '420 КБ/с');
+    expect(FreedoomServersView.speed(l, 31234), '3.9 МБ/с');
+    expect(FreedoomServersView.speed(l, 9600000), '1.2 ГБ/с');
+  });
+
   testWidgets('servers without a configuration explain why', (tester) async {
     await tester.pumpWidget(
       _app(
         FreedoomServersView(
           state: const FreedoomServersState(loaded: true),
-          onRefresh: _noop,
+          onPing: _noop,
+          onPingAndSpeed: _noop,
           onSelect: (_) {},
         ),
       ),
@@ -289,7 +381,8 @@ void main() {
               'B': FreedoomNodeRecord(score: 0.7),
             },
           ),
-          onRefresh: _noop,
+          onPing: _noop,
+          onPingAndSpeed: _noop,
           onSelect: (_) {},
         ),
       ),
@@ -311,7 +404,8 @@ void main() {
             names: ['Москва', 'Берлин', 'Рига'],
             groups: {'Москва': 'ru', 'Берлин': 'foreign', 'Рига': 'foreign'},
           ),
-          onRefresh: _noop,
+          onPing: _noop,
+          onPingAndSpeed: _noop,
           onSelect: (_) {},
         ),
       ),
@@ -334,7 +428,8 @@ void main() {
             names: ['Берлин'],
             groups: {'Берлин': 'foreign'},
           ),
-          onRefresh: _noop,
+          onPing: _noop,
+          onPingAndSpeed: _noop,
           onSelect: (_) {},
         ),
       ),
