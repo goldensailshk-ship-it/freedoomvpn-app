@@ -8,7 +8,8 @@ import android.os.IBinder
 import android.os.Parcel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import net.yuandev.onexray.pigeon.VpnStatus
@@ -39,19 +40,22 @@ class VpnStatusConnection(
             val status = if (it == VpnStatus.CONNECTED) VpnStatus.CONNECTING else VpnStatus.DISCONNECTING
             return@withContext status to null
         }
-        val guessed = service == null
-        if (guessed && !VpnController.readVpnRunning(context)) {
+        if (service == null && !VpnController.readVpnRunning(context)) {
             return@withContext VpnStatus.DISCONNECTED to null
         }
         val binder = try {
             bind()
-        } catch (timeout: TimeoutCancellationException) {
-            // FreedoomVPN: the tun interface was only guessed to be ours by its
-            // address, and other VPN apps (Clash/Mihomo-based ones, Happ…) use
-            // the same 198.18.0.1. Our service did not answer, so it is not
-            // running: report disconnected instead of failing the App launch.
-            if (guessed) return@withContext VpnStatus.DISCONNECTED to null
-            throw timeout
+        } catch (stopped: CancellationException) {
+            // A cancelled read (the App closing) still ends here.
+            if (!isActive) throw stopped
+            // FreedoomVPN: our service did not answer, so it is not running.
+            // The tun interface was only taken for ours by its address, and
+            // other VPN apps (Clash/Mihomo-based ones, Happ…) use the same
+            // 198.18.0.1. A read reports disconnected instead of failing the
+            // App launch. This also covers a second read that joined the
+            // first one's pending bind (the launch reads twice at once): it
+            // times out too, or is cancelled when the first one gives up.
+            return@withContext VpnStatus.DISCONNECTED to null
         }
         val (status, startRequestId) = withContext(Dispatchers.IO) {
             val request = Parcel.obtain()
