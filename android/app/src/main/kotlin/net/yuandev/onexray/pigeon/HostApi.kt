@@ -96,10 +96,20 @@ class AppHostApi(
                     sessionId = probeSessionId(sessionId),
                 )))
             } catch (error: Exception) {
-                VpnController.lastError = error.message ?: error.toString()
+                // FreedoomVPN: where the status read failed, for the test run
+                // (the message is shown only when the App cannot start).
+                VpnController.lastError = describe("readVpnStatus", error)
                 callback(Result.success(commandFailed(queryPermissionNow())))
             }
         }
+    }
+
+    private fun describe(operation: String, error: Throwable): String {
+        val frames = error.stackTrace
+            .filter { it.className.startsWith("net.yuandev") }
+            .take(6)
+            .joinToString("\n") { "  ${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        return "${error.message ?: error}\n[$operation · ${error.javaClass.simpleName}]\n$frames"
     }
 
     override fun startVpn(callback: (Result<NativeVpnCommandResult>) -> Unit) {

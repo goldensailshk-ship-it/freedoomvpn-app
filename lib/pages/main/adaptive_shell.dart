@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/pages/freedoom/mode/question.dart';
 import 'package:onexray/service/freedoom/country_service.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -282,6 +283,13 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                         snapshot.error,
                       ),
                     ),
+                    // FreedoomVPN Test only: where the start failed.
+                    if (freedoomTestBuild)
+                      SelectableText(
+                        '\n${snapshot.error.runtimeType}: ${snapshot.error}\n'
+                        '${snapshot.stackTrace.toString().split('\n').take(12).join('\n')}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     const SizedBox(height: 16),
                     FilledButton(
                       key: const ValueKey('service-initialization-retry'),
