@@ -164,6 +164,10 @@ abstract class FreedoomUpdateHostApi {
 @HostApi()
 abstract class FreedoomDeviceHostApi {
   FreedoomDeviceInfo read();
+
+  /// Opens the Android VPN settings (to turn off another app's always-on
+  /// VPN). Returns whether the settings screen opened.
+  bool openVpnSettings();
 }
 
 /// Current underlying network for per-network node history: `kind` is

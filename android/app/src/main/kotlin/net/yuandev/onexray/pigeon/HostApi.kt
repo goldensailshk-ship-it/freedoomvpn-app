@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.VpnService
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import libXray.LibXray
+import net.yuandev.onexray.freedoom.AlwaysOnVpn
 import net.yuandev.onexray.vpn.VpnController
 import net.yuandev.onexray.vpn.VpnStatusConnection
 import java.io.ByteArrayOutputStream
@@ -38,7 +40,13 @@ class AppHostApi(
             if (it.resultCode == RESULT_OK) {
                 callback?.invoke(queryPermissionNow())
             } else {
-                callback?.invoke(androidPermissionDenied())
+                // FreedoomVPN: a refusal nobody could have made by hand means
+                // another app is the always-on VPN; the App asks the user to
+                // turn that setting off instead of reporting a plain denial.
+                val elapsed = SystemClock.elapsedRealtime() - permissionLaunchedAt
+                val alwaysOn = AlwaysOnVpn.blocksAfterRefusal(context, elapsed)
+                XLog.d("AppHostApi: VPN permission refused after ${elapsed}ms alwaysOn=$alwaysOn")
+                callback?.invoke(androidPermissionDenied(if (alwaysOn) AlwaysOnVpn.MESSAGE else null))
                 onVpnStatusChanged(false)
             }
         }
@@ -75,6 +83,7 @@ class AppHostApi(
     }
 
     private var permissionCallback: ((PlatformPermissionResult) -> Unit)? = null
+    private var permissionLaunchedAt = 0L
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val invokeMutex = Mutex()
@@ -194,6 +203,7 @@ class AppHostApi(
                 callback(Result.success(result))
             }
             activity.runOnUiThread {
+                permissionLaunchedAt = SystemClock.elapsedRealtime()
                 prepareResult.launch(prepare)
             }
         }
@@ -320,10 +330,10 @@ class AppHostApi(
             message = VpnController.lastError,
         )
 
-    private fun androidPermissionDenied() = PlatformPermissionResult(
+    private fun androidPermissionDenied(message: String? = null) = PlatformPermissionResult(
         PlatformPermissionKind.ANDROID_VPN,
         PlatformPermissionState.DENIED,
-        null,
+        message,
     )
 
     // Start request IDs use elapsed realtime and can repeat across device boots.

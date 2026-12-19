@@ -145,4 +145,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('only the host always-on refusal opens the Always-on VPN dialog', () {
+    PlatformPermissionResult result(
+      PlatformPermissionState state, [
+      String? message,
+    ]) => PlatformPermissionResult(
+      kind: PlatformPermissionKind.androidVpn,
+      state: state,
+      message: message,
+    );
+    expect(
+      isAlwaysOnVpnBlock(
+        result(PlatformPermissionState.denied, alwaysOnVpnMessage),
+      ),
+      isTrue,
+    );
+    expect(isAlwaysOnVpnBlock(result(PlatformPermissionState.denied)), isFalse);
+    expect(
+      isAlwaysOnVpnBlock(
+        result(PlatformPermissionState.notDetermined, alwaysOnVpnMessage),
+      ),
+      isFalse,
+    );
+    expect(isAlwaysOnVpnBlock(null), isFalse);
+  });
 }

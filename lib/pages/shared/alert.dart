@@ -75,6 +75,67 @@ class ContextAlert {
     }
   }
 
+  /// A setting outside the App blocks the action: [settingsLabel] opens the
+  /// settings and keeps the dialog, [retryLabel] closes it and returns `true`.
+  /// Dismissing the dialog returns `false`.
+  static Future<bool> showSettingsRetryDialog(
+    BuildContext context, {
+    required String title,
+    required String message,
+    required String settingsLabel,
+    required String retryLabel,
+    required Future<bool> Function() openSettings,
+  }) async {
+    final retry = await _showDialog<bool>(
+      context: context,
+      variant: ShadDialogVariant.alert,
+      builder: (ctx) => ShadDialog.alert(
+        title: _dialogTitle(ctx, icon: LucideIcons.shieldAlert, title: title),
+        description: _dialogDescription(ctx, message),
+        backgroundColor: _dialogBackground(ctx),
+        closeIcon: const SizedBox.shrink(),
+        constraints: _dialogConstraints(ctx),
+        padding: const EdgeInsets.all(24),
+        gap: 8,
+        removeBorderRadiusWhenTiny: true,
+        titleTextAlign: TextAlign.start,
+        descriptionTextAlign: TextAlign.start,
+        scrollable: false,
+        useSafeArea: false,
+        actionsAxis: Axis.vertical,
+        actions: [
+          _dialogAction(
+            ctx,
+            settingsLabel,
+            () async {
+              Object failure = 'The system settings page could not be opened.';
+              try {
+                if (await openSettings()) return;
+              } catch (error) {
+                failure = error;
+              }
+              if (ctx.mounted) {
+                showToast(
+                  ctx,
+                  appFailureMessage(AppLocalizations.of(ctx)!, failure),
+                );
+              }
+            },
+            outline: true,
+            expanded: true,
+          ),
+          _dialogAction(
+            ctx,
+            retryLabel,
+            () => Navigator.of(ctx).pop(true),
+            expanded: true,
+          ),
+        ],
+      ),
+    );
+    return retry ?? false;
+  }
+
   static Future<bool> showConfirmDialog(
     BuildContext context, {
     required String title,

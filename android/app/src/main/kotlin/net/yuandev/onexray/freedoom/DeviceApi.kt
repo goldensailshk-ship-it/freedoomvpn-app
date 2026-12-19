@@ -1,7 +1,9 @@
 package net.yuandev.onexray.freedoom
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import net.yuandev.onexray.pigeon.FreedoomDeviceHostApi
@@ -30,5 +32,14 @@ class FreedoomDeviceApi(private val context: Context) : FreedoomDeviceHostApi {
             osVersion = Build.VERSION.RELEASE.orEmpty(),
             abi = Build.SUPPORTED_ABIS.firstOrNull(),
         )
+    }
+
+    override fun openVpnSettings(): Boolean = try {
+        context.startActivity(
+            Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
     }
 }

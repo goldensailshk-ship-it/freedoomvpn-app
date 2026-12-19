@@ -83,6 +83,9 @@ abstract final class FreedoomSubscriptionSource {
 
   static bool _reuseStored = false;
 
+  /// How long [sync] waits for the source to become the App's selection.
+  static const selectWait = Duration(seconds: 10);
+
   /// Fetches and verifies the configuration for the current session, or
   /// reuses the last verified one when only the node choice changed.
   static Future<FreedoomSourceContent> load() async {
@@ -255,7 +258,21 @@ abstract final class FreedoomSubscriptionSource {
         FreedoomConstants.subscriptionSourceUrl,
       );
       if (source != null) {
-        await (select ?? selectSource)(source.id);
+        // The selection waits in the connection queue behind any command
+        // in progress (for example a VPN permission prompt while another VPN
+        // app holds the tunnel). It stays queued, so a later Connect still
+        // runs after it; the login step itself does not wait for it.
+        final selecting = (select ?? selectSource)(source.id);
+        try {
+          await selecting.timeout(selectWait);
+        } on TimeoutException {
+          trace('select_queued');
+          unawaited(
+            selecting.catchError((Object error) {
+              trace('select_failed', {'error': '$error'});
+            }),
+          );
+        }
       }
       trace('selected');
       return;
