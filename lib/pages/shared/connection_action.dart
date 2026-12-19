@@ -11,6 +11,15 @@ import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/shared/failure.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Message of a VPN permission refused because another app is the always-on
+/// VPN (set by the Android host, `AlwaysOnVpn.MESSAGE`).
+const alwaysOnVpnMessage = 'freedoom:always_on_vpn';
+
+bool isAlwaysOnVpnBlock(PlatformPermissionResult? permission) =>
+    permission?.kind == PlatformPermissionKind.androidVpn &&
+    permission?.state == PlatformPermissionState.denied &&
+    permission?.message == alwaysOnVpnMessage;
+
 Future<bool> runConnectionAction(
   BuildContext context,
   ConnectionCoordinator coordinator,
@@ -31,6 +40,21 @@ Future<bool> runConnectionAction(
           ? error.permission
           : null;
       if (connectionFailureReason(error) == 'permissionRequired' &&
+          isAlwaysOnVpnBlock(permission)) {
+        // FreedoomVPN: another app is the always-on VPN, so Android does not
+        // let FreedoomVPN take the tunnel over as it does otherwise.
+        final retry = await ContextAlert.showSettingsRetryDialog(
+          context,
+          title: l.fvAlwaysOnTitle,
+          message: l.fvAlwaysOnText,
+          settingsLabel: l.fvAlwaysOnOpenSettings,
+          retryLabel: l.fvAlwaysOnRetry,
+          openSettings: FreedoomDeviceHostApi().openVpnSettings,
+        );
+        if (retry && context.mounted) {
+          return runConnectionAction(context, coordinator, action);
+        }
+      } else if (connectionFailureReason(error) == 'permissionRequired' &&
           permission?.kind == PlatformPermissionKind.macosSystemExtension &&
           permission?.state != PlatformPermissionState.failed) {
         await ContextAlert.showPermissionDialog(

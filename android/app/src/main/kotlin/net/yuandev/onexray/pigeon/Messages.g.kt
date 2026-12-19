@@ -1566,6 +1566,11 @@ interface FreedoomUpdateHostApi {
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface FreedoomDeviceHostApi {
   fun read(): FreedoomDeviceInfo
+  /**
+   * Opens the Android VPN settings (to turn off another app's always-on
+   * VPN). Returns whether the settings screen opened.
+   */
+  fun openVpnSettings(): Boolean
 
   companion object {
     /** The codec used by FreedoomDeviceHostApi. */
@@ -1582,6 +1587,21 @@ interface FreedoomDeviceHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.read())
+            } catch (exception: Throwable) {
+              MessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.openVpnSettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.openVpnSettings())
             } catch (exception: Throwable) {
               MessagesPigeonUtils.wrapError(exception)
             }

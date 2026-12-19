@@ -1374,6 +1374,9 @@ class FreedoomUpdateHostApiSetup {
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol FreedoomDeviceHostApi {
   func read() throws -> FreedoomDeviceInfo
+  /// Opens the Android VPN settings (to turn off another app's always-on
+  /// VPN). Returns whether the settings screen opened.
+  func openVpnSettings() throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -1394,6 +1397,21 @@ class FreedoomDeviceHostApiSetup {
       }
     } else {
       readChannel.setMessageHandler(nil)
+    }
+    /// Opens the Android VPN settings (to turn off another app's always-on
+    /// VPN). Returns whether the settings screen opened.
+    let openVpnSettingsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.openVpnSettings\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openVpnSettingsChannel.setMessageHandler { _, reply in
+        do {
+          let result = try api.openVpnSettings()
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openVpnSettingsChannel.setMessageHandler(nil)
     }
   }
 }

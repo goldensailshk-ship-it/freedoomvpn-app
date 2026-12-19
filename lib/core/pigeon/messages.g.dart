@@ -1455,6 +1455,26 @@ class FreedoomDeviceHostApi {
     );
     return pigeonVar_replyValue! as FreedoomDeviceInfo;
   }
+
+  /// Opens the Android VPN settings (to turn off another app's always-on
+  /// VPN). Returns whether the settings screen opened.
+  Future<bool> openVpnSettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.onexray.FreedoomDeviceHostApi.openVpnSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
 }
 
 class FreedoomNetworkHostApi {
