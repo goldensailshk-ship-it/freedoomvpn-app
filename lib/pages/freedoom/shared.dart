@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -23,6 +25,9 @@ abstract final class FreedoomPath {
 String freedoomErrorText(AppLocalizations l, Object error) => switch (error) {
   FreedoomApiException(:final message) when message.isNotEmpty => message,
   FreedoomUnreachableException() => l.fvErrorUnreachable,
+  // A step that ran out of time: usually no network, or another VPN app
+  // still switching tunnels.
+  TimeoutException() when !freedoomTestBuild => l.fvErrorUnreachable,
   ForeignLinkException() => l.fvForeignLink,
   ConfigRejectedException() => l.fvErrorConfig,
   SessionExpiredException() => l.fvSessionExpired,

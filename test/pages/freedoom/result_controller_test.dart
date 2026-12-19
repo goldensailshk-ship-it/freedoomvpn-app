@@ -14,6 +14,11 @@ class _Session extends Fake implements FreedoomSessionService {
   Future<AppRemoteConfig> remoteConfig() async => throw Exception('offline');
 }
 
+class _HangingSession extends _Session {
+  @override
+  Future<FreedoomSession> load() => Completer<FreedoomSession>().future;
+}
+
 void main() {
   test('a failed sync ends the wait and shows the error', () async {
     final controller = ResultController(
@@ -34,7 +39,21 @@ void main() {
         syncSource: () => Completer<void>().future,
       );
       unawaited(controller.proceed());
-      async.elapse(ResultController.syncTimeout + const Duration(seconds: 1));
+      async.elapse(ResultController.stepTimeout + const Duration(seconds: 1));
+      expect(controller.state.busy, isFalse);
+      expect(controller.state.error, isA<TimeoutException>());
+      unawaited(controller.close());
+    });
+  });
+
+  test('a session read that never ends times out too', () {
+    fakeAsync((async) {
+      final controller = ResultController(
+        _HangingSession(),
+        syncSource: () async {},
+      );
+      unawaited(controller.proceed());
+      async.elapse(ResultController.stepTimeout + const Duration(seconds: 1));
       expect(controller.state.busy, isFalse);
       expect(controller.state.error, isA<TimeoutException>());
       unawaited(controller.close());

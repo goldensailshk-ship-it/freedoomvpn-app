@@ -80,19 +80,10 @@ class ResultController extends PageCubit<ResultState> {
   Future<void> proceed() async {
     emit(state.copyWith(busy: true));
     try {
-      final current = await session.load();
-      if (current.scope == TokenScope.account) {
-        final info = await session.subscription();
-        if (info.links.length > 1) {
-          emit(state.copyWith(next: ResultChooseLink(info.links)));
-          return;
-        }
-        if (info.links.length == 1) {
-          await session.chooseLink(info.links.single.number);
-        }
-      }
-      await syncSource().timeout(syncTimeout);
-      emit(state.copyWith(busy: false, next: const ResultToConnect()));
+      // The whole step has one deadline: with another VPN app switching
+      // tunnels, a request can stall without an error on any one route.
+      final next = await _resolve().timeout(stepTimeout);
+      emit(state.copyWith(busy: false, next: next));
     } on Object catch (error, stack) {
       // Any failure, not only exceptions, ends the wait: the button comes
       // back with the error under it, so the step can be retried.
@@ -108,9 +99,24 @@ class ResultController extends PageCubit<ResultState> {
     }
   }
 
-  /// Saving the configuration as profiles must not keep the screen waiting
-  /// forever.
-  static const syncTimeout = Duration(minutes: 2);
+  Future<ResultNext> _resolve() async {
+    final current = await session.load();
+    if (current.scope == TokenScope.account) {
+      final info = await session.subscription();
+      if (info.links.length > 1) {
+        return ResultChooseLink(info.links);
+      }
+      if (info.links.length == 1) {
+        await session.chooseLink(info.links.single.number);
+      }
+    }
+    await syncSource();
+    return const ResultToConnect();
+  }
+
+  /// The «Продолжить» step never keeps the screen waiting longer than this:
+  /// after it the button comes back with an error and can be retried.
+  static const stepTimeout = Duration(seconds: 45);
 }
 
 /// Bot address from the remote config; `null` when unknown.
