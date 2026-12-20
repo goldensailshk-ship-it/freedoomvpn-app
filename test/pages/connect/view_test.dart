@@ -41,6 +41,7 @@ void main() {
     bool expert = false,
     String? runningPath,
     String? locationHealth,
+    String? sessionName,
     String? fallbackMessage,
     bool methodEnabled = true,
     VoidCallback? onMethod,
@@ -63,6 +64,7 @@ void main() {
     location: 'Automatic selection',
     runningPath: runningPath,
     locationHealth: locationHealth,
+    sessionName: sessionName,
     fallbackMessage: fallbackMessage,
     method: method,
     methodDetail: methodDetail,
@@ -481,6 +483,28 @@ void main() {
       },
     );
   }
+
+  testWidgets('FreedoomVPN: the session shows the node in use', (tester) async {
+    await tester.pumpWidget(
+      app(
+        screen(
+          view: ConnectionView(
+            phase: ConnectionPhase.connected,
+            runtime: _runtime(rawName: 'Old row'),
+          ),
+          sessionName: 'UK_2_REALITY',
+        ),
+      ),
+    );
+    await tester.pump();
+    final runtime = find.byKey(const ValueKey('connection-session-runtime'));
+    expect(
+      find.descendant(of: runtime, matching: find.text('UK_2_REALITY')),
+      findsOneWidget,
+    );
+    expect(find.text('Old row'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('runtime placeholder hides stale or missing session metadata', (
     tester,

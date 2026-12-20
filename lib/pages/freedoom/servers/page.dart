@@ -385,8 +385,14 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       _emit(state.copyWith(loaded: true, traffic: await _readTraffic()));
       await _keepManual(choice);
       unawaited(_readActive().catchError((Object _) => null));
-      if (_autoCheck && state.names.isNotEmpty && !_check.isFresh) {
-        await _check.ping();
+      // «Ручной выбор»: checks only by «Пинг» / «Пинг и скорость» and when
+      // the App opens (owner, 21.12.2026). «Автовыбор» shows its background
+      // checks; without fresh ones, one quick ping.
+      if (_autoCheck &&
+          state.automatic &&
+          state.names.isNotEmpty &&
+          !_check.isFresh) {
+        await _check.pingOnly();
       }
     } on Exception catch (error) {
       _emit(state.copyWith(loaded: true, error: () => error));
@@ -573,6 +579,12 @@ class FreedoomServersView extends StatelessWidget {
               ),
             ],
             selected: {state.automatic},
+            // The chosen side in the accent colour (trial run 21.12.2026:
+            // the dark side read as the chosen one).
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: Theme.of(context).colorScheme.primary,
+              selectedForegroundColor: Theme.of(context).colorScheme.onPrimary,
+            ),
             onSelectionChanged: enabled
                 ? (value) => onAutomatic(value.single)
                 : null,
@@ -884,7 +896,10 @@ class _Checks extends StatelessWidget {
                 key: const ValueKey('freedoom-servers-ping'),
                 onPressed: busy ? null : onPing,
                 icon: const Icon(LucideIcons.activity),
-                label: Text(l.fvServersPing),
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(l.fvServersPing, maxLines: 1),
+                ),
               ),
             ),
             if (state.canTestSpeed) ...[
@@ -894,7 +909,10 @@ class _Checks extends StatelessWidget {
                   key: const ValueKey('freedoom-servers-ping-speed'),
                   onPressed: busy ? null : onPingAndSpeed,
                   icon: const Icon(LucideIcons.gauge),
-                  label: Text(l.fvServersPingSpeed),
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(l.fvServersPingSpeed, maxLines: 1),
+                  ),
                 ),
               ),
             ],

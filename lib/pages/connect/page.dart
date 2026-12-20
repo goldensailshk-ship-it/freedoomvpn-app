@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:onexray/service/freedoom/mode_service.dart';
+import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/connect/settings.dart';
@@ -75,63 +77,89 @@ class _ConnectPageState extends State<ConnectPage> {
                 children: [
                   const FreedoomModeSwitch(),
                   Expanded(
-                    child: ConnectView(
-                      view: state.connectionView,
-                      showCaptureMode:
-                          connectionPlatform == ConnectionPlatform.macos ||
-                          connectionPlatform == ConnectionPlatform.windows ||
-                          connectionPlatform == ConnectionPlatform.linux,
-                      proxyMode: state.configuration.policy.usesProxy(
-                        connectionPlatform,
-                      ),
-                      proxyPort: state.configuration.policy.proxyPort,
-                      trafficBuilder: (desktop) =>
-                          BlocSelector<
-                            ConnectController,
-                            ConnectPageState,
-                            ConnectionView
-                          >(
-                            selector: (state) => state.connectionView,
-                            builder: (context, view) =>
-                                TrafficReadout(view: view, desktop: desktop),
+                    child: ListenableBuilder(
+                      // One source for «which server now» on «Главная» and
+                      // «Серверы» (trial run 21.12.2026).
+                      listenable: Listenable.merge([
+                        FreedoomAutoSwitchService.instance.active,
+                        FreedoomModeService.instance.state,
+                      ]),
+                      builder: (context, _) {
+                        final active =
+                            FreedoomAutoSwitchService.instance.active.value;
+                        final manual =
+                            FreedoomModeService.instance.state.value.node;
+                        final modeLabel = manual == null
+                            ? l.fvServersAuto
+                            : l.fvServersManual;
+                        return ConnectView(
+                          view: state.connectionView,
+                          showCaptureMode:
+                              connectionPlatform == ConnectionPlatform.macos ||
+                              connectionPlatform ==
+                                  ConnectionPlatform.windows ||
+                              connectionPlatform == ConnectionPlatform.linux,
+                          proxyMode: state.configuration.policy.usesProxy(
+                            connectionPlatform,
                           ),
-                      hasServers: state.servers.isNotEmpty,
-                      expert: state.configuration.connection.expert,
-                      raws: state.raws,
-                      pendingChange: state.pendingChange,
-                      activeRawId: state.configuration.connection.expert
-                          ? state.configuration.connection.rawId
-                          : null,
-                      location: controller.selectionTitle(l),
-                      targetKind: controller.selectionKindLabel(l),
-                      runningPath: controller.runningRoute?.path,
-                      fallbackMessage: controller.fallbackMessage(l),
-                      locationDetail: controller.selectionDetail(l),
-                      locationHealth: controller.selectionHealth(l),
-                      method: controller.homeMethodTitle(l),
-                      methodDetail:
-                          state.configuration.connection.expert ||
-                              controller.providerConfiguration ||
-                              state.configuration.connection.trafficMode ==
-                                  TrafficMode.custom
-                          ? controller.methodDescription(l)
-                          : null,
-                      methodEnabled:
-                          !state.configuration.connection.expert &&
-                          !controller.providerConfiguration,
-                      onConnection: () => controller.connectionAction(context),
-                      onAddServers: () => controller.addServers(context),
-                      // FreedoomVPN: own server screen (automatic or one node).
-                      onServer: () => context.push(FreedoomPath.servers),
-                      // FreedoomVPN: hidden OneXray function — the panel's
-                      // groups are chosen automatically or on the servers
-                      // screen (core/freedoom/features.dart).
-                      providerConfigurationCount: freedoomOneXrayExtras
-                          ? state.catalog.providerConfigurations.length
-                          : 0,
-                      onProviderConfigurations: () =>
-                          controller.chooseProviderConfigurations(context),
-                      onMethod: () => controller.chooseTrafficMethod(context),
+                          proxyPort: state.configuration.policy.proxyPort,
+                          trafficBuilder: (desktop) =>
+                              BlocSelector<
+                                ConnectController,
+                                ConnectPageState,
+                                ConnectionView
+                              >(
+                                selector: (state) => state.connectionView,
+                                builder: (context, view) => TrafficReadout(
+                                  view: view,
+                                  desktop: desktop,
+                                ),
+                              ),
+                          hasServers: state.servers.isNotEmpty,
+                          expert: state.configuration.connection.expert,
+                          raws: state.raws,
+                          pendingChange: state.pendingChange,
+                          activeRawId: state.configuration.connection.expert
+                              ? state.configuration.connection.rawId
+                              : null,
+                          // FreedoomVPN: «Автовыбор» / «Ручной выбор» and the
+                          // server, not OneXray's selection scope.
+                          location:
+                              active ?? manual ?? controller.selectionTitle(l),
+                          targetKind: modeLabel,
+                          runningPath: controller.runningRoute?.path,
+                          fallbackMessage: controller.fallbackMessage(l),
+                          locationDetail: null,
+                          locationHealth: modeLabel,
+                          sessionName: active,
+                          method: controller.homeMethodTitle(l),
+                          methodDetail:
+                              state.configuration.connection.expert ||
+                                  controller.providerConfiguration ||
+                                  state.configuration.connection.trafficMode ==
+                                      TrafficMode.custom
+                              ? controller.methodDescription(l)
+                              : null,
+                          methodEnabled:
+                              !state.configuration.connection.expert &&
+                              !controller.providerConfiguration,
+                          onConnection: () =>
+                              controller.connectionAction(context),
+                          onAddServers: () => controller.addServers(context),
+                          // FreedoomVPN: own server screen (automatic or one node).
+                          onServer: () => context.push(FreedoomPath.servers),
+                          // FreedoomVPN: hidden OneXray function — the panel's
+                          // groups are chosen automatically or on the servers
+                          // screen (core/freedoom/features.dart).
+                          providerConfigurationCount: freedoomOneXrayExtras
+                              ? state.catalog.providerConfigurations.length
+                              : 0,
+                          onProviderConfigurations: () =>
+                              controller.chooseProviderConfigurations(context),
+                          onMethod: () =>
+                              controller.chooseTrafficMethod(context),
+                        );
+                      },
                     ),
                   ),
                 ],

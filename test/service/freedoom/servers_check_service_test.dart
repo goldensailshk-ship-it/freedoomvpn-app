@@ -126,4 +126,43 @@ void main() {
       expect(h.service.state.value.delays, isEmpty);
     });
   });
+
+  test('«Автовыбор»: one quick ping without speed', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      unawaited(h.service.pingOnly());
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 30));
+      expect(h.service.state.value.delays, hasLength(3));
+      expect(h.service.state.value.speedPending, isFalse);
+      expect(h.downloads, isEmpty);
+      expect(h.service.isFresh, isTrue);
+    });
+  });
+
+  test('background checks of «Автовыбор» are shown, not over a check', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      h.service.adopt({'A': 60}, const {});
+      expect(h.service.state.value.delays, {'A': 60});
+      expect(h.service.isFresh, isTrue);
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      // «Пинг» waits for its speed step: the background result stays out.
+      h.service.adopt({'A': 999}, const {});
+      expect(h.service.state.value.delays['A'], 80);
+    });
+  });
+
+  test('the App start measures only in «Ручной выбор»', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      unawaited(h.service.startupCheck(choice: () async => null));
+      async.flushMicrotasks();
+      expect(h.service.state.value.delays, isEmpty);
+      unawaited(h.service.startupCheck(choice: () async => 'A'));
+      async.flushMicrotasks();
+      expect(h.service.state.value.delays, hasLength(3));
+    });
+  });
 }

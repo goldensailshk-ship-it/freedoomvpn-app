@@ -26,6 +26,7 @@ class FreedoomModeState {
     this.available = false,
     this.mode = FreedoomServerGroup.foreign,
     this.automatic = true,
+    this.node,
   });
 
   /// The configuration has Russian nodes; otherwise the switch is hidden.
@@ -37,6 +38,9 @@ class FreedoomModeState {
 
   /// «Выбирать режим автоматически» (by country).
   final bool automatic;
+
+  /// The server chosen by hand; `null` = «Автовыбор».
+  final String? node;
 }
 
 /// Server modes «Зарубежный интернет» / «Российские сервисы»: automatic
@@ -78,8 +82,10 @@ class FreedoomModeService {
       FreedoomSubscriptionSource.rebuild(reconnect: reconnect);
 
   Future<FreedoomModeState> load() async {
-    final groups = await _nodes().serverGroups();
+    final nodes = _nodes();
+    final groups = await nodes.serverGroups();
     final next = FreedoomModeState(
+      node: await nodes.choice(),
       available: groups.values.contains(FreedoomServerGroup.ru),
       mode: FreedoomSubscriptionSource.modeOf(
         await _store.read(FreedoomSubscriptionSource.modeKey),

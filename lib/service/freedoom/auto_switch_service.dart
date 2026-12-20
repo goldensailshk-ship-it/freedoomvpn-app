@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/switch_policy.dart';
@@ -10,6 +11,7 @@ import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
@@ -40,7 +42,13 @@ class FreedoomAutoSwitchService {
     this._connection,
     DateTime Function()? now,
     math.Random? random,
-  }) : _nodes = nodes ?? FreedoomNodesService.new,
+    void Function(
+      Map<String, int?> delays,
+      Map<String, FreedoomProbeResult> speeds,
+    )?
+    onResults,
+  }) : _onResults = onResults ?? FreedoomServersCheckService.instance.adopt,
+       _nodes = nodes ?? FreedoomNodesService.new,
        _history = history ?? FreedoomNodeHistoryService.instance,
        _core = core ?? FreedoomCoreClient(),
        _socket = socket ?? FreedoomApiSocket.path,
@@ -58,6 +66,13 @@ class FreedoomAutoSwitchService {
   final ValueListenable<ConnectionView>? _connection;
   final DateTime Function() _now;
   final math.Random _random;
+
+  /// The servers screen shows the latest background check («Автовыбор»).
+  final void Function(
+    Map<String, int?> delays,
+    Map<String, FreedoomProbeResult> speeds,
+  )
+  _onResults;
 
   /// The node the VPN uses now (automatic or manual); `null` while
   /// disconnected or not known yet. The servers screen marks it.
@@ -102,6 +117,18 @@ class FreedoomAutoSwitchService {
     }
     _state = const FreedoomSwitchState();
     unawaited(_run(initial: true));
+    unawaited(_readActiveSoon());
+  }
+
+  /// After (re)connecting the VPN's API needs a moment; the node in use is
+  /// asked a few times so the screens show it (trial run 21.12.2026: the
+  /// mark disappeared after a reconnect).
+  Future<void> _readActiveSoon() async {
+    for (final seconds in const [1, 3, 8, 20]) {
+      await Future<void>.delayed(Duration(seconds: seconds));
+      if (!_connected) return;
+      if (await readActive() != null) return;
+    }
   }
 
   void _schedule() {
@@ -241,6 +268,7 @@ class FreedoomAutoSwitchService {
         isCancelled: _yield,
       );
       if (_yield()) return;
+      _onResults(delays, downloads);
       await _history.record({
         for (final name in checked)
           name: FreedoomNodeQuality(

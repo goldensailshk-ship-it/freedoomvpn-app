@@ -80,18 +80,23 @@ class FreedoomServersCheckService {
     this.speedDelay = const Duration(seconds: 20),
     bool listenLifecycle = true,
   }) : _nodes = nodes ?? FreedoomNodesService.new,
-       _history = history ?? FreedoomNodeHistoryService.instance {
-    if (listenLifecycle) {
-      _lifecycle = AppLifecycleListener(onHide: _onBackground);
-    }
-  }
+       _history = history ?? FreedoomNodeHistoryService.instance,
+       _listenLifecycle = listenLifecycle;
 
   static final instance = FreedoomServersCheckService();
 
   final FreedoomNodesService Function() _nodes;
   final FreedoomNodeHistoryService _history;
   final Duration speedDelay;
+  final bool _listenLifecycle;
   AppLifecycleListener? _lifecycle;
+
+  /// Created with the first check: the App binding exists by then.
+  void _listen() {
+    if (_listenLifecycle && _lifecycle == null) {
+      _lifecycle = AppLifecycleListener(onHide: _onBackground);
+    }
+  }
 
   final state = ValueNotifier(const FreedoomServersCheckState());
 
@@ -99,14 +104,33 @@ class FreedoomServersCheckService {
   FreedoomNodesService? _pendingNodes;
   int _run = 0;
 
-  /// Results younger than this are shown again instead of a new check.
-  static const fresh = Duration(minutes: 2);
+  /// «Автовыбор»: results younger than this are shown instead of a new
+  /// check on entering the servers screen.
+  static const fresh = Duration(minutes: 10);
 
   bool get isFresh {
     final at = state.value.finishedAt;
     return state.value.measuring ||
         state.value.speedPending ||
         (at != null && DateTime.now().difference(at) < fresh);
+  }
+
+  /// A background check of «Автовыбор» finished: the screen shows it,
+  /// unless the person's own check runs or waits.
+  void adopt(
+    Map<String, int?> delays,
+    Map<String, FreedoomProbeResult> speeds,
+  ) {
+    final value = state.value;
+    if (value.measuring || value.speedPending) return;
+    _set(
+      value.copyWith(
+        delays: {...value.delays, ...delays},
+        speeds: {...value.speeds, ...speeds},
+        finishedAt: DateTime.now,
+        error: () => null,
+      ),
+    );
   }
 
   void _set(FreedoomServersCheckState next) => state.value = next;
@@ -117,8 +141,12 @@ class FreedoomServersCheckService {
   /// «Пинг и скорость».
   Future<void> pingAndSpeed() => _check(speedNow: true);
 
-  Future<void> _check({required bool speedNow}) async {
+  /// «Автовыбор» without fresh results: one quick ping, no speed.
+  Future<void> pingOnly() => _check(speedNow: false, speed: false);
+
+  Future<void> _check({required bool speedNow, bool speed = true}) async {
     if (state.value.measuring) return;
+    _listen();
     _cancelPending();
     final run = ++_run;
     final nodes = _nodes();
@@ -134,7 +162,7 @@ class FreedoomServersCheckService {
       );
       if (run != _run) return;
       _set(state.value.copyWith(delays: delays, pinging: false));
-      if (!nodes.canTestSpeed) {
+      if (!nodes.canTestSpeed || !speed) {
         await _finish(nodes, run);
         return;
       }
@@ -256,6 +284,21 @@ class FreedoomServersCheckService {
         finishedAt: DateTime.now,
       ),
     );
+  }
+
+  /// App start in «Ручной выбор» (owner, 21.12.2026): the servers are
+  /// measured when the App opens, not on entering the servers screen.
+  /// «Автовыбор» measures in the background by itself.
+  Future<void> startupCheck({Future<String?> Function()? choice}) async {
+    try {
+      final node = await (choice ?? _nodes().choice)();
+      if (node == null) return;
+      final names = await _nodes().names();
+      if (names.isEmpty) return;
+      await ping();
+    } on Object {
+      // The person can still press «Пинг».
+    }
   }
 
   /// Stops the check (a new subscription, tests).
