@@ -27,6 +27,7 @@ import net.yuandev.onexray.freedoom.FreedoomCoreApi
 import net.yuandev.onexray.freedoom.FreedoomDeviceApi
 import net.yuandev.onexray.freedoom.FreedoomNetworkApi
 import net.yuandev.onexray.freedoom.FreedoomUpdateApi
+import net.yuandev.onexray.freedoom.FreedoomVpnGuard
 import net.yuandev.onexray.pigeon.FreedoomUpdateHostApi
 import net.yuandev.onexray.pigeon.FreedoomNetworkHostApi
 
@@ -37,6 +38,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val fileExportApi = FileExportApi(this)
     private var vpnStatusReceiver: BroadcastReceiver? = null
     private var networkApi: FreedoomNetworkApi? = null
+    private var vpnGuard: FreedoomVpnGuard? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -60,6 +62,9 @@ class MainActivity : FlutterFragmentActivity() {
             FreedoomNetworkHostApi.setUp(flutterEngine.dartExecutor, it)
             it.start()
         }
+
+        vpnGuard?.dispose()
+        vpnGuard = FreedoomVpnGuard(this, flutterEngine.dartExecutor)
 
         hostApi.onInit(flutterApi)
     }
@@ -101,6 +106,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        vpnGuard?.dispose()
+        vpnGuard = null
         networkApi?.dispose()
         networkApi = null
         backupApi.dispose()

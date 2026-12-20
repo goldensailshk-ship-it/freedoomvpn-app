@@ -120,6 +120,15 @@ abstract final class FreedoomSubscriptionSource {
     String? node, [
     SubscriptionService? service,
   ]) async {
+    if (node == null && freedoomTestBuild) {
+      // Trial run 21.12.2026: the manual choice was found gone; who cleared it.
+      unawaited(
+        FreedoomTestLog.instance.add('choice', {
+          'stage': 'automatic',
+          'by': StackTrace.current.toString().split('\n').take(6).join(' | '),
+        }),
+      );
+    }
     await FreedoomServices.instance.store.write(choiceKey, node);
     // A running VPN moves to the new choice at once (owner, trial run).
     await rebuild(reconnect: true, service: service);

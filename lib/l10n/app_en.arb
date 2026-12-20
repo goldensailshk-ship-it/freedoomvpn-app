@@ -3274,5 +3274,15 @@
   "fvServersRefresh": "Update subscription",
   "fvServersRefreshed": "Subscription updated",
   "fvServersSpeedSoon": "Speed will be measured in 20 seconds or when you minimise the app",
-  "fvServersNa": "n/a"
+  "fvServersNa": "n/a",
+  "fvServersPredicted": "will be chosen",
+  "fvServersAutoPredicted": "Will be chosen: {name}",
+  "@fvServersAutoPredicted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fvSessionPredicted": "Auto select · will be chosen"
 }

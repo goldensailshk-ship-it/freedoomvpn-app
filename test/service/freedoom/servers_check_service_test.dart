@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
@@ -27,8 +28,23 @@ Map<String, dynamic> _node(String name) => {
   'routing': {'rules': <Object>[]},
 };
 
+class _Guard extends FreedoomVpnGuardClient {
+  bool foreign = false;
+  int clears = 0;
+
+  @override
+  Future<bool> vpnActive() async => foreign;
+
+  @override
+  Future<bool> clearForeignVpn() async {
+    clears++;
+    foreign = false;
+    return true;
+  }
+}
+
 class _Harness {
-  _Harness() {
+  _Harness({bool ownVpn = false}) {
     FreedoomNodesService nodes() => FreedoomNodesService(
       xray: () async => [_node('A'), _node('B'), _node('C')],
       settings: () async => const FreedoomProbeSettings(),
@@ -70,9 +86,12 @@ class _Harness {
         onReport: (_) {},
       ),
       listenLifecycle: false,
+      guard: guard,
+      ownVpnRunning: () => ownVpn,
     );
   }
 
+  final guard = _Guard();
   final store = MemoryFreedoomStore();
   final downloads = <String>[];
   late final FreedoomServersCheckService service;
@@ -127,16 +146,41 @@ void main() {
     });
   });
 
-  test('«Автовыбор»: one quick ping without speed', () {
+  test('«Автовыбор»: ping and at once the speed; the best is predicted', () {
     fakeAsync((async) {
       final h = _Harness();
-      unawaited(h.service.pingOnly());
+      unawaited(h.service.autoCheck());
       async.flushMicrotasks();
-      async.elapse(const Duration(seconds: 30));
-      expect(h.service.state.value.delays, hasLength(3));
+      expect(h.downloads, ['B', 'A']);
       expect(h.service.state.value.speedPending, isFalse);
-      expect(h.downloads, isEmpty);
+      expect(h.service.state.value.kind, isNull);
+      expect(h.service.predicted.value, 'B');
       expect(h.service.isFresh, isTrue);
+    });
+  });
+
+  test('the running check is known while it runs', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      final kinds = <FreedoomCheckKind?>[];
+      h.service.state.addListener(() => kinds.add(h.service.state.value.kind));
+      unawaited(h.service.pingAndSpeed());
+      async.flushMicrotasks();
+      expect(kinds.first, FreedoomCheckKind.pingAndSpeed);
+      expect(kinds.last, isNull);
+    });
+  });
+
+  test("another app's VPN is stopped before «Пинг», never over ours", () {
+    fakeAsync((async) {
+      final h = _Harness()..guard.foreign = true;
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      expect(h.guard.clears, 1);
+      final ours = _Harness(ownVpn: true)..guard.foreign = true;
+      unawaited(ours.service.pingAndSpeed());
+      async.flushMicrotasks();
+      expect(ours.guard.clears, 0);
     });
   });
 
@@ -154,15 +198,28 @@ void main() {
     });
   });
 
-  test('the App start measures only in «Ручной выбор»', () {
+  test('the App start: «Автовыбор» clears and measures fully', () {
     fakeAsync((async) {
-      final h = _Harness();
+      final h = _Harness()..guard.foreign = true;
       unawaited(h.service.startupCheck(choice: () async => null));
       async.flushMicrotasks();
+      expect(h.guard.clears, 1);
+      expect(h.downloads, ['B', 'A']);
+    });
+  });
+
+  test("the App start: «Ручной выбор» leaves another app's VPN alone", () {
+    fakeAsync((async) {
+      final h = _Harness()..guard.foreign = true;
+      unawaited(h.service.startupCheck(choice: () async => 'A'));
+      async.flushMicrotasks();
+      expect(h.guard.clears, 0);
       expect(h.service.state.value.delays, isEmpty);
+      h.guard.foreign = false;
       unawaited(h.service.startupCheck(choice: () async => 'A'));
       async.flushMicrotasks();
       expect(h.service.state.value.delays, hasLength(3));
+      expect(h.service.state.value.speedPending, isTrue);
     });
   });
 }

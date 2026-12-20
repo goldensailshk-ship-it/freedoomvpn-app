@@ -12,6 +12,7 @@ import 'package:onexray/pages/freedoom/servers/page.dart';
 import 'package:onexray/pages/freedoom/welcome/page.dart';
 import 'package:onexray/pages/theme/theme.dart';
 import 'package:onexray/service/freedoom/mode_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
 import 'package:onexray/service/settings/language/locale.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -334,37 +335,40 @@ void main() {
     expect(find.textContaining('через 20 секунд'), findsOneWidget);
   });
 
-  testWidgets('servers: checks at the top, progress, the node in use', (
+  testWidgets('«Ручной выбор»: checks at the top, progress, the node in use', (
     tester,
   ) async {
     var pings = 0;
     var full = 0;
+    FreedoomServersView view(FreedoomServersState state) => FreedoomServersView(
+      state: state,
+      onPing: () => pings++,
+      onPingAndSpeed: () => full++,
+      onAutomatic: (_) {},
+      onSort: (_) {},
+      onSelect: (_) {},
+      onRefresh: _noop,
+    );
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             measuring: true,
+            checkKind: FreedoomCheckKind.pingAndSpeed,
             names: ['A', 'B', 'C'],
             delays: {'A': 50, 'B': 70},
             speedNode: 'A',
+            choice: 'B',
             active: 'B',
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onAutomatic: (_) {},
-          onSort: (_) {},
-          onSelect: (_) {},
-          onRefresh: _noop,
         ),
       ),
     );
     expect(find.text('Замер скорости: A'), findsOneWidget);
     expect(find.textContaining('скорость…'), findsOneWidget);
     expect(find.textContaining('сейчас используется'), findsOneWidget);
-    expect(find.text('Автовыбор'), findsOneWidget);
-    expect(find.textContaining('Сейчас используется: B'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('freedoom-server-active-B')),
       findsOneWidget,
@@ -373,30 +377,36 @@ void main() {
       find.byKey(const ValueKey('freedoom-servers-ping')),
     );
     final firstServer = tester.getTopLeft(
-      find.byKey(const ValueKey('freedoom-server-B')),
+      find.byKey(const ValueKey('freedoom-server-A')),
     );
     expect(buttons.dy, lessThan(firstServer.dy));
+    // The running check's button is green, the other one transparent.
+    FilledButton button(String key) =>
+        tester.widget<FilledButton>(find.byKey(ValueKey(key)));
+    expect(
+      button('freedoom-servers-ping-speed').style!.backgroundColor!.resolve({}),
+      isNot(Colors.transparent),
+    );
+    expect(
+      button('freedoom-servers-ping').style!.backgroundColor!.resolve({}),
+      Colors.transparent,
+    );
     // Busy: the buttons wait for the check to end.
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
     expect(pings, 0);
 
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             measuring: true,
             pinging: true,
             names: ['A', 'B', 'C'],
             delays: {'A': 50},
+            choice: 'A',
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onAutomatic: (_) {},
-          onSort: (_) {},
-          onSelect: (_) {},
-          onRefresh: _noop,
         ),
       ),
     );
@@ -405,24 +415,70 @@ void main() {
 
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             names: ['A'],
+            choice: 'A',
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onAutomatic: (_) {},
-          onSort: (_) {},
-          onSelect: (_) {},
-          onRefresh: _noop,
         ),
       ),
     );
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping-speed')));
     expect((pings, full), (1, 1));
+  });
+
+  testWidgets('«Автовыбор»: no check buttons, «будет выбран» on top', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            measuring: true,
+            checkKind: FreedoomCheckKind.auto,
+            names: ['A', 'B', 'C'],
+            delays: {'A': 50, 'B': 70, 'C': null},
+            speedNode: 'C',
+            predicted: 'B',
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('freedoom-servers-ping')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-ping-speed')),
+      findsNothing,
+    );
+    expect(find.text('Замер скорости: C'), findsOneWidget);
+    expect(find.textContaining('Будет выбран: B'), findsOneWidget);
+    expect(find.textContaining('будет выбран'), findsNWidgets(1));
+    expect(
+      find.byKey(const ValueKey('freedoom-server-predicted-B')),
+      findsOneWidget,
+    );
+    expect(titles(tester).first, 'B');
+    // Connected: the node in use replaces the prediction.
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            names: ['A', 'B'],
+            delays: {'A': 50, 'B': 70},
+            predicted: 'B',
+            active: 'A',
+          ),
+        ),
+      ),
+    );
+    expect(titles(tester).first, 'A');
+    expect(find.textContaining('Сейчас используется: A'), findsOneWidget);
+    expect(find.textContaining('будет выбран'), findsNothing);
   });
 
   test('speed is shown in bytes per second', () async {

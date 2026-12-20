@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/services.dart';
@@ -70,6 +74,11 @@ class FreedoomModeService {
   /// Store key: list order in «Ручной выбор» ([FreedoomServerSort]).
   static const sortKey = 'server_sort';
 
+  /// Store key: `manual` or `auto` — what the person chose last. Only their
+  /// tap changes it; «Автовыбор» never turns on by itself (owner,
+  /// 21.12.2026).
+  static const choiceModeKey = 'server_choice';
+
   final FreedoomStore _store;
   final FreedoomNodesService Function() _nodes;
   final Future<void> Function({bool reconnect}) _rebuild;
@@ -131,8 +140,38 @@ class FreedoomModeService {
       }
     }
     if (node != null) await _store.write(manualKey, node);
+    await _store.write(choiceModeKey, node == null ? 'auto' : 'manual');
     await _choose(node);
     await load();
+  }
+
+  /// The stored manual server; when «Ручной выбор» was chosen last but the
+  /// server is gone from the store, it is restored (the last manual server,
+  /// else the first one). `null` = «Автовыбор».
+  Future<String?> ensureChoice() async {
+    final nodes = _nodes();
+    final choice = await nodes.choice();
+    final names = await nodes.names();
+    final manual = await _store.read(choiceModeKey) == 'manual';
+    if (choice != null && names.contains(choice)) return choice;
+    if (choice == null && !manual) return null;
+    if (names.isEmpty) return choice;
+    final last = await lastManual();
+    final target = last != null && names.contains(last) ? last : names.first;
+    if (freedoomTestBuild) {
+      unawaited(
+        FreedoomTestLog.instance.add('choice', {
+          'stage': 'restored',
+          'stored': choice,
+          'restored': target,
+        }),
+      );
+    }
+    await _store.write(manualKey, target);
+    await _store.write(choiceModeKey, 'manual');
+    await _choose(target);
+    await load();
+    return target;
   }
 
   /// The last server chosen by hand, if any.

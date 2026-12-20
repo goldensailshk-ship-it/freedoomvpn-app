@@ -143,9 +143,11 @@ class AppPalette {
     primary: Color(0xFFD4EC4A),
     primaryHover: Color(0xFFC3DB3A),
     primaryText: Color(0xFFD4EC4A),
-    primarySolid: Color(0xFFC8E03C),
-    primarySolidHover: Color(0xFFB5CD2E),
-    primaryForeground: Color(0xFF172008),
+    // Pressed / chosen controls: muted olive, one step lighter than the
+    // chosen «По пингу» chip, with lime text (owner, 21.12.2026).
+    primarySolid: Color(0xFF3D5022),
+    primarySolidHover: Color(0xFF4A6128),
+    primaryForeground: Color(0xFFD4EC4A),
     surfaceHover: Color(0xFF1B2A1F),
     secondary: Color(0xFF18271C),
     secondaryForeground: Color(0xFFDCE5D8),
@@ -411,4 +413,11 @@ class ColorManager {
   static Color selected(BuildContext context) {
     return tokens(context).selectedBackground;
   }
+}
+
+/// FreedoomVPN controls that are not pressed: transparent with a green
+/// border (owner, 21.12.2026). Pressed ones use `AppPalette.primarySolid`.
+abstract final class FreedoomColors {
+  static const outline = Color(0xFF5A742E);
+  static const outlineText = Color(0xFFCFE08A);
 }

@@ -104,4 +104,18 @@ void main() {
     expect(await h.service.sort(), FreedoomServerSort.smart);
     expect(FreedoomServerSort.of('nonsense'), FreedoomServerSort.ping);
   });
+
+  test(
+    '«Ручной выбор» is restored when its server vanished from the store',
+    () async {
+      final h = _Harness();
+      await h.service.chooseNode('Berlin');
+      // Something cleared the stored server; the mode chosen last stays manual.
+      await h.store.write(FreedoomSubscriptionSource.choiceKey, null);
+      expect(await h.service.ensureChoice(), 'Berlin');
+      expect(await h.read(FreedoomSubscriptionSource.choiceKey), 'Berlin');
+      await h.service.chooseNode(null);
+      expect(await h.service.ensureChoice(), isNull);
+    },
+  );
 }

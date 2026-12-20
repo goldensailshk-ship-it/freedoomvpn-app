@@ -1179,5 +1179,8 @@
   "fvServersRefresh": "Обновить подписку",
   "fvServersRefreshed": "Подписка обновлена",
   "fvServersSpeedSoon": "Скорость будет измерена через 20 секунд или когда вы свернёте приложение",
-  "fvServersNa": "n/a"
+  "fvServersNa": "n/a",
+  "fvServersPredicted": "будет выбран",
+  "fvServersAutoPredicted": "Будет выбран: {name}",
+  "fvSessionPredicted": "Автовыбор · будет выбран"
 }

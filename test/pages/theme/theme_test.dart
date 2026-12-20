@@ -100,7 +100,8 @@ void main() {
       expect(palette.border, const Color(0xFF223326));
       expect(palette.input, const Color(0xFF34483A));
       expect(palette.primary, const Color(0xFFD4EC4A));
-      expect(palette.primarySolid, const Color(0xFFC8E03C));
+      // Pressed controls: muted olive (owner, 21.12.2026).
+      expect(palette.primarySolid, const Color(0xFF3D5022));
       expect(palette.foreground, const Color(0xFFE6EDE4));
     });
 
@@ -327,21 +328,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(primary.backgroundColor!.resolve({}), palette.primarySolid);
+      // FreedoomVPN: «Подключение» transparent with a green border,
+      // «Отключить» filled with the muted green (owner, 21.12.2026).
+      expect(primary.backgroundColor!.resolve({}), Colors.transparent);
+      expect(primary.side!.resolve({})!.color, FreedoomColors.outline);
+      expect(primary.foregroundColor!.resolve({}), FreedoomColors.outlineText);
+      expect(destructive.backgroundColor!.resolve({}), palette.primarySolid);
       expect(
-        primary.backgroundColor!.resolve({WidgetState.disabled}),
+        destructive.backgroundColor!.resolve({WidgetState.disabled}),
         Color.alphaBlend(
           palette.primarySolid.withValues(alpha: 0.52),
           palette.card,
         ),
       );
       expect(
-        destructive.backgroundColor!.resolve({}),
-        palette.destructiveSolid,
-      );
-      expect(
         destructive.backgroundColor!.resolve({WidgetState.hovered}),
-        palette.destructiveSolidHover,
+        palette.primarySolidHover,
       );
       expect(
         primary.overlayColor!.resolve({WidgetState.pressed}),

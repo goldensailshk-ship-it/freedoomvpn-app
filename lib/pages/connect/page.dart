@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:onexray/service/freedoom/mode_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
+import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/connect/settings.dart';
@@ -15,7 +17,6 @@ import 'package:go_router/go_router.dart';
 import 'package:onexray/pages/connect/controller.dart';
 import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/pages/freedoom/mode/switch.dart';
-import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/connect/view.dart';
 import 'package:onexray/pages/main/page_visibility.dart';
 
@@ -83,6 +84,7 @@ class _ConnectPageState extends State<ConnectPage> {
                       listenable: Listenable.merge([
                         FreedoomAutoSwitchService.instance.active,
                         FreedoomModeService.instance.state,
+                        FreedoomServersCheckService.instance.predicted,
                       ]),
                       builder: (context, _) {
                         final active =
@@ -92,6 +94,12 @@ class _ConnectPageState extends State<ConnectPage> {
                         final modeLabel = manual == null
                             ? l.fvServersAuto
                             : l.fvServersManual;
+                        final predicted = manual == null
+                            ? FreedoomServersCheckService
+                                  .instance
+                                  .predicted
+                                  .value
+                            : null;
                         return ConnectView(
                           view: state.connectionView,
                           showCaptureMode:
@@ -122,16 +130,20 @@ class _ConnectPageState extends State<ConnectPage> {
                           activeRawId: state.configuration.connection.expert
                               ? state.configuration.connection.rawId
                               : null,
-                          // FreedoomVPN: «Автовыбор» / «Ручной выбор» and the
-                          // server, not OneXray's selection scope.
-                          location:
-                              active ?? manual ?? controller.selectionTitle(l),
-                          targetKind: modeLabel,
+                          location: controller.selectionTitle(l),
+                          targetKind: controller.selectionKindLabel(l),
                           runningPath: controller.runningRoute?.path,
                           fallbackMessage: controller.fallbackMessage(l),
-                          locationDetail: null,
+                          locationDetail: controller.selectionDetail(l),
+                          // FreedoomVPN «Текущий сеанс»: the node in use and
+                          // the mode; with the VPN off in «Автовыбор», the
+                          // node it would choose (owner, 21.12.2026).
                           locationHealth: modeLabel,
                           sessionName: active,
+                          idleSessionName: predicted,
+                          idleSessionDetail: predicted == null
+                              ? null
+                              : l.fvSessionPredicted,
                           method: controller.homeMethodTitle(l),
                           methodDetail:
                               state.configuration.connection.expert ||
@@ -147,7 +159,10 @@ class _ConnectPageState extends State<ConnectPage> {
                               controller.connectionAction(context),
                           onAddServers: () => controller.addServers(context),
                           // FreedoomVPN: own server screen (automatic or one node).
-                          onServer: () => context.push(FreedoomPath.servers),
+                          // The «Серверы» tab (owner, 21.12.2026).
+                          onServer: () => context.go(
+                            AppPrimaryDestination.servers.rootPath,
+                          ),
                           // FreedoomVPN: hidden OneXray function — the panel's
                           // groups are chosen automatically or on the servers
                           // screen (core/freedoom/features.dart).
