@@ -69,6 +69,41 @@ ResolvedServer node(int id, {String? address}) => ResolvedServer(
 );
 
 void main() {
+  test('FreedoomVPN profiles run without the panel inbounds', () {
+    Map<String, dynamic> config({required bool freedoom}) => {
+      'inbounds': [
+        {
+          'tag': 'socks',
+          'protocol': 'socks',
+          'listen': '127.0.0.1',
+          'port': 10808,
+        },
+      ],
+      'outbounds': [
+        {'tag': 'fv-n0-0', 'protocol': 'vless'},
+      ],
+      'routing': {
+        'rules': <Object>[],
+        if (freedoom)
+          'balancers': [
+            {
+              'tag': 'fv-auto',
+              'selector': ['fv-n0-0'],
+            },
+          ],
+      },
+    };
+    ResolvedProfile profile({required bool freedoom}) => ResolvedProfile(
+      id: 1,
+      sourceId: 1,
+      name: 'FreedoomVPN',
+      config: config(freedoom: freedoom),
+    );
+    // Old rows still carry Remnawave's socks 127.0.0.1:10808.
+    expect(profile(freedoom: true).config.containsKey('inbounds'), isFalse);
+    expect(profile(freedoom: false).config['inbounds'], hasLength(1));
+  });
+
   test(
     'APNs preset prioritizes TUN traffic and proxy DNS in ordinary routes',
     () {

@@ -127,7 +127,8 @@ void main() {
     });
     expect(config.containsKey('remarks'), isFalse);
     expect(config['dns'], nodes.first['dns']);
-    expect(config['inbounds'], nodes.first['inbounds']);
+    // The panel's loopback proxy (10808) is dropped: the App adds its own.
+    expect(config.containsKey('inbounds'), isFalse);
     for (final node in nodes) {
       expect(FreedoomRouteGroups.keepsPanelRouting(node, config), isTrue);
     }
