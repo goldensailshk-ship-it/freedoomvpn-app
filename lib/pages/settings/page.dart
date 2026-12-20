@@ -56,12 +56,15 @@ class SettingsPage extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   dividerIndent: 0,
                   children: [
-                    _ThemeOptions(
-                      selected: preferences.themeCode,
-                      onSelected: (theme) =>
-                          controller.setTheme(context, theme),
-                    ),
-                    const SizedBox(height: 12),
+                    // FreedoomVPN: one dark theme; hidden OneXray function.
+                    if (freedoomOneXrayExtras) ...[
+                      _ThemeOptions(
+                        selected: preferences.themeCode,
+                        onSelected: (theme) =>
+                            controller.setTheme(context, theme),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     SettingRow(
                       title: l10n.prototypeLanguage,
                       leading: const Icon(LucideIcons.languages),

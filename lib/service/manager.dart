@@ -23,6 +23,7 @@ import 'package:onexray/service/freedoom/country_service.dart';
 import 'package:onexray/service/freedoom/node_watch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/notifications_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/telemetry_service.dart';
 import 'package:onexray/service/shared/ping/service.dart';
 import 'package:onexray/service/shared/share/service.dart';
@@ -121,6 +122,8 @@ abstract final class ServiceManager {
     FreedoomTelemetryService.instance.start();
     // FreedoomVPN: heartbeat and service messages.
     FreedoomNotificationsService.instance.start();
+    // FreedoomVPN: the subscription is loaded again on every start.
+    unawaited(FreedoomSubscriptionSource.refreshOnStart());
   }
 
   static Future<void> _runInit(

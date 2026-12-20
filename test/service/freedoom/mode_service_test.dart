@@ -88,4 +88,20 @@ void main() {
     await h.service.setAutomatic(true);
     expect(h.service.state.value.automatic, isTrue);
   });
+
+  test('the last manual server outlives «Автовыбор»', () async {
+    final h = _Harness();
+    await h.service.chooseNode('Berlin');
+    await h.service.chooseNode(null);
+    expect(await h.read(FreedoomSubscriptionSource.choiceKey), isNull);
+    expect(await h.service.lastManual(), 'Berlin');
+  });
+
+  test('the list order is kept, «По пингу» by default', () async {
+    final h = _Harness();
+    expect(await h.service.sort(), FreedoomServerSort.ping);
+    await h.service.setSort(FreedoomServerSort.smart);
+    expect(await h.service.sort(), FreedoomServerSort.smart);
+    expect(FreedoomServerSort.of('nonsense'), FreedoomServerSort.ping);
+  });
 }

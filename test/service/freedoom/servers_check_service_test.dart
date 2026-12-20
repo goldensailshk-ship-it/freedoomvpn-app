@@ -1,0 +1,129 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/service/freedoom/core_client.dart';
+import 'package:onexray/service/freedoom/node_history_service.dart';
+import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
+import 'package:onexray/service/freedoom/store.dart';
+import 'package:onexray/service/shared/ping/batch.dart';
+
+Map<String, dynamic> _node(String name) => {
+  'remarks': name,
+  'outbounds': [
+    {
+      'tag': 'proxy',
+      'protocol': 'vless',
+      'settings': {
+        'vnext': [
+          {'address': '$name.example.org', 'port': 443},
+        ],
+      },
+    },
+  ],
+  'routing': {'rules': <Object>[]},
+};
+
+class _Harness {
+  _Harness() {
+    FreedoomNodesService nodes() => FreedoomNodesService(
+      xray: () async => [_node('A'), _node('B'), _node('C')],
+      settings: () async => const FreedoomProbeSettings(),
+      store: store,
+      ping: (sources, _, _) async => [
+        for (final source in sources)
+          source.xrayJson.contains('C.example')
+              ? const PingBatchResult(false, -1, 'timeout')
+              : PingBatchResult(
+                  true,
+                  source.xrayJson.contains('A.example') ? 80 : 40,
+                  '',
+                ),
+      ],
+      core: FreedoomCoreClient(
+        supported: true,
+        invoke: (request) async {
+          final payload =
+              (jsonDecode(request) as Map<String, dynamic>)['payload'] as Map;
+          downloads.add(
+            (payload['xrayJson'] as String).contains('A.example') ? 'A' : 'B',
+          );
+          return jsonEncode({
+            'success': true,
+            'data': {'bytes': 393216, 'kbps': 9000, 'complete': true},
+          });
+        },
+      ),
+      urls: FreedoomProbeUrls(),
+    );
+    service = FreedoomServersCheckService(
+      nodes: nodes,
+      history: FreedoomNodeHistoryService(
+        store: store,
+        network: () async => (kind: 'wifi', key: 'home'),
+        changes: const Stream.empty(),
+        nodes: nodes,
+        details: () async => (kind: 'wifi', key: 'home', operator: null),
+        onReport: (_) {},
+      ),
+      listenLifecycle: false,
+    );
+  }
+
+  final store = MemoryFreedoomStore();
+  final downloads = <String>[];
+  late final FreedoomServersCheckService service;
+}
+
+void main() {
+  test('«Пинг»: the speed waits 20 seconds, the best ping first', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      final state = h.service.state.value;
+      expect(state.delays, {'A': 80, 'B': 40, 'C': null});
+      expect(state.speedPending, isTrue);
+      expect(state.measuring, isFalse);
+      expect(h.downloads, isEmpty);
+      async.elapse(const Duration(seconds: 19));
+      expect(h.downloads, isEmpty);
+      async.elapse(const Duration(seconds: 2));
+      async.flushMicrotasks();
+      expect(h.downloads, ['B', 'A']);
+      expect(h.service.state.value.speeds.keys, containsAll(['A', 'B']));
+      expect(h.service.state.value.measuring, isFalse);
+      expect(h.service.state.value.finishedAt, isNotNull);
+      expect(h.service.isFresh, isTrue);
+    });
+  });
+
+  test('the App in the background starts the waiting speed at once', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      unawaited(h.service.startPendingSpeed());
+      async.flushMicrotasks();
+      expect(h.downloads, ['B', 'A']);
+      // The timer does not measure twice.
+      async.elapse(const Duration(seconds: 30));
+      expect(h.downloads, ['B', 'A']);
+    });
+  });
+
+  test('«Пинг и скорость» measures at once; reset drops it', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      unawaited(h.service.pingAndSpeed());
+      async.flushMicrotasks();
+      expect(h.downloads, ['B', 'A']);
+      expect(h.service.state.value.speedPending, isFalse);
+      h.service.reset();
+      expect(h.service.state.value.delays, isEmpty);
+    });
+  });
+}

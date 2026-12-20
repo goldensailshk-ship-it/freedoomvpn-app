@@ -3100,7 +3100,7 @@
   "fvSessionExpired": "Please log in again.",
   "@fvSessionExpired": {"description": "FreedoomVPN: refresh token refused"},
   "fvServersTitle": "Servers",
-  "fvServersAuto": "Automatic",
+  "fvServersAuto": "Auto select",
   "fvServersAutoHint": "The fastest server is chosen for you",
   "fvServersRefresh": "Check servers",
   "fvServersDelay": "{ms} ms",
@@ -3113,7 +3113,7 @@
   },
   "fvServersNoAnswer": "no answer",
   "fvServersEmpty": "The server list appears after you sign in.",
-  "fvServersApplied": "Applies the next time you connect",
+  "fvServersApplied": "Choice saved",
   "fvServersSpeed": "{mbps} Mbit/s",
   "@fvServersSpeed": {
     "placeholders": {
@@ -3266,5 +3266,13 @@
     }
   },
   "fvServersSpeedWait": "speed…",
-  "fvServersPingWait": "ping…"
+  "fvServersPingWait": "ping…",
+  "fvServersManual": "Manual",
+  "fvSortPing": "By ping",
+  "fvSortSmart": "Smart",
+  "fvSortPanel": "As in the network",
+  "fvServersRefresh": "Update subscription",
+  "fvServersRefreshed": "Subscription updated",
+  "fvServersSpeedSoon": "Speed will be measured in 20 seconds or when you minimise the app",
+  "fvServersNa": "n/a"
 }

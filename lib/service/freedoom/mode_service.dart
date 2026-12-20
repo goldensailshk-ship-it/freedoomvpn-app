@@ -5,6 +5,21 @@ import 'package:onexray/service/freedoom/services.dart';
 import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 
+/// List order in «Ручной выбор» (owner, trial run 20.12.2026).
+enum FreedoomServerSort {
+  /// «По пингу»: the lowest ping first, n/a last.
+  ping,
+
+  /// «Умный»: the score of speed, ping and stability, n/a last.
+  smart,
+
+  /// «Как в сети»: the panel order.
+  panel;
+
+  static FreedoomServerSort of(String? name) =>
+      values.firstWhere((value) => value.name == name, orElse: () => ping);
+}
+
 /// Server mode on the main screen (owner decision of 17.12.2026).
 class FreedoomModeState {
   const FreedoomModeState({
@@ -43,6 +58,13 @@ class FreedoomModeService {
 
   /// Store key: `off` when automatic mode choice is turned off.
   static const automaticKey = 'mode_auto';
+
+  /// Store key: the last server chosen by hand. It outlives «Автовыбор»
+  /// and restarts: back in «Ручной выбор» the mark returns to it.
+  static const manualKey = 'node_manual';
+
+  /// Store key: list order in «Ручной выбор» ([FreedoomServerSort]).
+  static const sortKey = 'server_sort';
 
   final FreedoomStore _store;
   final FreedoomNodesService Function() _nodes;
@@ -102,9 +124,19 @@ class FreedoomModeService {
         await _store.write(automaticKey, 'off');
       }
     }
+    if (node != null) await _store.write(manualKey, node);
     await _choose(node);
     await load();
   }
+
+  /// The last server chosen by hand, if any.
+  Future<String?> lastManual() => _store.read(manualKey);
+
+  Future<FreedoomServerSort> sort() async =>
+      FreedoomServerSort.of(await _store.read(sortKey));
+
+  Future<void> setSort(FreedoomServerSort sort) =>
+      _store.write(sortKey, sort.name);
 
   /// «Выбирать режим автоматически».
   Future<void> setAutomatic(bool value) async {

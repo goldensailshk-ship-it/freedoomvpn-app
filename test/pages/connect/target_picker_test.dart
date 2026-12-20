@@ -311,7 +311,12 @@ void main() {
             if (active) {
               final a = fill.computeLuminance();
               final b = style.color!.computeLuminance();
-              expect((b + .05) / (a + .05), greaterThanOrEqualTo(4.5));
+              // Either may be the lighter one (FreedoomVPN: dark text on
+              // the lime fill).
+              final ratio = a > b
+                  ? (a + .05) / (b + .05)
+                  : (b + .05) / (a + .05);
+              expect(ratio, greaterThanOrEqualTo(4.5));
             }
           }
           expect(choice, isNull);

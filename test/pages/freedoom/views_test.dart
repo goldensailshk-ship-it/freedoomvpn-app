@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
@@ -10,6 +11,7 @@ import 'package:onexray/pages/freedoom/result/page.dart';
 import 'package:onexray/pages/freedoom/servers/page.dart';
 import 'package:onexray/pages/freedoom/welcome/page.dart';
 import 'package:onexray/pages/theme/theme.dart';
+import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
 import 'package:onexray/service/settings/language/locale.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -195,69 +197,141 @@ void main() {
     expect(chosen, [2]);
   });
 
-  testWidgets('servers show grades, sort by score, mark the choice', (
-    tester,
-  ) async {
-    final selected = <String?>[];
+  const sample = FreedoomServersState(
+    loaded: true,
+    canTestSpeed: true,
+    names: ['Москва', 'Берлин', 'Рига', 'Хельсинки', 'Осло'],
+    choice: 'Рига',
+    delays: {'Москва': 40, 'Берлин': 90, 'Рига': 500, 'Хельсинки': null},
+    speeds: {
+      'Москва': FreedoomProbeResult(
+        firstByteMs: 50,
+        bytes: 4096,
+        durationMs: 3000,
+        kbps: 10,
+        complete: false,
+        cutOff: true,
+        stalled: true,
+      ),
+      'Берлин': FreedoomProbeResult(
+        firstByteMs: 100,
+        bytes: 393216,
+        durationMs: 400,
+        kbps: 31234,
+        complete: true,
+        cutOff: false,
+      ),
+    },
+  );
+
+  List<String?> titles(WidgetTester tester) => tester
+      .widgetList<ListTile>(find.byType(ListTile))
+      .map((tile) => (tile.title! as Text).data)
+      .toList();
+
+  testWidgets('manual «Умный»: grades, colours, the mark', (tester) async {
+    final selected = <String>[];
+    final automatic = <bool>[];
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
-            loaded: true,
-            canTestSpeed: true,
-            names: ['Москва', 'Берлин', 'Рига', 'Хельсинки', 'Осло'],
-            choice: 'Рига',
-            delays: {
-              'Москва': 40,
-              'Берлин': 90,
-              'Рига': 500,
-              'Хельсинки': null,
-            },
-            speeds: {
-              'Москва': FreedoomProbeResult(
-                firstByteMs: 50,
-                bytes: 4096,
-                durationMs: 3000,
-                kbps: 10,
-                complete: false,
-                cutOff: true,
-                stalled: true,
-              ),
-              'Берлин': FreedoomProbeResult(
-                firstByteMs: 100,
-                bytes: 393216,
-                durationMs: 400,
-                kbps: 31234,
-                complete: true,
-                cutOff: false,
-              ),
-            },
-          ),
-          onPing: _noop,
-          onPingAndSpeed: _noop,
+        _servers(
+          sample.copyWith(sort: FreedoomServerSort.smart),
           onSelect: selected.add,
+          onAutomatic: automatic.add,
         ),
       ),
     );
-    final titles = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => (tile.title! as Text).data)
-        .toList();
-    expect(titles, [
-      'Автоматически',
-      'Берлин',
-      'Рига',
-      'Осло',
-      'Москва',
-      'Хельсинки',
-    ]);
-    expect(find.text('Быстрый · 90 мс · 3.9 МБ/с'), findsOneWidget);
-    expect(find.text('Средний · 500 мс · по пингу'), findsOneWidget);
-    expect(find.text('Ограничен · 40 мс · обрезается'), findsOneWidget);
+    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    expect(find.text('Быстрый · 3.9 МБ/с'), findsOneWidget);
+    expect(find.text('Средний · по пингу'), findsOneWidget);
+    expect(find.text('Ограничен · обрезается'), findsOneWidget);
     expect(find.text('Недоступен'), findsOneWidget);
+    expect(find.text('90 мс'), findsOneWidget);
+    for (final (name, tone) in [
+      ('Берлин', 'best'),
+      ('Рига', 'medium'),
+      ('Осло', 'unknown'),
+      ('Москва', 'na'),
+      ('Хельсинки', 'na'),
+    ]) {
+      expect(
+        find.byKey(ValueKey('freedoom-server-tone-$name-$tone')),
+        findsOneWidget,
+        reason: name,
+      );
+    }
+    // Manual: one mark, on «Рига».
+    expect(find.byIcon(LucideIcons.circleCheck), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circle), findsNWidgets(4));
+    expect(find.text('Умный'), findsOneWidget);
     await tester.tap(find.text('Берлин'));
     await tester.tap(find.byKey(const ValueKey('freedoom-server-auto')));
-    expect(selected, ['Берлин', null]);
+    expect(selected, ['Берлин']);
+    expect(automatic, [true]);
+  });
+
+  testWidgets('manual «По пингу» and «Как в сети»', (tester) async {
+    final sorts = <FreedoomServerSort>[];
+    await tester.pumpWidget(_app(_servers(sample, onSort: sorts.add)));
+    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          sample.copyWith(delays: {...sample.delays, 'Осло': 30}, speeds: {}),
+        ),
+      ),
+    );
+    expect(titles(tester), ['Осло', 'Москва', 'Берлин', 'Рига', 'Хельсинки']);
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          sample.copyWith(sort: FreedoomServerSort.panel),
+          onSort: sorts.add,
+        ),
+      ),
+    );
+    expect(titles(tester), sample.names);
+    await tester.tap(find.text('По пингу'));
+    expect(sorts, [FreedoomServerSort.ping]);
+  });
+
+  testWidgets('«Автовыбор»: the node in use on top, no marks', (tester) async {
+    await tester.pumpWidget(
+      _app(_servers(sample.copyWith(choice: () => null, active: () => 'Рига'))),
+    );
+    expect(titles(tester), ['Рига', 'Берлин', 'Осло', 'Москва', 'Хельсинки']);
+    expect(find.byIcon(LucideIcons.circleCheck), findsNothing);
+    expect(find.byIcon(LucideIcons.circle), findsNothing);
+    expect(find.textContaining('Сейчас используется: Рига'), findsOneWidget);
+    expect(find.text('По пингу'), findsNothing);
+  });
+
+  test('back in «Ручной выбор»: the last manual server or the top one', () {
+    final auto = sample.copyWith(choice: () => null, manual: () => 'Осло');
+    expect(auto.manualTarget, 'Осло');
+    expect(auto.copyWith(manual: () => 'Удалён').manualTarget, 'Берлин');
+    expect(auto.copyWith(manual: () => null).manualTarget, 'Берлин');
+  });
+
+  testWidgets('the subscription button', (tester) async {
+    var refreshed = 0;
+    await tester.pumpWidget(
+      _app(_servers(sample, onRefresh: () => refreshed++)),
+    );
+    await tester.tap(find.byKey(const ValueKey('freedoom-servers-refresh')));
+    expect(refreshed, 1);
+    await tester.pumpWidget(_app(_servers(sample.copyWith(refreshing: true))));
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-refresh')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('the speed waits after «Пинг»', (tester) async {
+    await tester.pumpWidget(
+      _app(_servers(sample.copyWith(speedPending: true))),
+    );
+    expect(find.textContaining('через 20 секунд'), findsOneWidget);
   });
 
   testWidgets('servers: checks at the top, progress, the node in use', (
@@ -279,14 +353,17 @@ void main() {
           ),
           onPing: () => pings++,
           onPingAndSpeed: () => full++,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
     expect(find.text('Замер скорости: A'), findsOneWidget);
     expect(find.textContaining('скорость…'), findsOneWidget);
     expect(find.textContaining('сейчас используется'), findsOneWidget);
-    expect(find.text('Автоматически'), findsOneWidget);
+    expect(find.text('Автовыбор'), findsOneWidget);
     expect(find.textContaining('Сейчас используется: B'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('freedoom-server-active-B')),
@@ -295,10 +372,10 @@ void main() {
     final buttons = tester.getTopLeft(
       find.byKey(const ValueKey('freedoom-servers-ping')),
     );
-    final auto = tester.getTopLeft(
-      find.byKey(const ValueKey('freedoom-server-auto')),
+    final firstServer = tester.getTopLeft(
+      find.byKey(const ValueKey('freedoom-server-B')),
     );
-    expect(buttons.dy, lessThan(auto.dy));
+    expect(buttons.dy, lessThan(firstServer.dy));
     // Busy: the buttons wait for the check to end.
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
     expect(pings, 0);
@@ -316,7 +393,10 @@ void main() {
           ),
           onPing: () => pings++,
           onPingAndSpeed: () => full++,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -333,7 +413,10 @@ void main() {
           ),
           onPing: () => pings++,
           onPingAndSpeed: () => full++,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -357,7 +440,10 @@ void main() {
           state: const FreedoomServersState(loaded: true),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -383,7 +469,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -391,7 +480,7 @@ void main() {
         .widgetList<ListTile>(find.byType(ListTile))
         .map((tile) => (tile.title! as Text).data)
         .toList();
-    expect(titles, ['Автоматически', 'B', 'C', 'A']);
+    expect(titles, ['B', 'C', 'A']);
     expect(find.text('Ограничен'), findsOneWidget);
   });
 
@@ -406,7 +495,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -430,7 +522,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -458,3 +553,19 @@ void main() {
     expect(code, 1);
   });
 }
+
+FreedoomServersView _servers(
+  FreedoomServersState state, {
+  ValueChanged<String>? onSelect,
+  ValueChanged<bool>? onAutomatic,
+  ValueChanged<FreedoomServerSort>? onSort,
+  VoidCallback? onRefresh,
+}) => FreedoomServersView(
+  state: state,
+  onPing: _noop,
+  onPingAndSpeed: _noop,
+  onAutomatic: onAutomatic ?? (_) {},
+  onSort: onSort ?? (_) {},
+  onSelect: onSelect ?? (_) {},
+  onRefresh: onRefresh ?? _noop,
+);

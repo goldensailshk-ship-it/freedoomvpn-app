@@ -113,14 +113,16 @@ abstract final class FreedoomSubscriptionSource {
     );
   }
 
-  /// Saves the manual node choice (`null` = automatic) and rebuilds the
-  /// profiles from the stored configuration, without the network.
+  /// Saves the manual node choice (`null` = automatic), rebuilds the
+  /// profiles from the stored configuration (no network) and reconnects a
+  /// running VPN.
   static Future<void> choose(
     String? node, [
     SubscriptionService? service,
   ]) async {
     await FreedoomServices.instance.store.write(choiceKey, node);
-    await rebuild(service: service);
+    // A running VPN moves to the new choice at once (owner, trial run).
+    await rebuild(reconnect: true, service: service);
   }
 
   static FreedoomSourceContent content(
@@ -200,9 +202,39 @@ abstract final class FreedoomSubscriptionSource {
       _reuseStored = false;
     }
     if (!reconnect) return;
+    await _reconnect();
+  }
+
+  static Future<void> _reconnect() async {
     final coordinator = ConnectionCoordinator.instance;
     if (coordinator.state.value.phase == ConnectionPhase.connected) {
       await coordinator.apply(await coordinator.configuration);
+    }
+  }
+
+  /// Button ↻ on the servers screen: loads the subscription from the
+  /// network again; a running VPN restarts with the new list.
+  static Future<void> refresh({SubscriptionService? service}) async {
+    await sync(service);
+    await _reconnect();
+  }
+
+  /// App start (owner, trial run 20.12.2026): the subscription is loaded
+  /// again in the background. Without a session or a network the App keeps
+  /// the last list.
+  static Future<void> refreshOnStart() async {
+    try {
+      if ((await FreedoomServices.instance.session.load()).isEmpty) return;
+      await sync();
+    } on Object catch (error) {
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('sync', {
+            'stage': 'start_refresh_failed',
+            'error': '$error',
+          }),
+        );
+      }
     }
   }
 
