@@ -44,7 +44,7 @@ class ResolvedProfile {
     required this.name,
     required Map<String, dynamic> config,
     this.geoData,
-  }) : _config = JsonTool.copyMap(config) {
+  }) : _config = _withoutPanelInbounds(JsonTool.copyMap(config)) {
     if (id <= 0 || sourceId <= 0 || name.trim().isEmpty) {
       throw const FormatException('Invalid provider profile');
     }
@@ -63,6 +63,18 @@ class ResolvedProfile {
       ),
       geoData: ProviderGeoDataBinding.decode(row.providerGeoData),
     );
+  }
+
+  /// FreedoomVPN profiles run without the panel's inbounds (socks
+  /// 127.0.0.1:10808 and the like): a fixed loopback port clashes with other
+  /// VPN apps ("address already in use") and exposes the VPN to every app.
+  /// Also for rows saved before the subscription dropped them: a refresh
+  /// keeps rows that settings still refer to.
+  static Map<String, dynamic> _withoutPanelInbounds(
+    Map<String, dynamic> config,
+  ) {
+    if (FreedoomRouteGroups.hasBalancer(config)) config.remove('inbounds');
+    return config;
   }
 
   String get type => CoreConfigType.Remnawave.name;
