@@ -44,6 +44,7 @@ FreedoomNodesService _service(
     supported: true,
     invoke: invoke ?? (_) async => throw StateError('no probe'),
   ),
+  urls: FreedoomProbeUrls(),
 );
 
 void main() {
@@ -76,10 +77,10 @@ void main() {
     expect(await service.names(), ['N0', 'N1', 'N2', 'N3', 'N4', 'N5']);
     expect(await service.choice(), 'N2');
     final delays = await service.quickTest();
-    expect(calls.map((c) => c.$1), [5, 2, 5, 2, 5, 2]);
+    expect(calls.map((c) => c.$1), [5, 5, 5, 2, 2, 2]);
     expect(calls.first.$2, FreedoomProbeSettings.defaultPingUrls.first);
     expect(calls.first.$3, 4000);
-    expect(delays['N0'], 104);
+    expect(delays['N0'], 105);
     expect(delays['N1'], 200);
     expect(delays.containsKey('N3'), isTrue);
     expect(delays['N3'], isNull);
@@ -147,7 +148,8 @@ void main() {
     final speeds = await service.speedTest(
       onResult: (name, _) => seen.add(name),
     );
-    expect(requests, hasLength(6));
+    // A: our address gives nothing, Cloudflare does; then Cloudflare only.
+    expect(requests, hasLength(4));
     expect(requests.first.$2, contains('size=393216'));
     expect(requests.last.$2, contains('speed.cloudflare.com'));
     expect(speeds['A']!.kbps, 9000);
@@ -157,6 +159,36 @@ void main() {
     await service.speedTest(names: ['B'], retry: true);
     expect(requests.map((r) => r.$1).toSet(), {'b.example.org'});
     expect(requests.first.$3, 65536);
+  });
+
+  test('step 1 reports batch by batch and stops when cancelled', () async {
+    final nodes = [
+      for (var i = 0; i < 12; i++) _node('N$i', 'n$i.example.org'),
+    ];
+    final progress = <int>[];
+    final service = _service(
+      nodes,
+      ping: (sources, _, _) async => [
+        for (final _ in sources) const PingBatchResult(true, 100, ''),
+      ],
+    );
+    await service.quickTest(onProgress: (d) => progress.add(d.length));
+    expect(progress, [5, 10, 12]);
+    progress.clear();
+    final partial = await service.quickTest(
+      onProgress: (d) => progress.add(d.length),
+      isCancelled: () => progress.isNotEmpty,
+    );
+    expect(partial, hasLength(5));
+  });
+
+  test('the address that answered goes first next time', () async {
+    final urls = FreedoomProbeUrls();
+    final order = FreedoomProbeSettings.defaultPingUrls;
+    expect(urls.order(order, ping: true), order);
+    urls.ping = order.last;
+    expect(urls.order(order, ping: true).first, order.last);
+    expect(urls.order(order, ping: true), hasLength(order.length));
   });
 
   test('no configuration means no nodes', () async {

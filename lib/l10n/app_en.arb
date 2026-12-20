@@ -3201,5 +3201,70 @@
   "fvModeNo": "No",
   "fvModeNever": "Don't ask again",
   "fvModeAutomatic": "Choose the mode automatically",
-  "fvModeAutomaticHint": "By country: in Russia foreign internet, abroad offer Russian servers"
+  "fvModeAutomaticHint": "By country: in Russia foreign internet, abroad offer Russian servers",
+  "fvNavHome": "Home",
+  "fvServersPing": "Ping",
+  "fvServersPingSpeed": "Ping and speed",
+  "fvServersPinging": "Checking ping: {done} of {total}",
+  "@fvServersPinging": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "fvServersMeasuring": "Measuring speed: {name}",
+  "@fvServersMeasuring": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersActive": "in use now",
+  "fvServersAutoActive": "In use now: {name}",
+  "@fvServersAutoActive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersSpeedB": "{n} B/s",
+  "@fvServersSpeedB": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersSpeedKb": "{n} KB/s",
+  "@fvServersSpeedKb": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersSpeedMb": "{n} MB/s",
+  "@fvServersSpeedMb": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersSpeedGb": "{n} GB/s",
+  "@fvServersSpeedGb": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "fvServersSpeedWait": "speed…",
+  "fvServersPingWait": "ping…"
 }

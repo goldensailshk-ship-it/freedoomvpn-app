@@ -59,6 +59,10 @@ class FreedoomAutoSwitchService {
   final DateTime Function() _now;
   final math.Random _random;
 
+  /// The node the VPN uses now (automatic or manual); `null` while
+  /// disconnected or not known yet. The servers screen marks it.
+  final active = ValueNotifier<String?>(null);
+
   final _suggestions = StreamController<FreedoomSwitchSuggestion>.broadcast();
   Stream<FreedoomSwitchSuggestion> get suggestions => _suggestions.stream;
 
@@ -69,6 +73,7 @@ class FreedoomAutoSwitchService {
   bool _connected = false;
   Future<void>? _running;
   ValueListenable<ConnectionView>? _listening;
+  Map<String, String> _nameOfTag = const {};
 
   void start() {
     if (_listening != null || !_core.supported) return;
@@ -91,7 +96,10 @@ class FreedoomAutoSwitchService {
     _connected = connected;
     _timer?.cancel();
     _timer = null;
-    if (!connected) return;
+    if (!connected) {
+      active.value = null;
+      return;
+    }
     _state = const FreedoomSwitchState();
     unawaited(_run(initial: true));
   }
@@ -102,6 +110,35 @@ class FreedoomAutoSwitchService {
     final high = _backgroundMinutes.last;
     final minutes = low + _random.nextInt(math.max(1, high - low + 1));
     _timer = Timer(Duration(minutes: minutes), () => unawaited(_run()));
+  }
+
+  /// Asks the running VPN which node it uses and updates [active].
+  Future<String?> readActive() async {
+    if (!_connected || !_core.supported) return active.value = null;
+    try {
+      final nodes = _nodes();
+      final choice = await nodes.choice();
+      if (choice != null) return active.value = choice;
+      final socket = await _socket();
+      if (socket == null) return active.value;
+      final groups = FreedoomRouteGroups.build(await nodes.xray());
+      if (groups.isEmpty) return active.value;
+      final running = FreedoomSubscriptionSource.runningGroup(
+        groups,
+        await nodes.groupChoice(),
+        mode: await nodes.mode(),
+      );
+      final nameOf = {for (final m in groups[running].members) m.tag: m.name};
+      final info = await _core.balancerInfo(
+        socket: socket,
+        tag: FreedoomRouteGroups.balancerTag,
+      );
+      final name = nameOf[info?.override ?? info?.principle];
+      if (name != null) active.value = name;
+    } on Object {
+      // The mark is a hint; the last known node stays.
+    }
+    return active.value;
   }
 
   /// One automatic step now (tests and the timer).
@@ -121,6 +158,8 @@ class FreedoomAutoSwitchService {
             _running = null;
             if (_connected) _schedule();
           });
+
+  static bool _yield() => FreedoomNodesService.foregroundBusy;
 
   Future<void> _step({required bool initial, int? top}) async {
     final nodes = _nodes();
@@ -149,6 +188,7 @@ class FreedoomAutoSwitchService {
     if (members.isEmpty) return;
     final tagOf = {for (final m in members) m.name: m.tag};
     final nameOf = {for (final m in members) m.tag: m.name};
+    _nameOfTag = nameOf;
     // Only nodes of the running server group (owner decision of
     // 17.12.2026: «Зарубежный интернет» never moves to Russian servers and
     // back). Within it, both modes compare with every node: in manual mode
@@ -179,9 +219,13 @@ class FreedoomAutoSwitchService {
       );
       current = nameOf[info?.override ?? info?.principle];
     }
+    if (current != null) active.value = current;
 
     if (!initial) {
-      final delays = await nodes.quickTest();
+      // The person is checking on the servers screen: that check owns the
+      // Xray lock now; this one is cut short and not recorded.
+      if (_yield()) return;
+      final delays = await nodes.quickTest(isCancelled: _yield);
       final ranked = [
         for (final name in checked)
           if (delays[name] != null) name,
@@ -192,7 +236,11 @@ class FreedoomAutoSwitchService {
         ),
         ?current,
       };
-      final downloads = await nodes.speedTest(names: probeNames);
+      final downloads = await nodes.speedTest(
+        names: probeNames,
+        isCancelled: _yield,
+      );
+      if (_yield()) return;
       await _history.record({
         for (final name in checked)
           name: FreedoomNodeQuality(
@@ -323,14 +371,16 @@ class FreedoomAutoSwitchService {
     }
   }
 
-  Future<void> _switch(String socket, String tag) {
+  Future<void> _switch(String socket, String tag) async {
+    final name = _nameOfTag[tag];
     if (freedoomTestBuild) {
       unawaited(FreedoomTestLog.instance.add('switch', {'to_tag': tag}));
     }
-    return _core.overrideBalancer(
+    await _core.overrideBalancer(
       socket: socket,
       tag: FreedoomRouteGroups.balancerTag,
       target: tag,
     );
+    if (name != null) active.value = name;
   }
 }

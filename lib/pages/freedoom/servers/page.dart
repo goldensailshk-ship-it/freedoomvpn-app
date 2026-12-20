@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +14,7 @@ import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
+import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/mode_service.dart';
@@ -30,6 +34,9 @@ class FreedoomServersState {
     this.canTestSpeed = false,
     this.loaded = false,
     this.measuring = false,
+    this.pinging = false,
+    this.speedNode,
+    this.active,
     this.applying = false,
     this.error,
   });
@@ -68,7 +75,18 @@ class FreedoomServersState {
   final FreedoomProbeSettings settings;
   final bool canTestSpeed;
   final bool loaded;
+
+  /// A check runs (ping, then speed).
   final bool measuring;
+
+  /// Step 1 runs: rows without a delay yet show «пинг…».
+  final bool pinging;
+
+  /// The node whose speed is measured now.
+  final String? speedNode;
+
+  /// The node the VPN uses now (marked in the list and the auto card).
+  final String? active;
   final bool applying;
   final Object? error;
 
@@ -125,6 +143,9 @@ class FreedoomServersState {
     bool? canTestSpeed,
     bool? loaded,
     bool? measuring,
+    bool? pinging,
+    String? Function()? speedNode,
+    String? Function()? active,
     bool? applying,
     Object? Function()? error,
   }) => FreedoomServersState(
@@ -140,6 +161,9 @@ class FreedoomServersState {
     canTestSpeed: canTestSpeed ?? this.canTestSpeed,
     loaded: loaded ?? this.loaded,
     measuring: measuring ?? this.measuring,
+    pinging: pinging ?? this.pinging,
+    speedNode: speedNode == null ? this.speedNode : speedNode(),
+    active: active == null ? this.active : active(),
     applying: applying ?? this.applying,
     error: error == null ? this.error : error(),
   );
@@ -151,10 +175,16 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     Future<void> Function(String? node)? choose,
     FreedoomNodeHistoryService? history,
     Future<FreedoomProbeTraffic> Function()? traffic,
+    ValueListenable<String?>? active,
+    Future<String?> Function()? readActive,
   }) : _choose = choose ?? FreedoomModeService.instance.chooseNode,
        _history = history ?? FreedoomNodeHistoryService.instance,
        _traffic = traffic ?? FreedoomTelemetryService.instance.traffic,
+       _active = active ?? FreedoomAutoSwitchService.instance.active,
+       _readActive =
+           readActive ?? FreedoomAutoSwitchService.instance.readActive,
        super(const FreedoomServersState()) {
+    _active.addListener(_onActive);
     _load();
   }
 
@@ -162,6 +192,24 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   final Future<void> Function(String? node) _choose;
   final FreedoomNodeHistoryService _history;
   final Future<FreedoomProbeTraffic> Function() _traffic;
+  final ValueListenable<String?> _active;
+  final Future<String?> Function() _readActive;
+
+  void _onActive() {
+    if (!isClosed) emit(state.copyWith(active: () => _active.value));
+  }
+
+  @override
+  Future<void> close() {
+    _active.removeListener(_onActive);
+    return super.close();
+  }
+
+  void _emit(FreedoomServersState next) {
+    if (!isClosed) emit(next);
+  }
+
+  bool _cancelled() => isClosed;
 
   Future<FreedoomProbeTraffic> _readTraffic() async {
     try {
@@ -179,7 +227,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       final choice = await nodes.choice();
       final settings = await nodes.settings();
       final records = await _history.current();
-      emit(
+      _emit(
         state.copyWith(
           names: names,
           groups: groups,
@@ -190,58 +238,95 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
           records: records,
           traffic: await _readTraffic(),
           canTestSpeed: nodes.canTestSpeed,
+          active: () => _active.value,
           loaded: true,
         ),
       );
-      if (names.isNotEmpty) await check();
+      unawaited(_readActive().catchError((Object _) => null));
+      if (names.isNotEmpty) await ping();
     } on Exception catch (error) {
-      emit(state.copyWith(loaded: true, error: () => error));
+      _emit(state.copyWith(loaded: true, error: () => error));
     }
   }
 
-  /// Step 1 for all nodes, then step 2 for the best `top_n` (or for all
-  /// with [all], the "Check servers" button).
-  Future<void> check({bool all = false}) async {
+  /// «Пинг»: step 1 for all nodes, row by row as batches answer; then, in
+  /// the background, the speed of the best `top_n` of the current mode.
+  Future<void> ping() => _check(all: false);
+
+  /// «Пинг и скорость»: step 1 for all, then the speed of every node.
+  Future<void> pingAndSpeed() => _check(all: true);
+
+  /// The former single button: [all] = speed of every node.
+  Future<void> check({bool all = false}) => _check(all: all);
+
+  Future<void> _check({required bool all}) async {
     if (state.measuring || state.names.isEmpty) return;
-    emit(state.copyWith(measuring: true, error: () => null));
+    _emit(
+      state.copyWith(
+        measuring: true,
+        pinging: true,
+        delays: const {},
+        speeds: const {},
+        speedNode: () => null,
+        error: () => null,
+      ),
+    );
     try {
-      final delays = await nodes.quickTest();
-      emit(state.copyWith(delays: delays, speeds: const {}));
-      if (state.canTestSpeed) {
-        final candidates = [
-          for (final name in state.sorted)
-            if (state.inMode(name) &&
-                state.quality(name).score(state.settings) > 0)
-              name,
-        ];
-        await nodes.speedTest(
-          names: all ? null : candidates.take(state.settings.topN),
-          onResult: (name, result) =>
-              emit(state.copyWith(speeds: {...state.speeds, name: result})),
+      await FreedoomNodesService.foreground(() async {
+        final delays = await nodes.quickTest(
+          onProgress: (delays) => _emit(state.copyWith(delays: delays)),
+          isCancelled: _cancelled,
         );
-      }
+        _emit(state.copyWith(delays: delays, pinging: false));
+        if (state.canTestSpeed && !isClosed) {
+          final candidates = [
+            for (final name in state.sorted)
+              if (state.quality(name).score(state.settings) > 0 &&
+                  (all || state.inMode(name)))
+                name,
+          ];
+          await nodes.speedTest(
+            names: all ? candidates : candidates.take(state.settings.topN),
+            onStart: (name) => _emit(state.copyWith(speedNode: () => name)),
+            onResult: (name, result) =>
+                _emit(state.copyWith(speeds: {...state.speeds, name: result})),
+            isCancelled: _cancelled,
+          );
+        }
+      });
+      if (isClosed) return;
       final records = await _history.record({
         for (final name in state.names) name: state.quality(name),
       }, state.settings);
-      emit(
+      _emit(
         state.copyWith(
           measuring: false,
+          pinging: false,
+          speedNode: () => null,
           records: records,
           traffic: await _readTraffic(),
         ),
       );
+      unawaited(_readActive().catchError((Object _) => null));
     } on Exception catch (error) {
-      emit(state.copyWith(measuring: false, error: () => error));
+      _emit(
+        state.copyWith(
+          measuring: false,
+          pinging: false,
+          speedNode: () => null,
+          error: () => error,
+        ),
+      );
     }
   }
 
   /// Returns whether the choice was saved.
   Future<bool> select(String? node) async {
     if (state.applying || node == state.choice) return false;
-    emit(state.copyWith(applying: true, error: () => null));
+    _emit(state.copyWith(applying: true, error: () => null));
     try {
       await _choose(node);
-      emit(
+      _emit(
         state.copyWith(
           applying: false,
           choice: () => node,
@@ -250,7 +335,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       );
       return true;
     } on Exception catch (error) {
-      emit(state.copyWith(applying: false, error: () => error));
+      _emit(state.copyWith(applying: false, error: () => error));
       return false;
     }
   }
@@ -268,7 +353,8 @@ class FreedoomServersPage extends StatelessWidget {
         final controller = context.read<FreedoomServersController>();
         return FreedoomServersView(
           state: state,
-          onRefresh: () => controller.check(all: true),
+          onPing: controller.ping,
+          onPingAndSpeed: controller.pingAndSpeed,
           onSelect: (node) async {
             final l = AppLocalizations.of(context)!;
             if (await controller.select(node) && context.mounted) {
@@ -285,12 +371,14 @@ class FreedoomServersView extends StatelessWidget {
   const FreedoomServersView({
     super.key,
     required this.state,
-    required this.onRefresh,
+    required this.onPing,
+    required this.onPingAndSpeed,
     required this.onSelect,
   });
 
   final FreedoomServersState state;
-  final VoidCallback onRefresh;
+  final VoidCallback onPing;
+  final VoidCallback onPingAndSpeed;
   final ValueChanged<String?> onSelect;
 
   @override
@@ -310,12 +398,19 @@ class FreedoomServersView extends StatelessWidget {
             textAlign: TextAlign.center,
           )
         else ...[
+          _Checks(state: state, onPing: onPing, onPingAndSpeed: onPingAndSpeed),
+          const SizedBox(height: 8),
           Card(
             child: ListTile(
               key: const ValueKey('freedoom-server-auto'),
               leading: const Icon(LucideIcons.zap),
               title: Text(l.fvServersAuto),
-              subtitle: Text(l.fvServersAutoHint),
+              subtitle: Text(
+                state.choice == null && state.active != null
+                    ? '${l.fvServersAutoHint}\n'
+                          '${l.fvServersAutoActive(state.active!)}'
+                    : l.fvServersAutoHint,
+              ),
               trailing: _Mark(selected: state.choice == null),
               enabled: enabled,
               onTap: () => onSelect(null),
@@ -337,6 +432,7 @@ class FreedoomServersView extends StatelessWidget {
                 Card(
                   child: ListTile(
                     key: ValueKey('freedoom-server-$name'),
+                    leading: _RowState(state: state, name: name),
                     title: Text(name),
                     subtitle: Text(_details(l, state, name)),
                     trailing: _Mark(selected: state.choice == name),
@@ -346,18 +442,6 @@ class FreedoomServersView extends StatelessWidget {
                 ),
             ],
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            key: const ValueKey('freedoom-servers-refresh'),
-            onPressed: state.measuring ? null : onRefresh,
-            icon: state.measuring
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(LucideIcons.gauge),
-            label: Text(l.fvServersRefresh),
-          ),
-          const SizedBox(height: 8),
           Text(
             l.fvProbeTraffic(
               _size(l, state.traffic.dayBytes),
@@ -406,18 +490,28 @@ class FreedoomServersView extends StatelessWidget {
       ? l.fvSizeKb('${(bytes / 1000).round()}')
       : l.fvSizeMb((bytes / 1000000).toStringAsFixed(1));
 
-  /// "Быстрый · 90 мс · 31.2 Мбит/с", "Средний · 120 мс · по пингу",
-  /// "Ограничен · 40 мс · обрезается", "Недоступен".
+  /// "Быстрый · 90 мс · 3.9 МБ/с · сейчас используется",
+  /// "Средний · 120 мс · скорость…", "пинг…", "Недоступен".
   static String _details(
     AppLocalizations l,
     FreedoomServersState state,
     String name,
   ) {
+    final parts = <String>[..._quality(l, state, name)];
+    if (state.active == name) parts.add(l.fvServersActive);
+    return parts.join(' · ');
+  }
+
+  static List<String> _quality(
+    AppLocalizations l,
+    FreedoomServersState state,
+    String name,
+  ) {
     final quality = state.quality(name);
-    if (state.limitedByHistory(name)) return l.fvGradeLimited;
+    if (state.limitedByHistory(name)) return [l.fvGradeLimited];
     final grade = quality.grade(state.settings);
     if (grade == FreedoomNodeGrade.unknown) {
-      return state.measuring ? '…' : '';
+      return [if (state.pinging) l.fvServersPingWait];
     }
     final parts = <String>[
       switch (grade) {
@@ -433,9 +527,13 @@ class FreedoomServersView extends StatelessWidget {
     if (delay != null) parts.add(l.fvServersDelay(delay));
     final download = quality.download;
     if (download == null) {
-      if (delay != null) parts.add(l.fvByPing);
+      if (state.speedNode == name) {
+        parts.add(l.fvServersSpeedWait);
+      } else if (delay != null) {
+        parts.add(l.fvByPing);
+      }
     } else if (download.works) {
-      parts.add(l.fvServersSpeed(download.mbps.toStringAsFixed(1)));
+      parts.add(speed(l, download.kbps));
     } else {
       parts.add(
         download.cutOff || download.stalled
@@ -445,7 +543,122 @@ class FreedoomServersView extends StatelessWidget {
             : l.fvServersNoDownload,
       );
     }
-    return parts.join(' · ');
+    return parts;
+  }
+
+  /// Download speed in bytes per second: "850 Б/с", "420 КБ/с", "3.9 МБ/с",
+  /// "1.2 ГБ/с" (fcore reports kilobits per second; decimal units).
+  static String speed(AppLocalizations l, int kbps) {
+    final bytes = kbps * 1000 / 8;
+    String one(double v) =>
+        v >= 100 ? v.round().toString() : v.toStringAsFixed(1);
+    if (bytes < 1000) return l.fvServersSpeedB(bytes.round().toString());
+    if (bytes < 1000 * 1000) return l.fvServersSpeedKb(one(bytes / 1000));
+    if (bytes < 1000 * 1000 * 1000) {
+      return l.fvServersSpeedMb(one(bytes / 1000000));
+    }
+    return l.fvServersSpeedGb(one(bytes / 1000000000));
+  }
+}
+
+/// «Пинг» and «Пинг и скорость» at the top, with what is checked now.
+class _Checks extends StatelessWidget {
+  const _Checks({
+    required this.state,
+    required this.onPing,
+    required this.onPingAndSpeed,
+  });
+
+  final FreedoomServersState state;
+  final VoidCallback onPing;
+  final VoidCallback onPingAndSpeed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final busy = state.measuring;
+    final total = state.names.toSet().length;
+    final status = state.pinging
+        ? l.fvServersPinging(state.delays.length, total)
+        : state.speedNode != null
+        ? l.fvServersMeasuring(state.speedNode!)
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('freedoom-servers-ping'),
+                onPressed: busy ? null : onPing,
+                icon: const Icon(LucideIcons.activity),
+                label: Text(l.fvServersPing),
+              ),
+            ),
+            if (state.canTestSpeed) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('freedoom-servers-ping-speed'),
+                  onPressed: busy ? null : onPingAndSpeed,
+                  icon: const Icon(LucideIcons.gauge),
+                  label: Text(l.fvServersPingSpeed),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (status != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            key: const ValueKey('freedoom-servers-status'),
+            children: [
+              const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  status,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A spinner on the row being checked, a mark on the node in use.
+class _RowState extends StatelessWidget {
+  const _RowState({required this.state, required this.name});
+
+  final FreedoomServersState state;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final checking =
+        state.speedNode == name ||
+        (state.pinging && !state.delays.containsKey(name));
+    if (checking) {
+      return const SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (state.active == name) {
+      return Icon(
+        LucideIcons.wifi,
+        key: ValueKey('freedoom-server-active-$name'),
+        color: Theme.of(context).colorScheme.primary,
+      );
+    }
+    return const Icon(LucideIcons.server);
   }
 }
 

@@ -1158,5 +1158,18 @@
   "fvModeNo": "Нет",
   "fvModeNever": "Больше не спрашивать",
   "fvModeAutomatic": "Выбирать режим автоматически",
-  "fvModeAutomaticHint": "По стране: в России — зарубежный интернет, за границей — предложить российские серверы"
+  "fvModeAutomaticHint": "По стране: в России — зарубежный интернет, за границей — предложить российские серверы",
+  "fvNavHome": "Главная",
+  "fvServersPing": "Пинг",
+  "fvServersPingSpeed": "Пинг и скорость",
+  "fvServersPinging": "Проверяем пинг: {done} из {total}",
+  "fvServersMeasuring": "Замер скорости: {name}",
+  "fvServersActive": "сейчас используется",
+  "fvServersAutoActive": "Сейчас используется: {name}",
+  "fvServersSpeedB": "{n} Б/с",
+  "fvServersSpeedKb": "{n} КБ/с",
+  "fvServersSpeedMb": "{n} МБ/с",
+  "fvServersSpeedGb": "{n} ГБ/с",
+  "fvServersSpeedWait": "скорость…",
+  "fvServersPingWait": "пинг…"
 }
