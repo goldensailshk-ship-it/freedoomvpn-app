@@ -378,8 +378,11 @@ class ConnectionPreparation {
         );
       }
     }
+    // FreedoomVPN profiles share the VPN too («Раздать VPN», notes п. 34).
     final shareLanProxy =
-        profile == null && !settings.expert && policy.lanProxyEnabled;
+        (profile == null || profile.freedoom) &&
+        !settings.expert &&
+        policy.lanProxyEnabled;
     if (proxyMode && policy.proxyPort == apiPort) {
       throw const FormatException(
         'Local proxy port conflicts with the HTTP API port',

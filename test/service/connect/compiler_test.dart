@@ -104,6 +104,46 @@ void main() {
     expect(profile(freedoom: false).config['inbounds'], hasLength(1));
   });
 
+  test('FreedoomVPN profiles share the VPN in the local network', () {
+    Map<String, dynamic> compile({required bool freedoom}) =>
+        ConnectionCompiler.compile(
+          settings: ConnectionSettings(
+            selection: const ServerSelection.server(1),
+          ),
+          entries: const [],
+          profile: ResolvedProfile(
+            id: 1,
+            sourceId: 1,
+            name: 'FreedoomVPN',
+            config: {
+              'outbounds': [
+                {'tag': 'fv-n0-0', 'protocol': 'freedom'},
+              ],
+              'routing': {
+                'rules': [
+                  {'network': 'tcp,udp', 'balancerTag': 'fv-auto'},
+                ],
+                if (freedoom)
+                  'balancers': [
+                    {
+                      'tag': 'fv-auto',
+                      'selector': ['fv-n0-0'],
+                    },
+                  ],
+              },
+            },
+          ),
+          regions: catalog,
+          options: options(lanProxyEnabled: true),
+        ).config;
+    List<Object?> tags(Map<String, dynamic> config) => [
+      for (final inbound in config['inbounds'] as List) inbound['tag'],
+    ];
+    expect(tags(compile(freedoom: true)), contains('app-lan-proxy'));
+    // Other provider profiles keep their own inbounds only.
+    expect(tags(compile(freedoom: false)), isNot(contains('app-lan-proxy')));
+  });
+
   test(
     'APNs preset prioritizes TUN traffic and proxy DNS in ordinary routes',
     () {

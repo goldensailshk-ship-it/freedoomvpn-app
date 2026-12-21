@@ -38,4 +38,6 @@
     <string name="traffic_unit_mb">MB</string>
     <string name="traffic_unit_gb">GB</string>
     <string name="traffic_per_second">%1$s/s</string>
+    <string name="speed_notification_title">Download speed</string>
+    <string name="speed_notification_channel">Speed in the status bar</string>
 </resources>

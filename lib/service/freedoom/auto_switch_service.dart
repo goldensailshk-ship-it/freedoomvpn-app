@@ -15,10 +15,13 @@ import 'package:onexray/service/freedoom/test_log.dart';
 
 /// «Автовыбор» while the VPN runs (owner, 21.12.2026, notes п. 21–28).
 ///
-/// - The diagnostics ([FreedoomServersCheckService.autoCheck]) announce the
-///   best of the first 5 nodes that answered: the VPN moves to it. When the
-///   diagnostics are complete, the node in use is compared with the best
-///   one once: a node better by [gain] (score) takes over.
+/// - While the diagnostics ([FreedoomServersCheckService.autoCheck]) run,
+///   nothing is switched; a VPN connected meanwhile takes the best of the
+///   nodes measured so far. When they are complete, the node in use is
+///   compared with the best one once (owner, 21–22.12.2026): after a first
+///   check (the person pressed «Автовыбор», the App opened, the VPN
+///   connected, the network changed) the best one is used whatever the
+///   gain; after the others a node better by [gain] (score) takes over.
 /// - The next diagnostics: [recheck] after the last one (VPN on), when the
 ///   network changes between mobile and Wi-Fi, and [retryEmpty] after one
 ///   that found no node with a measured speed (then the node with the
@@ -27,7 +30,8 @@ import 'package:onexray/service/freedoom/test_log.dart';
 ///   [FreedoomNodeWatchService]): its speed is measured; at [dropRatio] of
 ///   the speed it had when chosen or less, it keeps that lower score, and a
 ///   node better by [gain] takes over.
-/// - After every switch the node is kept for [hold].
+/// - After every switch the node is kept for [hold]; a comparison that
+///   falls into it is made when it ends.
 /// - A node tapped in the list is used as if chosen here ([useNode]).
 ///
 /// In «Ручной выбор» nothing is switched: the person decides. The node in
@@ -100,6 +104,7 @@ class FreedoomAutoSwitchService {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   Timer? _next;
   Timer? _ask;
+  Timer? _afterHold;
   String? _networkKind;
 
   /// The node switched to here.
@@ -119,8 +124,7 @@ class FreedoomAutoSwitchService {
     _listening = connection;
     connection.addListener(_onConnection);
     _subscriptions
-      ..add(_check.picks.listen((node) => unawaited(_onPick(node))))
-      ..add(_check.autoDone.listen((_) => unawaited(_onDone())))
+      ..add(_check.autoDone.listen((first) => unawaited(_onDone(first))))
       ..add(
         (_networkChanges ?? FreedoomNetworkService.instance.changes).listen(
           (info) => unawaited(_onNetwork(info.kind)),
@@ -143,6 +147,7 @@ class FreedoomAutoSwitchService {
     _subscriptions.clear();
     _next?.cancel();
     _ask?.cancel();
+    _afterHold?.cancel();
   }
 
   bool get _isConnected => _listening?.value.phase == ConnectionPhase.connected;
@@ -161,6 +166,7 @@ class FreedoomAutoSwitchService {
     connected.value = now;
     _next?.cancel();
     _ask?.cancel();
+    _afterHold?.cancel();
     if (!now) {
       active.value = null;
       return;
@@ -180,11 +186,15 @@ class FreedoomAutoSwitchService {
     _moving = null;
     _check.prefer(null);
     if (target != null) {
-      await _switchTo(target, reason: 'connect', keep: _held);
+      // Connecting is not a switch: no hold starts.
+      await _switchTo(target, reason: 'connect', keep: true);
     } else {
       await readActive();
     }
-    if (!_check.hasResults) unawaited(_check.autoCheck());
+    // The checks after connecting are first checks (owner, 22.12.2026).
+    if (_check.running == FreedoomCheckKind.auto || !_check.hasResults) {
+      unawaited(_check.autoCheck(first: true));
+    }
     _schedule(recheck);
   }
 
@@ -207,20 +217,11 @@ class FreedoomAutoSwitchService {
     _check.clearOverrides();
     if (!_isConnected || await _nodes().choice() != null) return;
     _log('auto_network', {'from': previous, 'to': kind});
-    await _check.autoCheck();
-  }
-
-  /// The diagnostics found a good node among the first that answered.
-  Future<void> _onPick(String node) async {
-    if (!_isConnected || await _nodes().choice() != null) return;
-    // The same rule as after the check: only a clearly better node moves a
-    // working VPN.
-    if (node == active.value || _held || !_better(node, active.value)) return;
-    await _switchTo(node, reason: 'first');
+    await _check.autoCheck(first: true);
   }
 
   /// The diagnostics are complete: one comparison, then the next one later.
-  Future<void> _onDone() async {
+  Future<void> _onDone(bool first) async {
     if (!_isConnected || await _nodes().choice() != null) return;
     final value = _check.state.value;
     final measured = [
@@ -239,12 +240,41 @@ class FreedoomAutoSwitchService {
       _schedule(retryEmpty);
       return;
     }
+    await _compare(first: first);
+    _schedule(recheck);
+  }
+
+  /// One comparison of the node in use with the best one.
+  Future<void> _compare({required bool first}) async {
     final best = _check.best();
     final current = active.value;
-    if (best != null && best != current && !_held && _better(best, current)) {
-      await _switchTo(best, reason: 'better');
+    final held = !first && _held;
+    _log('auto_compare', {
+      'first': first,
+      'current': current,
+      'currentScore': current == null ? null : _check.scoreOf(current),
+      'best': best,
+      'bestScore': best == null ? null : _check.scoreOf(best),
+      'held': held,
+    });
+    if (best == null || best == current) return;
+    if (!first && !_better(best, current)) return;
+    if (held) {
+      // Made when the hold ends, on the results of this check.
+      _afterHold?.cancel();
+      _afterHold = Timer(
+        _heldUntil!.difference(_now()),
+        () => unawaited(_compareAfterHold()),
+      );
+      return;
     }
-    _schedule(recheck);
+    await _switchTo(best, reason: first ? 'first_check' : 'better');
+  }
+
+  Future<void> _compareAfterHold() async {
+    if (!_isConnected || await _nodes().choice() != null) return;
+    if (_check.running != null) return;
+    await _compare(first: false);
   }
 
   bool _better(String node, String? current) {

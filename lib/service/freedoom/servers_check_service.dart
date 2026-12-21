@@ -161,14 +161,15 @@ class FreedoomServersCheckService {
   /// and «Главная».
   final predicted = ValueNotifier<String?>(null);
 
-  /// «Автовыбор»: the best of the first nodes that answered, while its
-  /// check goes on with the rest.
-  Stream<String> get picks => _picks.stream;
-  final _picks = StreamController<String>.broadcast();
+  /// «Автовыбор»: its check is complete; `true` for a first check (after
+  /// «Автовыбор» was pressed, the App opened, the VPN connected or the
+  /// network changed): its best node is used whatever the gain (owner,
+  /// 22.12.2026).
+  Stream<bool> get autoDone => _autoDone.stream;
+  final _autoDone = StreamController<bool>.broadcast();
 
-  /// «Автовыбор»: its check is complete.
-  Stream<void> get autoDone => _autoDone.stream;
-  final _autoDone = StreamController<void>.broadcast();
+  /// The running diagnostics is a first check.
+  bool _first = false;
 
   /// Scores a node got while in use (its speed dropped): they stand in for
   /// the check's score (owner, 21.12.2026), until the network changes.
@@ -291,11 +292,14 @@ class FreedoomServersCheckService {
   }
 
   /// «Автовыбор» diagnostics; another app's VPN is stopped first. Another
-  /// running check gives way; a running diagnostics goes on.
-  Future<void> autoCheck() async {
+  /// running check gives way; a running diagnostics goes on ([first] marks
+  /// it as a first check).
+  Future<void> autoCheck({bool first = false}) async {
     if (state.value.measuring && state.value.kind == FreedoomCheckKind.auto) {
+      _first = _first || first;
       return;
     }
+    _first = first;
     await _check(FreedoomCheckKind.auto, clearForeign: true);
   }
 
@@ -529,11 +533,11 @@ class FreedoomServersCheckService {
     ];
     if (rest.isEmpty) _set(state.value.copyWith(pinging: false));
     if (nodes.canTestSpeed) {
+      // The VPN connected meanwhile takes the best of these ([predicted]);
+      // a working VPN is switched only when the check is complete.
       final early = _answered(all: false).take(firstNodes).toList();
       await _measureSpeed(nodes, run, early);
       if (run != _run) return;
-      final pick = best(state.value, early);
-      if (pick != null) _picks.add(pick);
       if (rest.isNotEmpty) {
         _set(state.value.copyWith(pinging: true, speedNode: () => null));
         await FreedoomNodesService.foreground(
@@ -563,12 +567,10 @@ class FreedoomServersCheckService {
         ),
       );
       if (run != _run) return;
-      final pick = best();
-      if (pick != null) _picks.add(pick);
     }
     _set(state.value.copyWith(pinging: false));
     await _finish(run);
-    if (run == _run) _autoDone.add(null);
+    if (run == _run) _autoDone.add(_first);
   }
 
   Future<void> _finish(int run) async {
@@ -607,7 +609,7 @@ class FreedoomServersCheckService {
       final names = await _nodes().names();
       if (names.isEmpty) return;
       if (node == null) {
-        await autoCheck();
+        await autoCheck(first: true);
         return;
       }
       if (!_ownVpnRunning() && await _guard.vpnActive()) return;

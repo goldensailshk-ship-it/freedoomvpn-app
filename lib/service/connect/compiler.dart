@@ -77,6 +77,10 @@ class ResolvedProfile {
     return config;
   }
 
+  /// A FreedoomVPN profile (the App's route groups): it may share the VPN
+  /// in the local network like a normal connection (notes п. 34).
+  bool get freedoom => FreedoomRouteGroups.hasBalancer(_config);
+
   String get type => CoreConfigType.Remnawave.name;
   Map<String, dynamic> get config => JsonTool.copyMap(_config);
 
@@ -353,7 +357,11 @@ class ConnectionCompiler {
           'Provider configuration requires one matching complete profile',
         );
       }
-      config = _fullRuntimeMap(profile.adaptedConfig(), options);
+      config = _fullRuntimeMap(
+        profile.adaptedConfig(),
+        options,
+        includeLanProxy: options.lanProxyEnabled && profile.freedoom,
+      );
     } else if (settings.expert) {
       if (raw == null || entries.isNotEmpty || finalExit != null) {
         throw const FormatException(
@@ -736,14 +744,16 @@ class ConnectionCompiler {
 
   static Map<String, dynamic> _fullRuntimeMap(
     Map<String, dynamic> source,
-    RuntimeOptions options,
-  ) => _rawRuntimeMap(
+    RuntimeOptions options, {
+    bool includeLanProxy = false,
+  }) => _rawRuntimeMap(
     VpnConfigAdapter.withDefaultDns(
       source,
       ipv4Address: options.tunDnsIpv4Address,
       ipv6Address: options.ipv6 ? options.tunDnsIpv6Address : null,
     ),
     options,
+    includeLanProxy: includeLanProxy,
   );
 
   static Map<String, dynamic> _rawRuntimeMap(

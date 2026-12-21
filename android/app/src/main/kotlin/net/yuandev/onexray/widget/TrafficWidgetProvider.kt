@@ -19,9 +19,9 @@ import net.yuandev.onexray.MainActivity
 import net.yuandev.onexray.R
 import net.yuandev.onexray.pigeon.VpnStatus
 import net.yuandev.onexray.vpn.OneVpnService
+import net.yuandev.onexray.vpn.SpeedUnits
 import net.yuandev.onexray.vpn.TrafficSample
 import net.yuandev.onexray.vpn.VpnController
-import java.util.Locale
 
 class TrafficWidgetProvider : HomeWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -213,36 +213,9 @@ class TrafficWidgetProvider : HomeWidgetProvider() {
             return FreedoomInfo(text("fv_mode"), text("fv_server"), text("fv_ping"), text("fv_vpn"))
         }
 
-        /** Size in [unit] steps of 1000 (B, KB, MB, GB) as the App shows it. */
-        private fun unitOf(bytes: Long): Int {
-            var unit = 0
-            var value = bytes.toDouble()
-            while (value >= 1000 && unit < 3) {
-                value /= 1000
-                unit++
-            }
-            return unit
-        }
-
-        private fun number(bytes: Long, unit: Int): String {
-            if (unit == 0) return bytes.toString()
-            var value = bytes.toDouble()
-            repeat(unit) { value /= 1000 }
-            val digits = when {
-                value >= 100 -> 0
-                value >= 10 -> 1
-                else -> 2
-            }
-            return String.format(Locale.getDefault(), "%.${digits}f", value)
-                .let { if (digits > 0) it.trimEnd('0').trimEnd(',', '.') else it }
-        }
-
-        private fun unitName(context: Context, unit: Int): String = context.getString(when (unit) {
-            0 -> R.string.traffic_unit_b
-            1 -> R.string.traffic_unit_kb
-            2 -> R.string.traffic_unit_mb
-            else -> R.string.traffic_unit_gb
-        })
+        private fun unitOf(bytes: Long) = SpeedUnits.unitOf(bytes)
+        private fun number(bytes: Long, unit: Int) = SpeedUnits.number(bytes, unit)
+        private fun unitName(context: Context, unit: Int) = SpeedUnits.unitName(context, unit)
 
         /** «↓524 ↑38 КБ/с»: both directions in the unit of the larger one. */
         private fun speedText(context: Context, sample: TrafficSample?): String {

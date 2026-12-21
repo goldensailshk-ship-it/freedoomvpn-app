@@ -205,22 +205,44 @@ void main() {
     expect(h.service.active.value, 'C');
   });
 
-  test('a node better by 25 % takes over after the hold', () async {
+  test('a node better by 25 % takes over; not again within the hold', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     h.kbps['A'] = 9000;
     await h.diagnose();
     await h.connect();
     expect(h.service.active.value, 'A');
-    // Within the hold nothing moves.
     h.kbps
       ..['A'] = 4000
       ..['B'] = 20000;
     await h.diagnose();
-    expect(h.service.active.value, 'A');
-    // After it, B (by far better) takes over.
+    expect(h.service.active.value, 'B');
+    // Within the hold nothing moves.
+    h.kbps
+      ..['B'] = 4000
+      ..['C'] = 20000;
+    await h.diagnose();
+    expect(h.service.active.value, 'B');
+    // After it, C takes over.
     h.now = h.now.add(const Duration(minutes: 3));
     await h.diagnose();
+    expect(h.service.active.value, 'C');
+  });
+
+  test('a first check uses its best node whatever the gain', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.kbps
+      ..['A'] = 9000
+      ..['B'] = 8000
+      ..['C'] = 8000;
+    await h.diagnose();
+    await h.connect();
+    expect(h.service.active.value, 'A');
+    h.kbps['B'] = 9500;
+    // «Автовыбор» pressed again (or the App opened): a first check.
+    await h.check.autoCheck(first: true);
+    await h._settle();
     expect(h.service.active.value, 'B');
   });
 

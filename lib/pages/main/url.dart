@@ -13,6 +13,7 @@ import 'package:onexray/pages/advanced/xray/log/params.dart';
 import 'package:onexray/pages/advanced/xray/config/page.dart';
 import 'package:onexray/pages/advanced/xray/config/params.dart';
 import 'package:onexray/pages/advanced/xray/ping/page.dart';
+import 'package:onexray/pages/advanced/xray/lan_proxy/controller.dart';
 import 'package:onexray/pages/advanced/xray/lan_proxy/page.dart';
 import 'package:onexray/pages/advanced/xray/dialing/page.dart';
 import 'package:onexray/pages/advanced/local_api/page.dart';
@@ -336,7 +337,16 @@ final _pageRoutes = <_PageRoute>[
           context.pushScoped(AppPageDestination.logFile, extra: params),
     ),
   ),
-  _route(AppPageDestination.lanProxy, (_, _) => const LanProxyPage()),
+  _route(
+    AppPageDestination.lanProxy,
+    // From «Туннель VPN» («Раздать VPN») with its draft; else on its own.
+    (_, state) => switch (state.extra) {
+      final PolicyEditorDraft draft => LanProxyPage(
+        createController: () => LanProxyController(draft: draft),
+      ),
+      _ => const LanProxyPage(),
+    },
+  ),
   _route(AppPageDestination.serverDialing, (_, _) => const ServerDialingPage()),
   _route(
     AppPageDestination.androidAutomation,

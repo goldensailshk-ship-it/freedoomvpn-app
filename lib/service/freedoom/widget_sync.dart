@@ -57,7 +57,7 @@ class FreedoomWidgetSync {
       if (auto) {
         if (current == null) return;
         check.stop();
-        unawaited(check.autoCheck());
+        unawaited(check.autoCheck(first: true));
         await modes.chooseNode(null);
         return;
       }

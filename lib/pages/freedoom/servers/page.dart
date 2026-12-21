@@ -514,7 +514,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       // «Автовыбор» pressed: a check of «Ручной выбор» stops, the
       // diagnostics always run (owner, 21.12.2026).
       _check.stop();
-      if (_autoCheck) unawaited(_check.autoCheck());
+      if (_autoCheck) unawaited(_check.autoCheck(first: true));
       return _apply(null);
     }
     // «Ручной выбор»: the check of «Автовыбор» stops.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/advanced/tunnel/controller.dart';
 import 'package:onexray/pages/advanced/tunnel/widgets.dart';
@@ -9,6 +10,7 @@ import 'package:onexray/pages/shared/widgets/setting_row.dart';
 import 'package:onexray/pages/theme/color.dart';
 import 'package:onexray/pages/theme/font.dart';
 import 'package:onexray/pages/theme/layout.dart';
+import 'package:onexray/service/freedoom/share_addresses.dart';
 import 'package:onexray/service/shared/xray/lan_proxy_auth.dart';
 
 class LanProxyPage extends StatelessWidget {
@@ -33,13 +35,18 @@ class LanProxyPage extends StatelessWidget {
         final gutter = mobile
             ? AppSpacing.mobilePage
             : AppSpacing.advancedDesktopGutter(width);
+        // FreedoomVPN: «Раздать VPN» (notes п. 34) — on/off, the address
+        // for the other device and how to set it up.
+        const share = !freedoomOneXrayExtras;
         return PolicyDetailScaffold(
-          title: l.lanProxyTitle,
-          help: [
-            l.lanProxyProtocolHint,
-            l.lanProxyRawJsonNotice,
-            l.lanProxyClientHint,
-          ],
+          title: share ? l.fvShareTitle : l.lanProxyTitle,
+          help: share
+              ? [l.fvShareHow, l.fvShareLimits, l.lanProxyProtocolHint]
+              : [
+                  l.lanProxyProtocolHint,
+                  l.lanProxyRawJsonNotice,
+                  l.lanProxyClientHint,
+                ],
           controller: controller,
           canSave: state.draft != null,
           contentPadding: EdgeInsets.zero,
@@ -61,6 +68,33 @@ class LanProxyPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 20,
                     children: [
+                      if (share) ...[
+                        Text(l.fvShareHow, style: AppTypography.rowValue),
+                        SettingSection(
+                          title: l.fvShareTitle,
+                          icon: LucideIcons.share2,
+                          padding: EdgeInsets.zero,
+                          dividerIndent: 0,
+                          children: [
+                            PolicyToggle(
+                              key: const ValueKey('fv-share-enabled'),
+                              controller: controller,
+                              field: 'enabled',
+                              section: 'lanProxy',
+                              title: l.fvShareEnable,
+                            ),
+                            _ShareAddresses(
+                              port: controller.portController.text,
+                            ),
+                          ],
+                        ),
+                        Text(
+                          l.fvShareLimits,
+                          style: AppTypography.supporting.copyWith(
+                            color: palette.mutedForeground,
+                          ),
+                        ),
+                      ],
                       Text(
                         l.lanProxyNextStartNotice,
                         style: AppTypography.rowValue.copyWith(
@@ -73,11 +107,12 @@ class LanProxyPage extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         dividerIndent: 0,
                         children: [
-                          SettingRow(
-                            title: l.lanProxyListenAddress,
-                            value: '0.0.0.0',
-                            valueTextDirection: TextDirection.ltr,
-                          ),
+                          if (!share)
+                            SettingRow(
+                              title: l.lanProxyListenAddress,
+                              value: '0.0.0.0',
+                              valueTextDirection: TextDirection.ltr,
+                            ),
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             child: Column(
@@ -180,7 +215,10 @@ class _CredentialInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final password = field == LanProxyAuthField.password;
+    // «Раздать VPN»: the password is typed on the other device, so it
+    // stays readable.
+    final password =
+        field == LanProxyAuthField.password && freedoomOneXrayExtras;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
@@ -201,6 +239,43 @@ class _CredentialInput extends StatelessWidget {
           errorMaxLines: 3,
         ),
       ),
+    );
+  }
+}
+
+/// «Раздать VPN»: «IP:порт» to enter on the other device, one per network
+/// (Wi-Fi, the hotspot).
+class _ShareAddresses extends StatefulWidget {
+  const _ShareAddresses({required this.port});
+
+  final String port;
+
+  @override
+  State<_ShareAddresses> createState() => _ShareAddressesState();
+}
+
+class _ShareAddressesState extends State<_ShareAddresses> {
+  late final Future<List<String>> _addresses = FreedoomShareAddresses.list();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return FutureBuilder<List<String>>(
+      future: _addresses,
+      builder: (context, snapshot) {
+        final addresses = snapshot.data ?? const [];
+        return SettingRow(
+          key: const ValueKey('fv-share-address'),
+          title: l.fvShareAddress,
+          titleMaxLines: 2,
+          value: addresses.isEmpty
+              ? (snapshot.connectionState == ConnectionState.done
+                    ? l.fvShareNoAddress
+                    : '…')
+              : [for (final a in addresses) '$a:${widget.port}'].join('\n'),
+          valueTextDirection: TextDirection.ltr,
+        );
+      },
     );
   }
 }
