@@ -103,7 +103,7 @@ final class WindowsExeLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
   Future<LaunchAtLoginStatus> _enable() async {
     if (!File(_executable).existsSync()) {
       return const LaunchAtLoginStatus.error(
-        'The OneXray executable does not exist.',
+        'The FreedoomVPN executable does not exist.',
       );
     }
 
@@ -111,7 +111,7 @@ final class WindowsExeLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
     if (failure != null) return failure;
     if (existingShortcut != null && !_canReplaceShortcut(existingShortcut)) {
       return const LaunchAtLoginStatus.error(
-        'The OneXray startup shortcut belongs to another executable.',
+        'The FreedoomVPN startup shortcut belongs to another executable.',
       );
     }
     if (!_isValidCurrentShortcut(existingShortcut)) {
@@ -197,7 +197,7 @@ final class WindowsExeLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
 
 final class Win32WindowsLaunchAtLoginStore
     implements WindowsLaunchAtLoginStore {
-  static const _shortcutName = 'OneXray.lnk';
+  static const _shortcutName = 'FreedoomVPN.lnk';
   static const _pathBufferLength = 32768;
   static const _shellLinkGetPathRaw = 0x4;
 
@@ -263,7 +263,7 @@ final class Win32WindowsLaunchAtLoginStore
         shellLink.setPath(arena.pcwstr(target));
         shellLink.setWorkingDirectory(arena.pcwstr(workingDirectory));
         shellLink.setArguments(arena.pcwstr(arguments));
-        shellLink.setDescription(arena.pcwstr('OneXray'));
+        shellLink.setDescription(arena.pcwstr('FreedoomVPN'));
         shellLink.setIconLocation(arena.pcwstr(target), 0);
         shellLink.setShowCmd(SW_SHOWNORMAL);
 

@@ -19,9 +19,9 @@ typedef FreedoomMetricsReader = Future<Map<String, dynamic>> Function(int port);
 /// Watches the traffic of the running node (plan п. 7.2, «Наблюдение за
 /// текущей нодой»): every [interval] the byte counters of the node
 /// outbounds (`fv-n…`) from the core's metrics. A stall (requests go out,
-/// nothing for 8 s) or a 5× drop in a minute starts a check of the current
-/// node and the 2 best ([FreedoomAutoSwitchService.checkNow]), at most once
-/// per [cooldown]. 2 MB in 2 minutes without a stall removes the «limited»
+/// nothing for 8 s) or a 5× drop in a minute makes «Автовыбор» measure the
+/// speed of the node in use ([FreedoomAutoSwitchService.checkNow]), at most
+/// once per [cooldown]. 2 MB in 2 minutes without a stall removes the «limited»
 /// mark of a manually chosen node (plan п. 7.3). Runs while the App process
 /// lives and the VPN is connected; Android for now.
 class FreedoomNodeWatchService {

@@ -12,4 +12,5 @@
     <color name="traffic_ripple">#403D5022</color>
     <color name="traffic_status_connected">#7FDB5A</color>
     <color name="traffic_status_idle">#9AAB9C</color>
+    <color name="traffic_cell">#1C2617</color>
 </resources>

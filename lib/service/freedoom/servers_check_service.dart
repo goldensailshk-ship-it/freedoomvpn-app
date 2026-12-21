@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/ping_method.dart';
@@ -96,7 +95,14 @@ class FreedoomServersCheckState {
 /// «Ручной выбор»: «Пинг» measures the ping of all nodes; the speed of the
 /// working nodes of the current mode follows [speedDelay] later or at once
 /// when the App goes to the background. «Пинг и скорость» measures both at
-/// once. «Автовыбор»: ping and at once the speed of the current mode.
+/// once. Pressing the green button of the running check stops it; the
+/// other button stops it and starts its own check.
+///
+/// «Автовыбор» (diagnostics, owner, 21.12.2026): «Ping Freedoom» of all
+/// nodes; as soon as 5 nodes of the current mode answered, their speed is
+/// measured and the best of them is announced ([picks]: the VPN moves to it
+/// when connected); then the other nodes are checked, and [autoDone] tells
+/// the automatic choice to compare the node in use with the best.
 ///
 /// Another app's VPN carries the App's traffic and would be measured
 /// instead: before «Пинг», «Пинг и скорость» and the «Автовыбор» check it is
@@ -106,14 +112,14 @@ class FreedoomServersCheckService {
     FreedoomNodesService Function()? nodes,
     FreedoomNodeHistoryService? history,
     this.speedDelay = const Duration(seconds: 20),
-    bool listenLifecycle = true,
+    this._listenLifecycle = true,
     FreedoomVpnGuardClient? guard,
     bool Function()? ownVpnRunning,
     Future<FreedoomPingMethod> Function()? pingMethod,
+    this.autoPingMethod = FreedoomPingMethod.freedoom,
   }) : _pingMethod = pingMethod ?? FreedoomModeService.instance.pingMethod,
        _nodes = nodes ?? FreedoomNodesService.new,
        _history = history ?? FreedoomNodeHistoryService.instance,
-       _listenLifecycle = listenLifecycle,
        _guard = guard ?? const FreedoomVpnGuardClient(),
        _ownVpnRunning = ownVpnRunning ?? _coordinatorRunning;
 
@@ -126,6 +132,9 @@ class FreedoomServersCheckService {
   final FreedoomVpnGuardClient _guard;
   final bool Function() _ownVpnRunning;
   final Future<FreedoomPingMethod> Function() _pingMethod;
+
+  /// «Автовыбор» measures the ping by «Ping Freedoom» (owner, 21.12.2026).
+  final FreedoomPingMethod autoPingMethod;
   AppLifecycleListener? _lifecycle;
 
   static bool _coordinatorRunning() {
@@ -152,6 +161,23 @@ class FreedoomServersCheckService {
   /// and «Главная».
   final predicted = ValueNotifier<String?>(null);
 
+  /// «Автовыбор»: the best of the first nodes that answered, while its
+  /// check goes on with the rest.
+  Stream<String> get picks => _picks.stream;
+  final _picks = StreamController<String>.broadcast();
+
+  /// «Автовыбор»: its check is complete.
+  Stream<void> get autoDone => _autoDone.stream;
+  final _autoDone = StreamController<void>.broadcast();
+
+  /// Scores a node got while in use (its speed dropped): they stand in for
+  /// the check's score (owner, 21.12.2026), until the network changes.
+  final Map<String, double> _overrides = {};
+
+  /// A node chosen by hand in «Автовыбор» while the VPN is off: it is the
+  /// one the VPN connects to.
+  String? _preferred;
+
   Timer? _speedTimer;
   FreedoomNodesService? _pendingNodes;
   int _run = 0;
@@ -159,33 +185,58 @@ class FreedoomServersCheckService {
   Map<String, String> _groups = const {};
   String _mode = FreedoomServerGroup.foreign;
 
-  /// «Автовыбор»: results younger than this are shown instead of a new
-  /// check on entering the servers screen.
-  static const fresh = Duration(minutes: 10);
+  /// Whether any check has results (or one runs now).
+  bool get hasResults =>
+      state.value.measuring ||
+      state.value.speedPending ||
+      state.value.delays.isNotEmpty;
 
-  bool get isFresh {
-    final at = state.value.finishedAt;
-    return state.value.measuring ||
-        state.value.speedPending ||
-        (at != null && DateTime.now().difference(at) < fresh);
+  /// The nodes «Автовыбор» chooses from: those of the current mode (all
+  /// when the configuration has no Russian servers).
+  bool inMode(String name) {
+    final russian = _groups.values.contains(FreedoomServerGroup.ru);
+    return !russian || (_groups[name] ?? FreedoomServerGroup.foreign) == _mode;
   }
 
-  /// A background check of «Автовыбор» finished: the screen shows it,
-  /// unless the person's own check runs or waits.
-  void adopt(
-    Map<String, int?> delays,
-    Map<String, FreedoomProbeResult> speeds,
-  ) {
+  /// Score 0–1 of [name] by the last check (or its score while in use).
+  double scoreOf(String name) {
+    final override = _overrides[name];
+    if (override != null) return override;
     final value = state.value;
-    if (value.measuring || value.speedPending) return;
-    _set(
-      value.copyWith(
-        delays: {...value.delays, ...delays},
-        speeds: {...value.speeds, ...speeds},
-        finishedAt: DateTime.now,
-        error: () => null,
-      ),
-    );
+    if (!value.delays.containsKey(name)) return 0;
+    return FreedoomNodeQuality(
+      measured: true,
+      delayMs: value.delays[name],
+      download: value.speeds[name],
+    ).score(_settings);
+  }
+
+  /// Scores of every checked node.
+  Map<String, double> scores() => {
+    for (final name in state.value.delays.keys) name: scoreOf(name),
+  };
+
+  /// The score [name] got while in use; `null` forgets it.
+  void setOverride(String name, double? score) {
+    if (score == null) {
+      _overrides.remove(name);
+    } else {
+      _overrides[name] = score;
+    }
+    _set(state.value);
+  }
+
+  /// A new network: the scores of nodes in use are forgotten.
+  void clearOverrides() {
+    if (_overrides.isEmpty) return;
+    _overrides.clear();
+    _set(state.value);
+  }
+
+  /// «Автовыбор», VPN off: a node tapped in the list is the one to use.
+  void prefer(String? name) {
+    _preferred = name;
+    predicted.value = _predict(state.value);
   }
 
   void _set(FreedoomServersCheckState next) {
@@ -194,20 +245,23 @@ class FreedoomServersCheckService {
   }
 
   String? _predict(FreedoomServersCheckState value) {
-    final russian = _groups.values.contains(FreedoomServerGroup.ru);
+    final preferred = _preferred;
+    if (preferred != null) return preferred;
+    return best(value);
+  }
+
+  /// The node of the current mode with the best score; among equal scores
+  /// the lower ping. [among]: only these.
+  String? best([FreedoomServersCheckState? value, Iterable<String>? among]) {
+    value ??= state.value;
+    final only = among?.toSet();
     String? best;
     var bestScore = 0.0;
     var bestDelay = 0;
     for (final entry in value.delays.entries) {
       final name = entry.key;
-      if (russian && (_groups[name] ?? FreedoomServerGroup.foreign) != _mode) {
-        continue;
-      }
-      final score = FreedoomNodeQuality(
-        measured: true,
-        delayMs: entry.value,
-        download: value.speeds[name],
-      ).score(_settings);
+      if (!inMode(name) || (only != null && !only.contains(name))) continue;
+      final score = scoreOf(name);
       if (score <= 0) continue;
       final delay = entry.value ?? 1 << 30;
       if (best == null ||
@@ -221,17 +275,51 @@ class FreedoomServersCheckService {
     return best;
   }
 
-  /// «Пинг»: stops another app's VPN first.
-  Future<void> ping() => _check(FreedoomCheckKind.ping, clearForeign: true);
+  /// «Пинг»: stops another app's VPN first. Pressed again while its check
+  /// runs (the button is green): stops it.
+  Future<void> ping() => _press(FreedoomCheckKind.ping);
 
-  /// «Пинг и скорость»: stops another app's VPN first.
-  Future<void> pingAndSpeed() =>
-      _check(FreedoomCheckKind.pingAndSpeed, clearForeign: true);
+  /// «Пинг и скорость»: as [ping].
+  Future<void> pingAndSpeed() => _press(FreedoomCheckKind.pingAndSpeed);
 
-  /// «Автовыбор»: ping and at once the speed of the current mode; another
-  /// app's VPN is stopped first.
-  Future<void> autoCheck() =>
-      _check(FreedoomCheckKind.auto, clearForeign: true);
+  Future<void> _press(FreedoomCheckKind kind) async {
+    if (state.value.measuring && state.value.kind == kind) {
+      stop();
+      return;
+    }
+    await _check(kind, clearForeign: true);
+  }
+
+  /// «Автовыбор» diagnostics; another app's VPN is stopped first. Another
+  /// running check gives way; a running diagnostics goes on.
+  Future<void> autoCheck() async {
+    if (state.value.measuring && state.value.kind == FreedoomCheckKind.auto) {
+      return;
+    }
+    await _check(FreedoomCheckKind.auto, clearForeign: true);
+  }
+
+  /// The kind of the check that runs now, if any.
+  FreedoomCheckKind? get running =>
+      state.value.measuring ? state.value.kind : null;
+
+  /// Stops the running check (and a waiting speed step); the results so far
+  /// stay on the screen.
+  void stop() {
+    final value = state.value;
+    if (!value.measuring && !value.speedPending) return;
+    _run++;
+    _cancelPending();
+    _set(
+      value.copyWith(
+        measuring: false,
+        pinging: false,
+        speedPending: false,
+        speedNode: () => null,
+        kind: () => null,
+      ),
+    );
+  }
 
   /// Another app's VPN would be measured instead of our servers: take the
   /// VPN slot for a moment so Android stops it. Never while ours runs.
@@ -245,23 +333,35 @@ class FreedoomServersCheckService {
     FreedoomCheckKind kind, {
     required bool clearForeign,
   }) async {
-    if (state.value.measuring) return;
+    stop();
     _listen();
     _cancelPending();
     final run = ++_run;
     final nodes = _nodes();
-    _set(FreedoomServersCheckState(measuring: true, pinging: true, kind: kind));
+    final previous = state.value;
+    _set(
+      FreedoomServersCheckState(
+        measuring: true,
+        pinging: true,
+        kind: kind,
+        finishedAt: previous.finishedAt,
+      ),
+    );
     try {
       _settings = await nodes.settings();
       _groups = await nodes.serverGroups();
       _mode = await nodes.mode();
       // «Ручной выбор»: the chosen method («Ping Freedoom» by default);
-      // «Автовыбор»: the method used so far (owner, 21.12.2026).
+      // «Автовыбор»: «Ping Freedoom» (owner, 21.12.2026).
       final method = kind == FreedoomCheckKind.auto
-          ? FreedoomPingMethod.classic
+          ? autoPingMethod
           : await _pingMethod();
       if (clearForeign) await _clearForeignVpn();
       if (run != _run) return;
+      if (kind == FreedoomCheckKind.auto) {
+        await _diagnose(nodes, run, method);
+        return;
+      }
       final delays = await FreedoomNodesService.foreground(
         () => nodes.quickTest(
           method: method,
@@ -281,7 +381,7 @@ class FreedoomServersCheckService {
         case FreedoomCheckKind.pingAndSpeed:
           await _speed(nodes, run, all: true);
         case FreedoomCheckKind.auto:
-          await _speed(nodes, run, all: false);
+          break;
         case FreedoomCheckKind.ping:
           // «Пинг» is done: its button turns back; the speed comes later.
           _pendingNodes = nodes;
@@ -349,16 +449,29 @@ class FreedoomServersCheckService {
     int run, {
     required bool all,
   }) async {
-    final russian = _groups.values.contains(FreedoomServerGroup.ru);
+    await _measureSpeed(nodes, run, _answered(all: all));
+    if (run == _run) await _finish(run);
+  }
+
+  /// Nodes that answered step 1 (of the current mode unless [all]), the
+  /// best ping first.
+  List<String> _answered({required bool all, Set<String> skip = const {}}) {
     final delays = state.value.delays;
-    final names = [
+    return [
       for (final entry in delays.entries)
         if (entry.value != null &&
-            (all ||
-                !russian ||
-                (_groups[entry.key] ?? FreedoomServerGroup.foreign) == _mode))
+            !skip.contains(entry.key) &&
+            (all || inMode(entry.key)))
           entry.key,
     ]..sort((a, b) => delays[a]!.compareTo(delays[b]!));
+  }
+
+  Future<void> _measureSpeed(
+    FreedoomNodesService nodes,
+    int run,
+    List<String> names,
+  ) async {
+    if (names.isEmpty) return;
     await FreedoomNodesService.foreground(
       () => nodes.speedTest(
         names: names,
@@ -377,7 +490,85 @@ class FreedoomServersCheckService {
         isCancelled: () => run != _run,
       ),
     );
-    if (run == _run) await _finish(run);
+  }
+
+  /// How many nodes answer before «Автовыбор» measures their speed and
+  /// picks one (owner, 21.12.2026).
+  static const firstNodes = 5;
+
+  /// «Автовыбор» diagnostics (see the class description).
+  Future<void> _diagnose(
+    FreedoomNodesService nodes,
+    int run,
+    FreedoomPingMethod method,
+  ) async {
+    void progress(Map<String, int?> delays) {
+      if (run == _run) {
+        _set(state.value.copyWith(delays: {...state.value.delays, ...delays}));
+      }
+    }
+
+    int answered(Map<String, int?> delays) => [
+      for (final entry in delays.entries)
+        if (entry.value != null && inMode(entry.key)) entry.key,
+    ].length;
+
+    final all = await nodes.names();
+    final first = await FreedoomNodesService.foreground(
+      () => nodes.quickTest(
+        method: method,
+        onProgress: progress,
+        isCancelled: () => run != _run,
+        enough: (delays) => answered(delays) >= firstNodes,
+      ),
+    );
+    if (run != _run) return;
+    final rest = [
+      for (final name in all)
+        if (!first.containsKey(name)) name,
+    ];
+    if (rest.isEmpty) _set(state.value.copyWith(pinging: false));
+    if (nodes.canTestSpeed) {
+      final early = _answered(all: false).take(firstNodes).toList();
+      await _measureSpeed(nodes, run, early);
+      if (run != _run) return;
+      final pick = best(state.value, early);
+      if (pick != null) _picks.add(pick);
+      if (rest.isNotEmpty) {
+        _set(state.value.copyWith(pinging: true, speedNode: () => null));
+        await FreedoomNodesService.foreground(
+          () => nodes.quickTest(
+            method: method,
+            names: rest,
+            onProgress: progress,
+            isCancelled: () => run != _run,
+          ),
+        );
+        if (run != _run) return;
+        _set(state.value.copyWith(pinging: false));
+      }
+      await _measureSpeed(
+        nodes,
+        run,
+        _answered(all: false, skip: {...state.value.speeds.keys, ...early}),
+      );
+      if (run != _run) return;
+    } else if (rest.isNotEmpty) {
+      await FreedoomNodesService.foreground(
+        () => nodes.quickTest(
+          method: method,
+          names: rest,
+          onProgress: progress,
+          isCancelled: () => run != _run,
+        ),
+      );
+      if (run != _run) return;
+      final pick = best();
+      if (pick != null) _picks.add(pick);
+    }
+    _set(state.value.copyWith(pinging: false));
+    await _finish(run);
+    if (run == _run) _autoDone.add(null);
   }
 
   Future<void> _finish(int run) async {

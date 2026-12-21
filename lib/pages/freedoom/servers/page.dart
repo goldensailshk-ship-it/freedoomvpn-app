@@ -53,6 +53,8 @@ class FreedoomServersState {
     this.checkKind,
     this.active,
     this.predicted,
+    this.connected = false,
+    this.scores = const {},
     this.applying = false,
     this.refreshing = false,
     this.error,
@@ -125,8 +127,18 @@ class FreedoomServersState {
   /// «Автовыбор» with the VPN off: the node it would choose.
   final String? predicted;
 
-  /// «Автовыбор»: the node in use, else the one it would choose.
-  String? get autoMarked => active ?? predicted;
+  /// The VPN is connected: [active] (or «определяется…») instead of
+  /// [predicted].
+  final bool connected;
+
+  /// «Автовыбор»: the score of each node by the last check.
+  final Map<String, double> scores;
+
+  /// «Автовыбор»: the node in use (VPN on), else the one it would choose.
+  String? get autoMarked => connected ? active : predicted;
+
+  /// «Будет выбран» is shown only while the VPN is off.
+  String? get willChoose => automatic && !connected ? predicted : null;
   final bool applying;
 
   /// The subscription is being loaded again (button ↻).
@@ -208,15 +220,33 @@ class FreedoomServersState {
     });
   }
 
-  /// The list as shown. «Автовыбор»: the node in use on top, then by score,
-  /// n/a last. «Ручной выбор»: by [sort]. Re-sorted as results arrive.
-  List<String> get ordered {
-    if (automatic) {
-      final list = sorted;
-      final current = autoMarked;
-      if (current != null && list.remove(current)) list.insert(0, current);
-      return list;
+  /// «Автовыбор»: by the score of the last check, the best on top, then
+  /// unchecked, then n/a (owner, 21.12.2026); the node in use stays at its
+  /// place, marked.
+  List<String> get byScore {
+    double score(String name) => scores[name] ?? quality(name).score(settings);
+    int part(String name) {
+      if (limitedByHistory(name)) return 2;
+      if (!delays.containsKey(name)) return 1;
+      return score(name) > 0 ? 0 : 2;
     }
+
+    final order = _panelOrder;
+    return [...names]..sort((a, b) {
+      final byPart = part(a).compareTo(part(b));
+      if (byPart != 0) return byPart;
+      if (part(a) == 0) {
+        final byScore = score(b).compareTo(score(a));
+        if (byScore != 0) return byScore;
+      }
+      return order[a]!.compareTo(order[b]!);
+    });
+  }
+
+  /// The list as shown. «Автовыбор»: [byScore]. «Ручной выбор»: by
+  /// [sort]. Re-sorted as results arrive.
+  List<String> get ordered {
+    if (automatic) return byScore;
     return switch (sort) {
       FreedoomServerSort.ping => byPing,
       FreedoomServerSort.smart => sorted,
@@ -255,6 +285,8 @@ class FreedoomServersState {
     FreedoomCheckKind? Function()? checkKind,
     String? Function()? active,
     String? Function()? predicted,
+    bool? connected,
+    Map<String, double>? scores,
     bool? applying,
     bool? refreshing,
     Object? Function()? error,
@@ -280,6 +312,8 @@ class FreedoomServersState {
     checkKind: checkKind == null ? this.checkKind : checkKind(),
     active: active == null ? this.active : active(),
     predicted: predicted == null ? this.predicted : predicted(),
+    connected: connected ?? this.connected,
+    scores: scores ?? this.scores,
     applying: applying ?? this.applying,
     refreshing: refreshing ?? this.refreshing,
     error: error == null ? this.error : error(),
@@ -294,20 +328,25 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     FreedoomNodeHistoryService? history,
     Future<FreedoomProbeTraffic> Function()? traffic,
     ValueListenable<String?>? active,
+    ValueListenable<bool>? connected,
     Future<String?> Function()? readActive,
+    Future<void> Function(String node)? useNode,
     Future<void> Function()? refresh,
-    bool autoCheck = true,
+    this._autoCheck = true,
   }) : _modes = modes ?? FreedoomModeService.instance,
        _check = check ?? FreedoomServersCheckService.instance,
        _history = history ?? FreedoomNodeHistoryService.instance,
        _traffic = traffic ?? FreedoomTelemetryService.instance.traffic,
        _active = active ?? FreedoomAutoSwitchService.instance.active,
+       _connected = connected ?? FreedoomAutoSwitchService.instance.connected,
+       _useNode = useNode ?? FreedoomAutoSwitchService.instance.useNode,
        _readActive =
            readActive ?? FreedoomAutoSwitchService.instance.readActive,
        _refresh = refresh ?? FreedoomSubscriptionSource.refresh,
-       _autoCheck = autoCheck,
        super(const FreedoomServersState()) {
     _active.addListener(_onActive);
+    _connected.addListener(_onActive);
+    _modes.state.addListener(_onMode);
     _check.state.addListener(_onCheck);
     _check.predicted.addListener(_onPredicted);
     _onCheck();
@@ -320,6 +359,8 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   final FreedoomNodeHistoryService _history;
   final Future<FreedoomProbeTraffic> Function() _traffic;
   final ValueListenable<String?> _active;
+  final ValueListenable<bool> _connected;
+  final Future<void> Function(String node) _useNode;
   final Future<String?> Function() _readActive;
   final Future<void> Function() _refresh;
   final bool _autoCheck;
@@ -329,7 +370,23 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     if (!isClosed) emit(next);
   }
 
-  void _onActive() => _emit(state.copyWith(active: () => _active.value));
+  void _onActive() => _emit(
+    state.copyWith(active: () => _active.value, connected: _connected.value),
+  );
+
+  /// One source of the mode for every screen and the widget (notes п. 26):
+  /// a change made elsewhere (the widget, a restore) shows here at once.
+  void _onMode() {
+    if (!state.loaded || state.applying) return;
+    final node = _modes.state.value.node;
+    if (node == state.choice) return;
+    _emit(
+      state.copyWith(
+        choice: () => node,
+        manual: node == null ? null : () => node,
+      ),
+    );
+  }
 
   void _onPredicted() =>
       _emit(state.copyWith(predicted: () => _check.predicted.value));
@@ -345,6 +402,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
         speedPending: check.speedPending,
         speedNode: () => check.speedNode,
         checkKind: () => check.kind,
+        scores: _check.scores(),
         error: check.error == null ? null : () => check.error,
       ),
     );
@@ -367,6 +425,8 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   @override
   Future<void> close() {
     _active.removeListener(_onActive);
+    _connected.removeListener(_onActive);
+    _modes.state.removeListener(_onMode);
     _check.state.removeListener(_onCheck);
     _check.predicted.removeListener(_onPredicted);
     return super.close();
@@ -410,6 +470,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
           sort: await _modes.sort(),
           pingMethod: await _modes.pingMethod(),
           active: () => _active.value,
+          connected: _connected.value,
         ),
       );
       final manual = await _modes.lastManual();
@@ -419,12 +480,12 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       await _keepManual(choice);
       unawaited(_readActive().catchError((Object _) => null));
       // «Ручной выбор»: checks only by «Пинг» / «Пинг и скорость» and when
-      // the App opens (owner, 21.12.2026). «Автовыбор»: ping and speed when
-      // the last check is older than 10 minutes.
+      // the App opens (owner, 21.12.2026). «Автовыбор»: its own checks run
+      // in the background; here only when there was none yet.
       if (_autoCheck &&
           state.automatic &&
           state.names.isNotEmpty &&
-          !_check.isFresh) {
+          !_check.hasResults) {
         await _check.autoCheck();
       }
     } on Exception catch (error) {
@@ -450,14 +511,14 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   Future<bool> setAutomatic(bool value) async {
     if (value == state.automatic) return false;
     if (value) {
-      final applied = await _apply(null);
-      // «Автовыбор» pressed: another app's VPN goes, the servers are
-      // measured by the smart score (owner, 21.12.2026).
-      if (applied && _autoCheck && !_check.isFresh) {
-        unawaited(_check.autoCheck());
-      }
-      return applied;
+      // «Автовыбор» pressed: a check of «Ручной выбор» stops, the
+      // diagnostics always run (owner, 21.12.2026).
+      _check.stop();
+      if (_autoCheck) unawaited(_check.autoCheck());
+      return _apply(null);
     }
+    // «Ручной выбор»: the check of «Автовыбор» stops.
+    _check.stop();
     final target = state.manualTarget;
     return target == null ? false : _apply(target);
   }
@@ -472,32 +533,72 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     await _modes.setSort(sort);
   }
 
-  /// A server tapped in the list: it becomes the manual choice.
+  /// A server tapped in the list: «Ручной выбор» — it becomes the manual
+  /// choice; «Автовыбор» — it is used as if chosen automatically, and the
+  /// mode stays (owner, 21.12.2026).
   Future<bool> select(String node) async {
+    if (state.automatic) {
+      if (node == state.autoMarked) return false;
+      await _useNode(node);
+      return true;
+    }
     if (node == state.choice) return false;
     return _apply(node);
   }
 
+  /// A choice pressed while the previous one still applies (a VPN restart):
+  /// the last one pressed is applied next.
+  ({String? node})? _queued;
+
   Future<bool> _apply(String? node) async {
-    if (state.applying) return false;
-    _emit(state.copyWith(applying: true, error: () => null));
+    // The screen shows the choice at once.
+    _emit(
+      state.copyWith(
+        choice: () => node,
+        manual: node == null ? null : () => node,
+        error: () => null,
+      ),
+    );
+    if (state.applying) {
+      _queued = (node: node);
+      return true;
+    }
+    _emit(state.copyWith(applying: true));
+    var target = node;
     try {
-      await _modes.chooseNode(node);
+      while (true) {
+        try {
+          await _modes.chooseNode(target);
+        } on Exception catch (error) {
+          // A restart cut short by the next one is not a failure (notes
+          // п. 27): only a real error is shown.
+          if (!isCancelled(error)) rethrow;
+        }
+        final next = _queued;
+        _queued = null;
+        if (next == null || next.node == target) break;
+        target = next.node;
+      }
       _emit(
         state.copyWith(
           applying: false,
-          choice: () => node,
-          manual: node == null ? null : () => node,
+          choice: () => target,
+          manual: target == null ? null : () => target,
           mode: await nodes.mode(),
         ),
       );
       unawaited(_readActive().catchError((Object _) => null));
       return true;
     } on Exception catch (error) {
+      _queued = null;
       _emit(state.copyWith(applying: false, error: () => error));
       return false;
     }
   }
+
+  /// A VPN start or restart replaced by a newer one.
+  static bool isCancelled(Object error) =>
+      error.toString().toLowerCase().contains('cancelled');
 
   /// Button ↻: loads the subscription again and checks the new list.
   Future<bool> refresh() async {
@@ -580,7 +681,6 @@ class FreedoomServersView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final error = state.error;
-    final enabled = !state.applying;
     return FreedoomScaffold(
       title: l.fvServersTitle,
       actions: [
@@ -640,16 +740,15 @@ class FreedoomServersView extends StatelessWidget {
               foregroundColor: FreedoomColors.outlineText,
               side: const BorderSide(color: FreedoomColors.outline, width: 1.5),
             ),
-            onSelectionChanged: enabled
-                ? (value) => onAutomatic(value.single)
-                : null,
+            // Pressed while a choice applies: the last press is applied next.
+            onSelectionChanged: (value) => onAutomatic(value.single),
           ),
           const SizedBox(height: 8),
           if (state.automatic)
             Text(
-              state.active != null
+              state.connected
                   ? '${l.fvServersAutoHint}\n'
-                        '${l.fvServersAutoActive(state.active!)}'
+                        '${l.fvServersAutoActive(state.active ?? l.fvActiveDetecting)}'
                   : state.predicted != null
                   ? '${l.fvServersAutoHint}\n'
                         '${l.fvServersAutoPredicted(state.predicted!)}'
@@ -707,7 +806,7 @@ class FreedoomServersView extends StatelessWidget {
                   state: state,
                   name: name,
                   details: _details(l, state, name),
-                  enabled: enabled,
+                  enabled: true,
                   onTap: () => onSelect(name),
                 ),
             ],
@@ -769,11 +868,9 @@ class FreedoomServersView extends StatelessWidget {
     String name,
   ) {
     final parts = <String>[..._quality(l, state, name)];
-    if (state.active == name) {
+    if (state.connected && state.active == name) {
       parts.add(l.fvServersActive);
-    } else if (state.automatic &&
-        state.active == null &&
-        state.predicted == name) {
+    } else if (state.willChoose == name) {
       parts.add(l.fvServersPredicted);
     }
     return parts.join(' · ');
@@ -870,9 +967,8 @@ class _ServerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final inUse = state.active == name;
-    final willUse =
-        state.automatic && state.active == null && state.predicted == name;
+    final inUse = state.connected && state.active == name;
+    final willUse = state.willChoose == name;
     final selected = !state.automatic && state.choice == name;
     final tone = state.tone(name);
     final delay = state.delays[name];
@@ -971,6 +1067,8 @@ class _Checks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    // The green button of the running check stops it; the other one stops
+    // it and starts its own (owner, 21.12.2026): both stay enabled.
     final busy = state.measuring;
     final status = _Checks.status(l, state);
     return Column(
@@ -985,7 +1083,7 @@ class _Checks extends StatelessWidget {
                   context,
                   on: state.checkKind == FreedoomCheckKind.ping,
                 ),
-                onPressed: busy ? null : onPing,
+                onPressed: onPing,
                 icon: const Icon(LucideIcons.activity),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -1002,7 +1100,7 @@ class _Checks extends StatelessWidget {
                     context,
                     on: state.checkKind == FreedoomCheckKind.pingAndSpeed,
                   ),
-                  onPressed: busy ? null : onPingAndSpeed,
+                  onPressed: onPingAndSpeed,
                   icon: const Icon(LucideIcons.gauge),
                   label: FittedBox(
                     fit: BoxFit.scaleDown,

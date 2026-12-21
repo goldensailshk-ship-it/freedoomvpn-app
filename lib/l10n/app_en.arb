@@ -3131,15 +3131,6 @@
   "fvGradeUnavailable": "Unavailable",
   "fvByPing": "by ping",
   "fvServersDrop": "speed drops",
-  "fvSwitchSuggestion": "The server is slow. Switch to {name}?",
-  "@fvSwitchSuggestion": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "fvSwitchAction": "Switch",
   "fvProbeTraffic": "Check traffic: today {day}, this month {month}",
   "@fvProbeTraffic": {
     "placeholders": {
@@ -3289,5 +3280,6 @@
   "fvPingFreedoom": "Ping Freedoom",
   "fvPingTcp": "TCP",
   "fvPingGet": "GET",
-  "fvPingHead": "HEAD"
+  "fvPingHead": "HEAD",
+  "fvActiveDetecting": "detecting…"
 }

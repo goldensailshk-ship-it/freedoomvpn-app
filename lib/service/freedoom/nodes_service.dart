@@ -163,14 +163,22 @@ class FreedoomNodesService {
   /// Step 1: median latency per node name (best of nodes sharing a name);
   /// `null` = no answer. Batch by batch (5 nodes, all samples), so
   /// [onProgress] shows results while the check runs; [isCancelled] stops
-  /// between batches.
+  /// between batches. [names]: only these nodes (all when `null`).
+  /// [enough]: stops after the batch that makes it true (the rest is
+  /// checked by a later call with the remaining [names]).
   Future<Map<String, int?>> quickTest({
     void Function(Map<String, int?> delays)? onProgress,
     bool Function()? isCancelled,
     FreedoomPingMethod method = FreedoomPingMethod.classic,
+    Iterable<String>? names,
+    bool Function(Map<String, int?> delays)? enough,
   }) async {
     final settings = await _settings();
-    final probes = await _probes();
+    final wanted = names?.toSet();
+    final probes = [
+      for (final p in await _probes())
+        if (wanted == null || wanted.contains(p.name)) p,
+    ];
     if (probes.isEmpty) return {};
     final result = <String, int?>{};
     var confirmed = false;
@@ -211,6 +219,7 @@ class FreedoomNodesService {
         }
       }
       onProgress?.call(Map.unmodifiable(result));
+      if (enough?.call(result) ?? false) break;
     }
     return result;
   }

@@ -93,6 +93,7 @@ class FreedoomCoreClient {
             'dropRatio': settings.dropRatio,
             'startWindow': FreedoomProbeSettings.startWindowBytes,
             'endWindow': FreedoomProbeSettings.endWindowBytes,
+            'skipBytes': FreedoomProbeSettings.skipBytes(bytes),
           },
         }),
       );

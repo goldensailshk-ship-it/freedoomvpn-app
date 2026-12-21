@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
@@ -303,11 +302,25 @@ void main() {
     expect(sorts, [FreedoomServerSort.ping]);
   });
 
-  testWidgets('«Автовыбор»: the node in use on top, no marks', (tester) async {
+  testWidgets('«Автовыбор»: by score, the node in use marked at its place', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      _app(_servers(sample.copyWith(choice: () => null, active: () => 'Рига'))),
+      _app(
+        _servers(
+          sample.copyWith(
+            choice: () => null,
+            active: () => 'Рига',
+            connected: true,
+          ),
+        ),
+      ),
     );
-    expect(titles(tester), ['Рига', 'Берлин', 'Осло', 'Москва', 'Хельсинки']);
+    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    expect(
+      find.byKey(const ValueKey('freedoom-server-active-Рига')),
+      findsOneWidget,
+    );
     expect(find.byIcon(LucideIcons.circleCheck), findsNothing);
     expect(find.byIcon(LucideIcons.circle), findsNothing);
     expect(find.textContaining('Сейчас используется: Рига'), findsOneWidget);
@@ -369,6 +382,7 @@ void main() {
             speedNode: 'A',
             choice: 'B',
             active: 'B',
+            connected: true,
           ),
         ),
       ),
@@ -398,9 +412,10 @@ void main() {
       button('freedoom-servers-ping').style!.backgroundColor!.resolve({}),
       Colors.transparent,
     );
-    // Busy: the buttons wait for the check to end.
+    // While a check runs both buttons stay pressable: the green one stops
+    // it, the other one replaces it (owner, 21.12.2026).
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
-    expect(pings, 0);
+    expect(pings, 1);
 
     await tester.pumpWidget(
       _app(
@@ -434,7 +449,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping-speed')));
-    expect((pings, full), (1, 1));
+    expect((pings, full), (2, 1));
   });
 
   testWidgets('«Автовыбор»: no check buttons, «будет выбран» on top', (
@@ -468,7 +483,8 @@ void main() {
       find.byKey(const ValueKey('freedoom-server-predicted-B')),
       findsOneWidget,
     );
-    expect(titles(tester).first, 'B');
+    // By score (A answers faster); the prediction is marked at its place.
+    expect(titles(tester).first, 'A');
     // Connected: the node in use replaces the prediction.
     await tester.pumpWidget(
       _app(
@@ -479,12 +495,32 @@ void main() {
             delays: {'A': 50, 'B': 70},
             predicted: 'B',
             active: 'A',
+            connected: true,
           ),
         ),
       ),
     );
     expect(titles(tester).first, 'A');
     expect(find.textContaining('Сейчас используется: A'), findsOneWidget);
+    expect(find.textContaining('будет выбран'), findsNothing);
+    // Connected, the node not known yet: no other node's name (notes п. 28).
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            names: ['A', 'B'],
+            delays: {'A': 50, 'B': 70},
+            predicted: 'B',
+            connected: true,
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('Сейчас используется: определяется…'),
+      findsOneWidget,
+    );
     expect(find.textContaining('будет выбран'), findsNothing);
   });
 

@@ -260,8 +260,9 @@ abstract final class AppTheme {
     final palette = ColorManager.palette(context);
     // FreedoomVPN: «Подключение» transparent with a green border, «Отключить»
     // filled with the muted green (owner, 21.12.2026).
-    if (!freedoomOneXrayExtras)
+    if (!freedoomOneXrayExtras) {
       return freedoomToggleButton(context, on: destructive);
+    }
     final fill = destructive ? palette.destructiveSolid : palette.primarySolid;
     final hover = destructive
         ? palette.destructiveSolidHover

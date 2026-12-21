@@ -63,6 +63,9 @@ final class ShareService {
         if ((_receiveWidgetUri ?? AppleWidgetService().receiveOpenUri)(uri)) {
           return;
         }
+        // FreedoomVPN widget «Автовыбор» / «Ручной выбор»: handled by
+        // FreedoomWidgetSync, not an import link.
+        if (uri.scheme == 'freedoomvpn' && uri.host == 'mode') return;
         if (_activeAppLink?.uri == uri ||
             _pendingAppLinks.any((event) => event.uri == uri)) {
           return;

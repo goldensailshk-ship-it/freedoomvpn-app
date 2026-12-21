@@ -290,7 +290,7 @@ void main() {
   });
 
   test('signed probe settings are kept, unsigned ones ignored', () async {
-    expect((await session.probeSettings()).downloadBytes, 393216);
+    expect((await session.probeSettings()).downloadBytes, 262144);
 
     api.routes['GET /app/config'] = (
       200,

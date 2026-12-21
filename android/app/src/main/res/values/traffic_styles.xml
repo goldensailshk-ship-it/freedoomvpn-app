@@ -42,4 +42,45 @@
         <item name="android:textColor">@color/traffic_secondary</item>
         <item name="android:textSize">12sp</item>
     </style>
+    <style name="TrafficWidgetMode">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:background">@drawable/traffic_mode_off</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/traffic_on_action</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+    <style name="TrafficWidgetCell">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/traffic_cell</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingHorizontal">5dp</item>
+        <item name="android:paddingVertical">2dp</item>
+    </style>
+    <style name="TrafficWidgetCellLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/traffic_secondary</item>
+        <item name="android:textSize">11sp</item>
+    </style>
+    <!-- Narrow digits (Roboto Condensed, built into Android) so the values fit;
+         «…» at the end if they still do not. -->
+    <style name="TrafficWidgetCellValue">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">1dp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFamily">sans-serif-condensed-medium</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:text">—</item>
+        <item name="android:textColor">@color/traffic_foreground</item>
+        <item name="android:textSize">13sp</item>
+    </style>
 </resources>

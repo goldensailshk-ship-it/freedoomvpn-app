@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,7 +7,10 @@ import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
+import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
@@ -44,6 +48,11 @@ String _address(String xrayJson) =>
             .first['settings']['vnext'][0]['address']
         as String;
 
+class _Guard extends FreedoomVpnGuardClient {
+  @override
+  Future<bool> vpnActive() async => false;
+}
+
 class _Harness {
   _Harness({this.groups = false, this.russianC = false}) {
     final core = FreedoomCoreClient(supported: true, invoke: _invoke);
@@ -57,26 +66,42 @@ class _Harness {
       store: store,
       ping: (sources, _, _) async => [
         for (final s in sources)
-          PingBatchResult(true, delays[_address(s.xrayJson)] ?? 100, ''),
+          dead.contains(_address(s.xrayJson).split('.').first)
+              ? const PingBatchResult(false, -1, 'timeout')
+              : PingBatchResult(true, delays[_address(s.xrayJson)] ?? 100, ''),
       ],
       core: core,
+      urls: FreedoomProbeUrls(),
     );
-    history = FreedoomNodeHistoryService(
+    final history = FreedoomNodeHistoryService(
       store: store,
       network: () async => (kind: 'wifi', key: 'wifi:home'),
       changes: const Stream.empty(),
       nodes: nodes,
       now: () => now,
+      details: () async => (kind: 'wifi', key: 'home', operator: null),
+      onReport: (_) {},
+    );
+    check = FreedoomServersCheckService(
+      nodes: nodes,
+      history: history,
+      listenLifecycle: false,
+      guard: _Guard(),
+      ownVpnRunning: () => true,
+      pingMethod: () async => FreedoomPingMethod.classic,
+      autoPingMethod: FreedoomPingMethod.classic,
     );
     service = FreedoomAutoSwitchService(
       nodes: nodes,
-      history: history,
+      check: check,
       core: core,
       socket: () async => '/data/fv-api.sock',
       moveToGroup: (node) async => moves.add(node),
       connection: connection,
+      networkChanges: network.stream,
+      network: () async => (kind: 'wifi', key: 'home'),
       now: () => now,
-    );
+    )..start();
   }
 
   final bool groups;
@@ -84,16 +109,39 @@ class _Harness {
   final moves = <String>[];
   final store = MemoryFreedoomStore();
   final connection = ValueNotifier(const ConnectionView());
+  final network = StreamController<({String kind, String key})>.broadcast();
   var now = DateTime.utc(2026, 12, 16, 12);
   final delays = <String, int>{};
   final kbps = <String, int>{};
   final cut = <String>{};
+  final dead = <String>{};
   String principle = 'fv-n0-0';
   final overrides = <String>[];
   final probed = <String>[];
   late final FreedoomNodesService Function() nodes;
-  late final FreedoomNodeHistoryService history;
+  late final FreedoomServersCheckService check;
   late final FreedoomAutoSwitchService service;
+
+  Future<void> connect() async {
+    connection.value = const ConnectionView(phase: ConnectionPhase.connected);
+    await _settle();
+  }
+
+  Future<void> diagnose() async {
+    await check.autoCheck();
+    await _settle();
+  }
+
+  Future<void> _settle() async {
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  void dispose() {
+    service.stop();
+    check.dispose();
+  }
 
   Future<String> _invoke(String request) async {
     final json = jsonDecode(request) as Map<String, dynamic>;
@@ -123,100 +171,171 @@ class _Harness {
                   'cutOff': true,
                   'stalled': true,
                 }
-              : {'bytes': 393216, 'kbps': kbps[name] ?? 5000, 'complete': true},
+              : {'bytes': 262144, 'kbps': kbps[name] ?? 5000, 'complete': true},
         });
     }
   }
 }
 
 void main() {
-  test('a cut-off current node is left without a restart', () async {
+  test('on connect the node «Автовыбор» would choose is used', () async {
     final h = _Harness();
-    h.cut.add('A');
-    h.kbps['C'] = 20000;
-    await h.service.check();
-    expect(h.overrides, ['fv-n2-0']);
-  });
-
-  test('on connect the best node of this network by history is used', () async {
-    final h = _Harness();
+    addTearDown(h.dispose);
     h.kbps
       ..['A'] = 2000
-      ..['B'] = 30000;
-    await h.service.check();
-    h.overrides.clear();
-    h.principle = 'fv-n0-0';
-    await h.service.check(initial: true);
+      ..['B'] = 9000;
+    await h.diagnose();
+    expect(h.check.predicted.value, 'B');
+    await h.connect();
     expect(h.overrides, ['fv-n1-0']);
+    expect(h.service.active.value, 'B');
   });
 
-  test('manual mode only suggests another node', () async {
+  test('diagnostics move a connected VPN to the best of the first nodes, '
+      'then compare once', () async {
     final h = _Harness();
+    addTearDown(h.dispose);
+    await h.connect();
+    h.overrides.clear();
+    h.kbps['C'] = 9000;
+    await h.diagnose();
+    // The best of the first answers; the comparison after the check finds
+    // nothing better.
+    expect(h.overrides, ['fv-n2-0']);
+    expect(h.service.active.value, 'C');
+  });
+
+  test('a node better by 25 % takes over after the hold', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.kbps['A'] = 9000;
+    await h.diagnose();
+    await h.connect();
+    expect(h.service.active.value, 'A');
+    // Within the hold nothing moves.
+    h.kbps
+      ..['A'] = 4000
+      ..['B'] = 20000;
+    await h.diagnose();
+    expect(h.service.active.value, 'A');
+    // After it, B (by far better) takes over.
+    h.now = h.now.add(const Duration(minutes: 3));
+    await h.diagnose();
+    expect(h.service.active.value, 'B');
+  });
+
+  test('a node only slightly better does not take over', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.kbps
+      ..['A'] = 9000
+      ..['B'] = 8000
+      ..['C'] = 8000;
+    await h.diagnose();
+    await h.connect();
+    h.now = h.now.add(const Duration(minutes: 3));
+    h.kbps['B'] = 9500;
+    await h.diagnose();
+    expect(h.service.active.value, 'A');
+  });
+
+  test('«Ручной выбор»: nothing is switched', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
     await h.store.write(FreedoomSubscriptionSource.choiceKey, 'A');
     h.cut.add('A');
-    final suggestions = <FreedoomSwitchSuggestion>[];
-    final sub = h.service.suggestions.listen(suggestions.add);
-    addTearDown(sub.cancel);
-    await h.service.check();
-    await Future<void>.delayed(Duration.zero);
+    h.kbps['B'] = 20000;
+    await h.connect();
+    await h.diagnose();
     expect(h.overrides, isEmpty);
-    expect(suggestions.single.current, 'A');
+    expect(h.service.active.value, 'A');
   });
 
-  test('a traffic alarm checks the current node and the 2 best', () async {
+  test('a speed drop of the node in use: it keeps the low score, the best '
+      'takes over', () async {
     final h = _Harness();
-    h.delays
-      ..['A.example.org'] = 400
-      ..['B.example.org'] = 100
-      ..['C.example.org'] = 200;
-    h.cut.add('A');
+    addTearDown(h.dispose);
+    h.kbps
+      ..['A'] = 9000
+      ..['B'] = 8000
+      ..['C'] = 2000;
+    await h.diagnose();
+    await h.connect();
+    expect(h.service.active.value, 'A');
+    h.now = h.now.add(const Duration(minutes: 3));
+    // Less than half of the speed it had when chosen.
+    h.kbps['A'] = 3000;
     await h.service.checkNow();
-    expect(h.probed.toSet(), {'A', 'B', 'C'});
-    expect(h.overrides, ['fv-n1-0']);
+    expect(h.service.active.value, 'B');
+    expect(h.check.scoreOf('A'), lessThan(h.check.scoreOf('B')));
+  });
+
+  test('no node with a speed: the lowest ping meanwhile', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.cut.addAll(['A', 'B', 'C']);
+    h.delays
+      ..['A.example.org'] = 300
+      ..['B.example.org'] = 90
+      ..['C.example.org'] = 200;
+    await h.connect();
+    h.overrides.clear();
+    await h.diagnose();
+    expect(h.service.active.value, 'B');
   });
 
   test('a better node in another group moves the App there', () async {
     final h = _Harness(groups: true);
+    addTearDown(h.dispose);
     h.cut.addAll(['A', 'B']);
     h.kbps['C'] = 20000;
-    await h.service.check();
+    await h.connect();
+    await h.diagnose();
     expect(h.moves, ['C']);
-    expect(h.overrides, isEmpty);
-  });
-
-  test('group moves wait; a limited node is left within its group', () async {
-    final h = _Harness(groups: true);
-    h.cut.addAll(['A', 'B']);
-    h.kbps['C'] = 20000;
-    await h.service.check();
-    expect(h.moves, ['C']);
-    // 5 minutes later, still in the first group: A is cut, B works again.
-    h.now = h.now.add(const Duration(minutes: 5));
-    h.cut.remove('B');
-    await h.service.check();
-    expect(h.moves, ['C']);
-    expect(h.overrides, ['fv-n1-0']);
   });
 
   test('«Зарубежный интернет» never moves to a Russian node', () async {
     final h = _Harness(russianC: true);
+    addTearDown(h.dispose);
     h.cut.addAll(['A', 'B']);
     h.kbps['C'] = 50000;
-    for (var i = 0; i < 4; i++) {
-      await h.service.check();
-      h.now = h.now.add(const Duration(minutes: 20));
-    }
+    await h.connect();
+    await h.diagnose();
     expect(h.moves, isEmpty);
-    expect(h.overrides, isEmpty);
     expect(h.probed, isNot(contains('C')));
   });
 
   test('«Российские сервисы» runs within Russian nodes', () async {
     final h = _Harness(russianC: true);
+    addTearDown(h.dispose);
     await h.store.write(FreedoomSubscriptionSource.modeKey, 'ru');
     h.kbps['A'] = 50000;
-    await h.service.check();
+    await h.diagnose();
     expect(h.probed.toSet(), {'C'});
-    expect(h.moves, isEmpty);
+    expect(h.check.predicted.value, 'C');
+  });
+
+  test('a node tapped with the VPN off is the one it connects to', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.kbps['A'] = 20000;
+    await h.diagnose();
+    await h.service.useNode('C');
+    expect(h.check.predicted.value, 'C');
+    await h.connect();
+    expect(h.service.active.value, 'C');
+    expect(h.overrides.last, 'fv-n2-0');
+  });
+
+  test('a new kind of network starts the diagnostics', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    await h.diagnose();
+    await h.connect();
+    h.probed.clear();
+    h.network.add((kind: 'mobile', key: 'mobile:x'));
+    await h._settle();
+    await h._settle();
+    expect(h.probed, isNotEmpty);
   });
 }

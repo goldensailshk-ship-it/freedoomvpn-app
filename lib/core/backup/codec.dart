@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:onexray/core/backup/model.dart';
 
-const backupFileName = 'OneXray-backup.json';
+const backupFileName = 'FreedoomVPN-backup.json';
 const backupByteLimit = 64 * 1024 * 1024;
 
 BackupDocument decodeBackup(Uint8List bytes) {
@@ -26,7 +26,7 @@ BackupDocument decodeBackup(Uint8List bytes) {
     validateBackupManualGroups(document);
     return document;
   } catch (_) {
-    throw const FormatException('Invalid or unsupported OneXray backup');
+    throw const FormatException('Invalid or unsupported FreedoomVPN backup');
   }
 }
 

@@ -22,8 +22,8 @@ final class WindowsNativeException implements Exception {
 final class WindowsNativeApi {
   static const _maxHostResponseBytes = 1024 * 1024;
   static const profileName = bool.fromEnvironment('ONEXRAY_WINDOWS_DEVELOPMENT')
-      ? 'OneXray Dev'
-      : 'OneXray';
+      ? 'FreedoomVPN Dev'
+      : 'FreedoomVPN';
   static final _snapshotToken = RegExp(r'^vole-session-v2:[0-9a-f]{64}$');
   static final WindowsNativeApi _singleton = WindowsNativeApi._(
     _invokeWindowsHostInWorker,

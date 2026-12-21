@@ -64,7 +64,7 @@ final class LinuxLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
       }
       if (!await File(_executable).exists()) {
         return const LaunchAtLoginStatus.error(
-          'The OneXray executable does not exist.',
+          'The FreedoomVPN executable does not exist.',
         );
       }
 
@@ -105,7 +105,7 @@ final class LinuxLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
   String get _desktopEntry =>
       '[Desktop Entry]\n'
       'Type=Application\n'
-      'Name=OneXray\n'
+      'Name=FreedoomVPN\n'
       'Exec=$_execValue\n'
       'TryExec=$_tryExecValue\n'
       'Terminal=false\n';

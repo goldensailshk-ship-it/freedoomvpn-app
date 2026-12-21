@@ -33,6 +33,8 @@ void main() {
     expect(sent['payload']['outboundTag'], 'fv-n0-0');
     expect(sent['payload']['stallMs'], 2500);
     expect(sent['payload']['maxBytes'], 393216);
+    // The ramp-up of a big download is left out of its speed.
+    expect(sent['payload']['skipBytes'], 131072);
     expect(sent['payload']['stallAfterMax'], 32768);
     expect(sent['payload']['dropRatio'], 0.2);
     expect(result.works, isTrue);

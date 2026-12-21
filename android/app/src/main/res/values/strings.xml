@@ -27,4 +27,15 @@
     <string name="traffic_mode_auto">Auto select</string>
     <string name="traffic_mode_manual">Manual</string>
     <string name="traffic_ping_ms">%1$s ms</string>
+    <string name="traffic_connect">Connect</string>
+    <string name="traffic_disconnect">Disconnect</string>
+    <string name="traffic_ping">Ping</string>
+    <string name="traffic_speed">Speed</string>
+    <string name="traffic_traffic">Traffic</string>
+    <string name="traffic_detecting">detecting…</string>
+    <string name="traffic_unit_b">B</string>
+    <string name="traffic_unit_kb">KB</string>
+    <string name="traffic_unit_mb">MB</string>
+    <string name="traffic_unit_gb">GB</string>
+    <string name="traffic_per_second">%1$s/s</string>
 </resources>

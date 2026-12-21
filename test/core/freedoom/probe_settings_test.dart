@@ -7,7 +7,7 @@ void main() {
     expect(s.pingUrls.first, 'https://api.freedoomnetwork.org/speedtest/204');
     expect(s.downloadUrls.last, contains('speed.cloudflare.com'));
     expect(s.stallMs, 2500);
-    expect(s.downloadBytes, 393216);
+    expect(s.downloadBytes, 262144);
     expect(s.retryMinutes, [5, 10, 20, 30]);
     expect(s.speedWeight + s.pingWeight + s.stabilityWeight, closeTo(1, 1e-9));
     expect(

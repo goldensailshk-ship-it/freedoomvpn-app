@@ -87,8 +87,11 @@ class _ConnectPageState extends State<ConnectPage> {
                         FreedoomServersCheckService.instance.predicted,
                       ]),
                       builder: (context, _) {
+                        // Not known yet: «определяется…», never another
+                        // node's name (notes п. 28).
                         final active =
-                            FreedoomAutoSwitchService.instance.active.value;
+                            FreedoomAutoSwitchService.instance.active.value ??
+                            l.fvActiveDetecting;
                         final manual =
                             FreedoomModeService.instance.state.value.node;
                         final modeLabel = manual == null

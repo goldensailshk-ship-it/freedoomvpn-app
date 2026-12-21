@@ -27,4 +27,15 @@
     <string name="traffic_mode_auto">Автовыбор</string>
     <string name="traffic_mode_manual">Ручной выбор</string>
     <string name="traffic_ping_ms">%1$s мс</string>
+    <string name="traffic_connect">Подключение</string>
+    <string name="traffic_disconnect">Отключить</string>
+    <string name="traffic_ping">Пинг</string>
+    <string name="traffic_speed">Скорость</string>
+    <string name="traffic_traffic">Трафик</string>
+    <string name="traffic_detecting">определяется…</string>
+    <string name="traffic_unit_b">Б</string>
+    <string name="traffic_unit_kb">КБ</string>
+    <string name="traffic_unit_mb">МБ</string>
+    <string name="traffic_unit_gb">ГБ</string>
+    <string name="traffic_per_second">%1$s/с</string>
 </resources>

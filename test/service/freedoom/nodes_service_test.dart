@@ -154,7 +154,7 @@ void main() {
     );
     // A: our address gives nothing, Cloudflare does; then Cloudflare only.
     expect(requests, hasLength(4));
-    expect(requests.first.$2, contains('size=393216'));
+    expect(requests.first.$2, contains('size=262144'));
     expect(requests.last.$2, contains('speed.cloudflare.com'));
     expect(speeds['A']!.kbps, 9000);
     expect(speeds['B']!.works, isTrue);

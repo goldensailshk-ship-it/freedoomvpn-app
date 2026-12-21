@@ -81,7 +81,7 @@ void main() {
     await desktopFile.writeAsString(
       '[Desktop Entry]\n'
       'Type=Application\n'
-      'Name=OneXray\n'
+      'Name=FreedoomVPN\n'
       'Exec="/old/OneXray"\n'
       'TryExec=/old/OneXray\n'
       'Terminal=false\n',

@@ -1126,8 +1126,6 @@
   "fvGradeUnavailable": "Недоступен",
   "fvByPing": "по пингу",
   "fvServersDrop": "скорость падает",
-  "fvSwitchSuggestion": "Сервер работает медленно. Переключиться на {name}?",
-  "fvSwitchAction": "Переключиться",
   "fvProbeTraffic": "Трафик проверок: сегодня {day}, за месяц {month}",
   "fvSizeKb": "{n} КБ",
   "fvSizeMb": "{n} МБ",
@@ -1187,5 +1185,6 @@
   "fvPingFreedoom": "Ping Freedoom",
   "fvPingTcp": "TCP",
   "fvPingGet": "GET",
-  "fvPingHead": "HEAD"
+  "fvPingHead": "HEAD",
+  "fvActiveDetecting": "определяется…"
 }

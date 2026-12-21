@@ -96,10 +96,10 @@ final class StandardOutboundShareService {
   static final _invalidHost = RegExp(r'[\s<>\x00-\x1f\x7f]');
   static const _unsupportedSocks = FormatException(
     'This SOCKS configuration cannot be represented as a standard link. '
-    'Use the OneXray link to preserve the configuration.',
+    'Use the FreedoomVPN link to preserve the configuration.',
   );
   static const _invalidSocksLink = FormatException(
     'The generated SOCKS link has no valid server address or port. '
-    'Use the OneXray link instead.',
+    'Use the FreedoomVPN link instead.',
   );
 }

@@ -116,7 +116,7 @@ void main() {
       final l = AppLocalizations.of(context)!;
       expect(find.text(l.backupNotConfigured), findsOneWidget);
       final name =
-          'iCloud Drive / ${List.filled(12, 'long-folder/').join()}OneXray-backup.json';
+          'iCloud Drive / ${List.filled(12, 'long-folder/').join()}FreedoomVPN-backup.json';
       preferences.settings = BackupSettings(
         target: BackupTarget('summary-target', name),
       );
@@ -312,7 +312,7 @@ void main() {
                   : backupContainerId,
               request.$2
                   ? '/backups/local.json'
-                  : 'iCloud Drive / OneXray-backup.json',
+                  : 'iCloud Drive / FreedoomVPN-backup.json',
             );
             storage.bytes = null;
             if (menu) {
@@ -400,7 +400,7 @@ void main() {
       preferences.settings = const BackupSettings(
         target: BackupTarget(
           'fixture',
-          'OneDrive / a-very-long-selected-directory-name / OneXray-backup.json',
+          'OneDrive / a-very-long-selected-directory-name / FreedoomVPN-backup.json',
         ),
       );
       await tester.pumpWidget(app(locale));

@@ -70,7 +70,7 @@ class _Harness {
           );
           return jsonEncode({
             'success': true,
-            'data': {'bytes': 393216, 'kbps': 9000, 'complete': true},
+            'data': {'bytes': 262144, 'kbps': 9000, 'complete': true},
           });
         },
       ),
@@ -90,6 +90,7 @@ class _Harness {
       guard: guard,
       ownVpnRunning: () => ownVpn,
       pingMethod: () async => FreedoomPingMethod.classic,
+      autoPingMethod: FreedoomPingMethod.classic,
     );
   }
 
@@ -118,7 +119,7 @@ void main() {
       expect(h.service.state.value.speeds.keys, containsAll(['A', 'B']));
       expect(h.service.state.value.measuring, isFalse);
       expect(h.service.state.value.finishedAt, isNotNull);
-      expect(h.service.isFresh, isTrue);
+      expect(h.service.hasResults, isTrue);
     });
   });
 
@@ -157,7 +158,7 @@ void main() {
       expect(h.service.state.value.speedPending, isFalse);
       expect(h.service.state.value.kind, isNull);
       expect(h.service.predicted.value, 'B');
-      expect(h.service.isFresh, isTrue);
+      expect(h.service.hasResults, isTrue);
     });
   });
 
@@ -186,17 +187,24 @@ void main() {
     });
   });
 
-  test('background checks of «Автовыбор» are shown, not over a check', () {
+  test('the green button stops its check; the other one replaces it', () {
     fakeAsync((async) {
       final h = _Harness();
-      h.service.adopt({'A': 60}, const {});
-      expect(h.service.state.value.delays, {'A': 60});
-      expect(h.service.isFresh, isTrue);
-      unawaited(h.service.ping());
+      final kinds = <FreedoomCheckKind?>[];
+      h.service.state.addListener(() => kinds.add(h.service.state.value.kind));
+      // Started and pressed again while it runs: stopped, results kept.
+      unawaited(h.service.pingAndSpeed());
+      h.service.stop();
       async.flushMicrotasks();
-      // «Пинг» waits for its speed step: the background result stays out.
-      h.service.adopt({'A': 999}, const {});
-      expect(h.service.state.value.delays['A'], 80);
+      expect(h.service.state.value.measuring, isFalse);
+      expect(h.downloads, isEmpty);
+      // «Пинг и скорость» while «Пинг» runs: «Пинг» gives way.
+      unawaited(h.service.ping());
+      unawaited(h.service.pingAndSpeed());
+      async.flushMicrotasks();
+      expect(kinds.last, isNull);
+      expect(h.downloads, ['B', 'A']);
+      expect(h.service.state.value.speedPending, isFalse);
     });
   });
 
