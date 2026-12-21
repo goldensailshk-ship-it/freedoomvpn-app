@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
@@ -231,6 +232,9 @@ void main() {
       .toList();
 
   testWidgets('manual «Умный»: grades, colours, the mark', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final selected = <String>[];
     final automatic = <bool>[];
     await tester.pumpWidget(
@@ -272,6 +276,9 @@ void main() {
   });
 
   testWidgets('manual «По пингу» and «Как в сети»', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final sorts = <FreedoomServerSort>[];
     await tester.pumpWidget(_app(_servers(sample, onSort: sorts.add)));
     expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
@@ -479,6 +486,49 @@ void main() {
     expect(titles(tester).first, 'A');
     expect(find.textContaining('Сейчас используется: A'), findsOneWidget);
     expect(find.textContaining('будет выбран'), findsNothing);
+  });
+
+  testWidgets('«Ручной выбор»: the ping method, «Ping Freedoom» first', (
+    tester,
+  ) async {
+    final chosen = <FreedoomPingMethod>[];
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['A'],
+            choice: 'A',
+          ),
+          onPing: _noop,
+          onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
+          onSelect: (_) {},
+          onRefresh: _noop,
+          onPingMethod: chosen.add,
+        ),
+      ),
+    );
+    expect(find.text('Ping Freedoom'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('freedoom-servers-ping-method')),
+    );
+    await tester.pumpAndSettle();
+    for (final name in ['TCP', 'GET', 'HEAD']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tester.tap(find.text('TCP'));
+    await tester.pumpAndSettle();
+    expect(chosen, [FreedoomPingMethod.tcp]);
+    // «Автовыбор» measures its own way: no choice there.
+    await tester.pumpWidget(
+      _app(_servers(const FreedoomServersState(loaded: true, names: ['A']))),
+    );
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-ping-method')),
+      findsNothing,
+    );
   });
 
   test('speed is shown in bytes per second', () async {

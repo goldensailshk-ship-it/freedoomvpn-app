@@ -17,6 +17,54 @@ class FreedoomCoreClient {
   final FreedoomCoreInvoke _invoke;
   final bool supported;
 
+  /// Pings [items] (xrayJson with outbounds only, and the outbound tag) by
+  /// [mode] (`freedoom`, `get`, `head`). Per item, the delay of each sample;
+  /// `null` = no answer.
+  Future<List<List<int?>>> probePing({
+    required List<({String xrayJson, String tag})> items,
+    required String url,
+    required String mode,
+    int samples = 3,
+    int timeoutMs = 4000,
+  }) async {
+    List<List<int?>> none() => [
+      for (final _ in items) List<int?>.filled(samples, null),
+    ];
+    if (!supported || items.isEmpty) return none();
+    try {
+      final raw = await _invoke(
+        jsonEncode({
+          'method': 'probePing',
+          'payload': {
+            'items': [
+              for (final item in items)
+                {'xrayJson': item.xrayJson, 'tag': item.tag},
+            ],
+            'url': url,
+            'mode': mode,
+            'samples': samples,
+            'timeoutMs': timeoutMs,
+          },
+        }),
+      );
+      final response = jsonDecode(raw) as Map<String, dynamic>;
+      if (response['success'] != true) return none();
+      final data = response['data'] as Map<String, dynamic>;
+      final delays = (data['delays'] as List?) ?? const [];
+      return [
+        for (var i = 0; i < items.length; i++)
+          i < delays.length
+              ? [
+                  for (final value in delays[i] as List)
+                    (value as num) < 0 ? null : value.toInt(),
+                ]
+              : List<int?>.filled(samples, null),
+      ];
+    } on Exception {
+      return none();
+    }
+  }
+
   /// Downloads [url] through [outboundTag] of [xrayJson] (outbounds only)
   /// with the methodology thresholds of [settings].
   Future<FreedoomProbeResult> probeDownload({

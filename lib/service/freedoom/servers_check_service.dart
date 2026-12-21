@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/connect/coordinator.dart';
+import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 
@@ -107,7 +109,9 @@ class FreedoomServersCheckService {
     bool listenLifecycle = true,
     FreedoomVpnGuardClient? guard,
     bool Function()? ownVpnRunning,
-  }) : _nodes = nodes ?? FreedoomNodesService.new,
+    Future<FreedoomPingMethod> Function()? pingMethod,
+  }) : _pingMethod = pingMethod ?? FreedoomModeService.instance.pingMethod,
+       _nodes = nodes ?? FreedoomNodesService.new,
        _history = history ?? FreedoomNodeHistoryService.instance,
        _listenLifecycle = listenLifecycle,
        _guard = guard ?? const FreedoomVpnGuardClient(),
@@ -121,6 +125,7 @@ class FreedoomServersCheckService {
   final bool _listenLifecycle;
   final FreedoomVpnGuardClient _guard;
   final bool Function() _ownVpnRunning;
+  final Future<FreedoomPingMethod> Function() _pingMethod;
   AppLifecycleListener? _lifecycle;
 
   static bool _coordinatorRunning() {
@@ -250,10 +255,16 @@ class FreedoomServersCheckService {
       _settings = await nodes.settings();
       _groups = await nodes.serverGroups();
       _mode = await nodes.mode();
+      // «Ручной выбор»: the chosen method («Ping Freedoom» by default);
+      // «Автовыбор»: the method used so far (owner, 21.12.2026).
+      final method = kind == FreedoomCheckKind.auto
+          ? FreedoomPingMethod.classic
+          : await _pingMethod();
       if (clearForeign) await _clearForeignVpn();
       if (run != _run) return;
       final delays = await FreedoomNodesService.foreground(
         () => nodes.quickTest(
+          method: method,
           onProgress: (delays) {
             if (run == _run) _set(state.value.copyWith(delays: delays));
           },

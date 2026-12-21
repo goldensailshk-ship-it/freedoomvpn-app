@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
@@ -78,6 +79,9 @@ class FreedoomModeService {
   /// tap changes it; «Автовыбор» never turns on by itself (owner,
   /// 21.12.2026).
   static const choiceModeKey = 'server_choice';
+
+  /// Store key: the ping method of «Ручной выбор» ([FreedoomPingMethod]).
+  static const pingMethodKey = 'ping_method';
 
   final FreedoomStore _store;
   final FreedoomNodesService Function() _nodes;
@@ -176,6 +180,13 @@ class FreedoomModeService {
 
   /// The last server chosen by hand, if any.
   Future<String?> lastManual() => _store.read(manualKey);
+
+  /// «Ручной выбор»: «Ping Freedoom» unless the person chose another.
+  Future<FreedoomPingMethod> pingMethod() async =>
+      FreedoomPingMethod.of(await _store.read(pingMethodKey));
+
+  Future<void> setPingMethod(FreedoomPingMethod method) =>
+      _store.write(pingMethodKey, method.name);
 
   Future<FreedoomServerSort> sort() async =>
       FreedoomServerSort.of(await _store.read(sortKey));

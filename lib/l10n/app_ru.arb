@@ -1182,5 +1182,10 @@
   "fvServersNa": "n/a",
   "fvServersPredicted": "будет выбран",
   "fvServersAutoPredicted": "Будет выбран: {name}",
-  "fvSessionPredicted": "Автовыбор · будет выбран"
+  "fvSessionPredicted": "Автовыбор · будет выбран",
+  "fvPingMethod": "Способ замера",
+  "fvPingFreedoom": "Ping Freedoom",
+  "fvPingTcp": "TCP",
+  "fvPingGet": "GET",
+  "fvPingHead": "HEAD"
 }

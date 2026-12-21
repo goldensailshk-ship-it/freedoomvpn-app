@@ -210,6 +210,34 @@ class FreedoomRouteGroup {
   /// [FreedoomServerGroup] of all its nodes.
   final String serverGroup;
 
+  /// The server address of the outbound [tag] in [xrayJson] (vnext,
+  /// servers or address/port settings); `null` when there is none.
+  static ({String host, int port})? serverAddress(String xrayJson, String tag) {
+    try {
+      final config = jsonDecode(xrayJson) as Map<String, dynamic>;
+      for (final outbound in (config['outbounds'] as List? ?? const [])) {
+        if (outbound is! Map || outbound['tag'] != tag) continue;
+        final settings = outbound['settings'];
+        if (settings is! Map) return null;
+        Map? first(Object? list) =>
+            list is List && list.isNotEmpty && list.first is Map
+            ? list.first as Map
+            : null;
+        final server =
+            first(settings['vnext']) ?? first(settings['servers']) ?? settings;
+        final host = server['address'];
+        final port = server['port'];
+        if (host is String && host.isNotEmpty && port is num) {
+          return (host: host, port: port.toInt());
+        }
+        return null;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
   /// Complete Xray JSON (panel routing and dns, balancer added; no panel
   /// inbounds).
   final Map<String, dynamic> config;

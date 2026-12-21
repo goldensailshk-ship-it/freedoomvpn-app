@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
@@ -88,6 +89,7 @@ class _Harness {
       listenLifecycle: false,
       guard: guard,
       ownVpnRunning: () => ownVpn,
+      pingMethod: () async => FreedoomPingMethod.classic,
     );
   }
 

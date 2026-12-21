@@ -125,7 +125,27 @@ class TrafficWidgetProvider : HomeWidgetProvider() {
                 setInt(R.id.traffic_widget, "setLayoutDirection", context.resources.configuration.layoutDirection)
                 setTextViewText(R.id.traffic_download_label, context.getString(R.string.traffic_download))
                 setTextViewText(R.id.traffic_upload_label, context.getString(R.string.traffic_upload))
-                setTextViewText(R.id.traffic_status, context.getString(label))
+                // FreedoomVPN: the mode on the status line, then the server
+                // and its ping (written by the App, see FreedoomWidgetSync).
+                val freedoom = freedoomInfo(context)
+                val mode = when (freedoom.mode) {
+                    "auto" -> context.getString(R.string.traffic_mode_auto)
+                    "manual" -> context.getString(R.string.traffic_mode_manual)
+                    else -> null
+                }
+                setTextViewText(
+                    R.id.traffic_status,
+                    listOfNotNull(context.getString(label), mode).joinToString(" · "),
+                )
+                setViewVisibility(
+                    R.id.traffic_server_row,
+                    if (freedoom.server.isNullOrEmpty()) View.GONE else View.VISIBLE,
+                )
+                setTextViewText(R.id.traffic_server, freedoom.server ?: "")
+                setTextViewText(
+                    R.id.traffic_ping,
+                    freedoom.ping?.let { context.getString(R.string.traffic_ping_ms, it) } ?: "",
+                )
                 setInt(R.id.traffic_status_dot, "setImageLevel", when {
                     connected -> 2
                     busy -> 1
@@ -156,6 +176,20 @@ class TrafficWidgetProvider : HomeWidgetProvider() {
                     else -> startIntent(context)
                 })
             }
+        }
+
+        private class FreedoomInfo(val mode: String?, val server: String?, val ping: String?)
+
+        /** The App writes these through home_widget (another process). */
+        @Suppress("DEPRECATION")
+        private fun freedoomInfo(context: Context): FreedoomInfo {
+            val prefs = context.getSharedPreferences(
+                "HomeWidgetPreferences",
+                Context.MODE_MULTI_PROCESS,
+            )
+            fun text(key: String): String? =
+                (prefs.all[key] as? String)?.takeIf { it.isNotEmpty() }
+            return FreedoomInfo(text("fv_mode"), text("fv_server"), text("fv_ping"))
         }
 
         private fun startIntent(context: Context): PendingIntent {

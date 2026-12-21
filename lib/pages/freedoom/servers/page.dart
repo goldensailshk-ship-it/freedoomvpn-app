@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
@@ -37,6 +38,7 @@ class FreedoomServersState {
     this.choice,
     this.manual,
     this.sort = FreedoomServerSort.ping,
+    this.pingMethod = FreedoomPingMethod.freedoom,
     this.delays = const {},
     this.speeds = const {},
     this.records = const {},
@@ -83,6 +85,9 @@ class FreedoomServersState {
 
   /// List order in «Ручной выбор».
   final FreedoomServerSort sort;
+
+  /// How «Ручной выбор» measures the ping.
+  final FreedoomPingMethod pingMethod;
 
   /// Step 1 medians; a present key with `null` = no answer.
   final Map<String, int?> delays;
@@ -235,6 +240,7 @@ class FreedoomServersState {
     String? Function()? choice,
     String? Function()? manual,
     FreedoomServerSort? sort,
+    FreedoomPingMethod? pingMethod,
     Map<String, int?>? delays,
     Map<String, FreedoomProbeResult>? speeds,
     Map<String, FreedoomNodeRecord>? records,
@@ -259,6 +265,7 @@ class FreedoomServersState {
     choice: choice == null ? this.choice : choice(),
     manual: manual == null ? this.manual : manual(),
     sort: sort ?? this.sort,
+    pingMethod: pingMethod ?? this.pingMethod,
     delays: delays ?? this.delays,
     speeds: speeds ?? this.speeds,
     records: records ?? this.records,
@@ -401,6 +408,7 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
           predicted: () => _check.predicted.value,
           manual: () => null,
           sort: await _modes.sort(),
+          pingMethod: await _modes.pingMethod(),
           active: () => _active.value,
         ),
       );
@@ -452,6 +460,11 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
     }
     final target = state.manualTarget;
     return target == null ? false : _apply(target);
+  }
+
+  Future<void> setPingMethod(FreedoomPingMethod method) async {
+    _emit(state.copyWith(pingMethod: method));
+    await _modes.setPingMethod(method);
   }
 
   Future<void> setSort(FreedoomServerSort sort) async {
@@ -531,6 +544,7 @@ class FreedoomServersPage extends StatelessWidget {
           onAutomatic: (value) =>
               toast(controller.setAutomatic(value), l.fvServersApplied),
           onSort: controller.setSort,
+          onPingMethod: controller.setPingMethod,
           onSelect: (node) =>
               toast(controller.select(node), l.fvServersApplied),
           onRefresh: () => toast(controller.refresh(), l.fvServersRefreshed),
@@ -550,6 +564,7 @@ class FreedoomServersView extends StatelessWidget {
     required this.onSort,
     required this.onSelect,
     required this.onRefresh,
+    this.onPingMethod,
   });
 
   final FreedoomServersState state;
@@ -557,6 +572,7 @@ class FreedoomServersView extends StatelessWidget {
   final VoidCallback onPingAndSpeed;
   final ValueChanged<bool> onAutomatic;
   final ValueChanged<FreedoomServerSort> onSort;
+  final ValueChanged<FreedoomPingMethod>? onPingMethod;
   final ValueChanged<String> onSelect;
   final VoidCallback onRefresh;
 
@@ -658,6 +674,10 @@ class FreedoomServersView extends StatelessWidget {
                   ),
               ],
             ),
+          if (!state.automatic) ...[
+            const SizedBox(height: 4),
+            _PingMethodRow(state: state, onChanged: onPingMethod),
+          ],
           const SizedBox(height: 12),
           // «Пинг» / «Пинг и скорость» only in «Ручной выбор» (owner,
           // 21.12.2026); «Автовыбор» measures by itself.
@@ -1043,6 +1063,64 @@ class _CheckStatus extends StatelessWidget {
           child: Text(status, style: Theme.of(context).textTheme.bodySmall),
         ),
       ],
+    );
+  }
+}
+
+/// «Ручной выбор»: how the ping is measured (owner, 21.12.2026).
+class _PingMethodRow extends StatelessWidget {
+  const _PingMethodRow({required this.state, required this.onChanged});
+
+  final FreedoomServersState state;
+  final ValueChanged<FreedoomPingMethod>? onChanged;
+
+  static String label(AppLocalizations l, FreedoomPingMethod method) =>
+      switch (method) {
+        FreedoomPingMethod.freedoom => l.fvPingFreedoom,
+        FreedoomPingMethod.tcp => l.fvPingTcp,
+        FreedoomPingMethod.get => l.fvPingGet,
+        FreedoomPingMethod.head => l.fvPingHead,
+        FreedoomPingMethod.classic => l.fvPingGet,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return PopupMenuButton<FreedoomPingMethod>(
+      key: const ValueKey('freedoom-servers-ping-method'),
+      enabled: onChanged != null && !state.measuring,
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final method in FreedoomPingMethod.choosable)
+          PopupMenuItem(
+            key: ValueKey('freedoom-servers-ping-method-${method.name}'),
+            value: method,
+            child: Row(
+              children: [
+                Expanded(child: Text(label(l, method))),
+                if (method == state.pingMethod)
+                  const Icon(LucideIcons.check, size: 18),
+              ],
+            ),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Text(
+              '${l.fvPingMethod}: ',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            Text(
+              label(l, state.pingMethod),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.primary),
+            ),
+            const Icon(LucideIcons.chevronDown, size: 16),
+          ],
+        ),
+      ),
     );
   }
 }

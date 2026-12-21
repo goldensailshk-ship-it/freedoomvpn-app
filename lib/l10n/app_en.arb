@@ -3284,5 +3284,10 @@
       }
     }
   },
-  "fvSessionPredicted": "Auto select · will be chosen"
+  "fvSessionPredicted": "Auto select · will be chosen",
+  "fvPingMethod": "Ping method",
+  "fvPingFreedoom": "Ping Freedoom",
+  "fvPingTcp": "TCP",
+  "fvPingGet": "GET",
+  "fvPingHead": "HEAD"
 }

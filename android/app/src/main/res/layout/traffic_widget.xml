@@ -94,6 +94,37 @@
         </FrameLayout>
     </LinearLayout>
 
+
+    <!-- FreedoomVPN: the server in use (or the one «Автовыбор» would choose)
+         and its ping; the mode is on the status line. -->
+    <LinearLayout
+        android:id="@+id/traffic_server_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:gravity="center_vertical"
+        android:visibility="gone">
+        <TextView
+            android:id="@+id/traffic_server"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/traffic_foreground"
+            android:textSize="13sp" />
+        <TextView
+            android:id="@+id/traffic_ping"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/traffic_primary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/traffic_data"
         android:layout_width="match_parent"

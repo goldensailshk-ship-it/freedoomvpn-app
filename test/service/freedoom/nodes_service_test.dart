@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
@@ -35,7 +37,9 @@ FreedoomNodesService _service(
   FreedoomPingRunner? ping,
   FreedoomCoreInvoke? invoke,
   FreedoomStore? store,
+  FreedoomTcpConnect? tcp,
 }) => FreedoomNodesService(
+  tcpConnect: tcp,
   xray: () async => nodes,
   settings: () async => const FreedoomProbeSettings(),
   store: store ?? MemoryFreedoomStore(),
@@ -195,5 +199,72 @@ void main() {
     final service = _service(const []);
     expect(await service.names(), isEmpty);
     expect(await service.quickTest(), isEmpty);
+  });
+
+  test('«Ping Freedoom»: fcore pings the batch, the median per node', () async {
+    final requests = <Map<String, dynamic>>[];
+    final service = _service(
+      [_node('A', 'a.example.org'), _node('B', 'b.example.org')],
+      invoke: (raw) async {
+        final request = jsonDecode(raw) as Map<String, dynamic>;
+        requests.add(request);
+        final items = request['payload']['items'] as List;
+        return jsonEncode({
+          'success': true,
+          'data': {
+            'delays': [
+              for (final item in items)
+                _address(item['xrayJson'] as String) == 'a.example.org'
+                    ? [140, 120, 160]
+                    : [-1, -1, -1],
+            ],
+          },
+        });
+      },
+    );
+    final delays = await service.quickTest(method: FreedoomPingMethod.freedoom);
+    expect(delays, {'A': 140, 'B': null});
+    expect(requests.first['method'], 'probePing');
+    expect(requests.first['payload']['mode'], 'freedoom');
+    expect(requests.first['payload']['items'], hasLength(2));
+  });
+
+  test('TCP: the handshake with the server address, no fcore', () async {
+    final targets = <String>[];
+    final service = _service(
+      [_node('A', 'a.example.org'), _node('B', 'b.example.org')],
+      tcp: (host, port, _) async {
+        targets.add('$host:$port');
+        return host.startsWith('a') ? 90 : null;
+      },
+    );
+    final delays = await service.quickTest(method: FreedoomPingMethod.tcp);
+    expect(delays, {'A': 90, 'B': null});
+    expect(targets.toSet(), {'a.example.org:443', 'b.example.org:443'});
+  });
+
+  test('the server address of an outbound', () {
+    final config = jsonEncode({
+      'outbounds': [
+        {
+          'tag': 'v',
+          'settings': {
+            'vnext': [
+              {'address': 'v.example.org', 'port': 443},
+            ],
+          },
+        },
+        {
+          'tag': 'h',
+          'settings': {'address': 'h.example.org', 'port': 8443},
+        },
+      ],
+    });
+    expect(FreedoomRouteGroup.serverAddress(config, 'v'), (
+      host: 'v.example.org',
+      port: 443,
+    ));
+    expect(FreedoomRouteGroup.serverAddress(config, 'h')?.port, 8443);
+    expect(FreedoomRouteGroup.serverAddress(config, 'x'), isNull);
   });
 }

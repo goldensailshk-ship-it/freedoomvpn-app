@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
@@ -36,7 +38,9 @@ class FreedoomNodesService {
     FreedoomCoreClient? core,
     void Function(int bytes)? onTraffic,
     FreedoomProbeUrls? urls,
+    FreedoomTcpConnect? tcpConnect,
   }) : _urls = urls ?? FreedoomProbeUrls.shared,
+       _tcpConnect = tcpConnect ?? _socketConnect,
        _core = core ?? FreedoomCoreClient(),
        _onTraffic = onTraffic ?? _countTraffic,
        _xray = xray ?? _storedXray,
@@ -52,6 +56,24 @@ class FreedoomNodesService {
   final FreedoomPingRunner _ping;
   final void Function(int bytes) _onTraffic;
   final FreedoomProbeUrls _urls;
+  final FreedoomTcpConnect _tcpConnect;
+
+  /// TCP handshake time with [host]:[port]; `null` = no answer.
+  static Future<int?> _socketConnect(
+    String host,
+    int port,
+    Duration timeout,
+  ) async {
+    final watch = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(host, port, timeout: timeout);
+      final elapsed = watch.elapsedMilliseconds;
+      socket.destroy();
+      return elapsed;
+    } on Object {
+      return null;
+    }
+  }
 
   static int _foreground = 0;
 
@@ -145,6 +167,7 @@ class FreedoomNodesService {
   Future<Map<String, int?>> quickTest({
     void Function(Map<String, int?> delays)? onProgress,
     bool Function()? isCancelled,
+    FreedoomPingMethod method = FreedoomPingMethod.classic,
   }) async {
     final settings = await _settings();
     final probes = await _probes();
@@ -164,29 +187,11 @@ class FreedoomNodesService {
       var delays = <_Probe, int?>{};
       for (final url in _urls.order(settings.pingUrls, ping: true)) {
         if (confirmed && url != _urls.ping) continue;
-        final samples = {for (final p in batch) p: <int?>[]};
-        for (var round = 0; round < settings.pingSamples; round++) {
-          final answers = await _ping(
-            [
-              for (final p in batch)
-                PingBatchSource(p.xrayJson, outboundTag: p.tag),
-            ],
-            url,
-            settings.pingTimeoutMs,
-          );
-          for (var i = 0; i < batch.length; i++) {
-            final answer = i < answers.length ? answers[i] : null;
-            samples[batch[i]]!.add(
-              answer != null &&
-                      answer.success &&
-                      PingDelayConstants.isSuccessful(answer.delay)
-                  ? answer.delay
-                  : null,
-            );
-          }
-        }
+        final samples = await _sample(batch, url, settings, method);
         _onTraffic(batch.length * settings.pingSamples * stepOneBytesPerSample);
         delays = {for (final p in batch) p: medianDelay(samples[p]!)};
+        // TCP needs no address: one pass.
+        if (method == FreedoomPingMethod.tcp) break;
         // An address that answers through no node is the address's fault:
         // the next one is tried. Once one answered in this check, silence
         // is the nodes' fault.
@@ -208,6 +213,72 @@ class FreedoomNodesService {
       onProgress?.call(Map.unmodifiable(result));
     }
     return result;
+  }
+
+  /// [FreedoomProbeSettings.pingSamples] delays per probe of [batch].
+  Future<Map<_Probe, List<int?>>> _sample(
+    List<_Probe> batch,
+    String url,
+    FreedoomProbeSettings settings,
+    FreedoomPingMethod method,
+  ) async {
+    final count = settings.pingSamples;
+    final timeout = Duration(milliseconds: settings.pingTimeoutMs);
+    switch (method) {
+      case FreedoomPingMethod.tcp:
+        final answers = await Future.wait([
+          for (final p in batch) _tcpSamples(p, count, timeout),
+        ]);
+        return {for (var i = 0; i < batch.length; i++) batch[i]: answers[i]};
+      case FreedoomPingMethod.freedoom:
+      case FreedoomPingMethod.get:
+      case FreedoomPingMethod.head:
+        final answers = await _core.probePing(
+          items: [for (final p in batch) (xrayJson: p.xrayJson, tag: p.tag)],
+          url: url,
+          mode: method.name,
+          samples: count,
+          timeoutMs: settings.pingTimeoutMs,
+        );
+        return {
+          for (var i = 0; i < batch.length; i++)
+            batch[i]: i < answers.length
+                ? answers[i]
+                : List<int?>.filled(count, null),
+        };
+      case FreedoomPingMethod.classic:
+        final samples = {for (final p in batch) p: <int?>[]};
+        for (var round = 0; round < count; round++) {
+          final answers = await _ping(
+            [
+              for (final p in batch)
+                PingBatchSource(p.xrayJson, outboundTag: p.tag),
+            ],
+            url,
+            settings.pingTimeoutMs,
+          );
+          for (var i = 0; i < batch.length; i++) {
+            final answer = i < answers.length ? answers[i] : null;
+            samples[batch[i]]!.add(
+              answer != null &&
+                      answer.success &&
+                      PingDelayConstants.isSuccessful(answer.delay)
+                  ? answer.delay
+                  : null,
+            );
+          }
+        }
+        return samples;
+    }
+  }
+
+  Future<List<int?>> _tcpSamples(_Probe p, int count, Duration timeout) async {
+    final target = FreedoomRouteGroup.serverAddress(p.xrayJson, p.tag);
+    if (target == null) return List<int?>.filled(count, null);
+    return [
+      for (var i = 0; i < count; i++)
+        await _tcpConnect(target.host, target.port, timeout),
+    ];
   }
 
   /// Step 2 for [names] (all nodes when `null`), one node at a time.
@@ -296,6 +367,13 @@ class FreedoomProbeUrls {
     return list;
   }
 }
+
+/// TCP handshake time with a server; `null` = no answer.
+typedef FreedoomTcpConnect = Future<int?> Function(
+  String host,
+  int port,
+  Duration timeout,
+);
 
 class _Probe {
   _Probe(this.name, this.xrayJson, this.tag);
