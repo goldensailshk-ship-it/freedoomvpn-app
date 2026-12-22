@@ -6,11 +6,14 @@ import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/telemetry_service.dart';
+import 'package:onexray/service/freedoom/test_log.dart';
 
 /// Which check runs: the buttons of «Ручной выбор» stay green while their
 /// own check runs (owner, 21.12.2026).
@@ -341,6 +344,7 @@ class FreedoomServersCheckService {
     _listen();
     _cancelPending();
     final run = ++_run;
+    unawaited(_startTraffic());
     final nodes = _nodes();
     final previous = state.value;
     _set(
@@ -573,8 +577,47 @@ class FreedoomServersCheckService {
     if (run == _run) _autoDone.add(_first);
   }
 
+  /// Test build: bytes and time of each check, in the journal (notes п. 36).
+  DateTime? _startedAt;
+  int? _startBytes;
+
+  Future<void> _startTraffic() async {
+    _startedAt = DateTime.now();
+    _startBytes = null;
+    if (!freedoomTestBuild) return;
+    try {
+      _startBytes =
+          (await FreedoomTelemetryService.instance.traffic()).dayBytes;
+    } on Object {
+      // The journal line goes without the bytes.
+    }
+  }
+
+  Future<void> _logTraffic(FreedoomServersCheckState value) async {
+    if (!freedoomTestBuild) return;
+    try {
+      final started = _startedAt;
+      final before = _startBytes;
+      final after =
+          (await FreedoomTelemetryService.instance.traffic()).dayBytes;
+      await FreedoomTestLog.instance.add('check_traffic', {
+        'kind': value.kind?.name,
+        if (value.kind == FreedoomCheckKind.auto) 'first': _first,
+        'bytes': before == null || after < before ? null : after - before,
+        'seconds': started == null
+            ? null
+            : DateTime.now().difference(started).inSeconds,
+        'pinged': value.delays.length,
+        'speeds': value.speeds.length,
+      });
+    } on Object {
+      // The journal is a hint.
+    }
+  }
+
   Future<void> _finish(int run) async {
     final value = state.value;
+    unawaited(_logTraffic(value));
     try {
       await _history.record({
         for (final name in value.delays.keys)
@@ -599,8 +642,8 @@ class FreedoomServersCheckService {
     );
   }
 
-  /// App start (owner, 21.12.2026). The last mode decides:
-  /// - «Автовыбор»: another app's VPN is stopped, then ping and speed;
+  /// App start (owner, 21–22.12.2026). The last mode decides:
+  /// - «Автовыбор»: nothing;
   /// - «Ручной выбор»: ping, but only while no other app's VPN runs (that
   ///   one stays on until «Подключение», «Пинг» or «Пинг и скорость»).
   Future<void> startupCheck({Future<String?> Function()? choice}) async {
@@ -608,10 +651,10 @@ class FreedoomServersCheckService {
       final node = await (choice ?? _nodes().choice)();
       final names = await _nodes().names();
       if (names.isEmpty) return;
-      if (node == null) {
-        await autoCheck(first: true);
-        return;
-      }
+      // «Автовыбор»: no check when the App opens (owner, 22.12.2026); it
+      // runs on «Автовыбор», on connecting in another network and on a
+      // change of network.
+      if (node == null) return;
       if (!_ownVpnRunning() && await _guard.vpnActive()) return;
       await _check(FreedoomCheckKind.ping, clearForeign: false);
     } on Object {

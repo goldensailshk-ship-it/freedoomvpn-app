@@ -55,10 +55,10 @@ class FreedoomWidgetSync {
     final current = modes.state.value.node;
     try {
       if (auto) {
-        if (current == null) return;
+        // Any press of «Автовыбор» checks again (owner, 22.12.2026).
         check.stop();
         unawaited(check.autoCheck(first: true));
-        await modes.chooseNode(null);
+        if (current != null) await modes.chooseNode(null);
         return;
       }
       if (current != null) return;

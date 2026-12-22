@@ -208,13 +208,14 @@ void main() {
     });
   });
 
-  test('the App start: «Автовыбор» clears and measures fully', () {
+  test('the App start: «Автовыбор» checks nothing (owner, 22.12.2026)', () {
     fakeAsync((async) {
       final h = _Harness()..guard.foreign = true;
       unawaited(h.service.startupCheck(choice: () async => null));
       async.flushMicrotasks();
-      expect(h.guard.clears, 1);
-      expect(h.downloads, ['B', 'A']);
+      expect(h.guard.clears, 0);
+      expect(h.downloads, isEmpty);
+      expect(h.service.state.value.delays, isEmpty);
     });
   });
 

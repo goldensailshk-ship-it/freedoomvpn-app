@@ -13,26 +13,24 @@ import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 
-/// «Автовыбор» while the VPN runs (owner, 21.12.2026, notes п. 21–28).
+/// «Автовыбор» while the VPN runs (owner, 21–22.12.2026, notes п. 21–36).
 ///
 /// - While the diagnostics ([FreedoomServersCheckService.autoCheck]) run,
 ///   nothing is switched; a VPN connected meanwhile takes the best of the
 ///   nodes measured so far. When they are complete, the node in use is
-///   compared with the best one once (owner, 21–22.12.2026): after a first
-///   check (the person pressed «Автовыбор», the App opened, the VPN
-///   connected, the network changed) the best one is used whatever the
+///   compared with the best one once: after a first check (any press of
+///   «Автовыбор», connecting in another network than the last check's, a
+///   change of network while connected) the best one is used whatever the
 ///   gain; after the others a node better by [gain] (score) takes over.
-/// - The next diagnostics: [recheck] after the last one (VPN on), when the
-///   network changes between mobile and Wi-Fi, and [retryEmpty] after one
-///   that found no node with a measured speed (then the node with the
-///   lowest ping is used meanwhile).
+/// - Diagnostics run on those events only (no timer, none when the App
+///   opens), and again after [retryEmpty] when one found no node with a
+///   measured speed (then the node with the lowest ping is used meanwhile).
 /// - The traffic of the node in use looks bad ([checkNow], from
-///   [FreedoomNodeWatchService]): its speed is measured; at [dropRatio] of
-///   the speed it had when chosen or less, it keeps that lower score, and a
-///   node better by [gain] takes over.
-/// - After every switch the node is kept for [hold]; a comparison that
-///   falls into it is made when it ends.
-/// - A node tapped in the list is used as if chosen here ([useNode]).
+///   [FreedoomNodeWatchService], at most every 2 minutes): its speed is
+///   measured; at [dropRatio] of the speed it had when chosen or less, it
+///   keeps that lower score, and a node better by [gain] takes over.
+/// - A node tapped in the list is used as if chosen here ([useNode]); for
+///   [tapGuard] a traffic drop does not move away from it.
 ///
 /// In «Ручной выбор» nothing is switched: the person decides. The node in
 /// use ([active]) is the one switched to here; the VPN is asked only when
@@ -59,11 +57,9 @@ class FreedoomAutoSwitchService {
 
   static final instance = FreedoomAutoSwitchService();
 
-  /// A switch is kept this long (owner, 21.12.2026).
-  static const hold = Duration(minutes: 2);
-
-  /// Diagnostics again while the VPN is on.
-  static const recheck = Duration(minutes: 15);
+  /// A node tapped in «Автовыбор» is not left for a traffic drop this long
+  /// (owner, 22.12.2026).
+  static const tapGuard = Duration(minutes: 2);
 
   /// Diagnostics again after one that measured no speed.
   static const retryEmpty = Duration(minutes: 2);
@@ -104,15 +100,18 @@ class FreedoomAutoSwitchService {
   final List<StreamSubscription<Object?>> _subscriptions = [];
   Timer? _next;
   Timer? _ask;
-  Timer? _afterHold;
-  String? _networkKind;
+
+  /// The network now and the one of the last complete diagnostics (a Wi-Fi
+  /// or a mobile operator, [FreedoomNetworkService] keys).
+  String? _networkNow;
+  String? _checkedNetwork;
 
   /// The node switched to here.
   String? _chosen;
 
   /// The node a restart into its group was for: used when it reconnects.
   String? _moving;
-  DateTime? _heldUntil;
+  DateTime? _guardedUntil;
 
   /// The speed the node in use had when it was chosen.
   int? _baseKbps;
@@ -127,12 +126,12 @@ class FreedoomAutoSwitchService {
       ..add(_check.autoDone.listen((first) => unawaited(_onDone(first))))
       ..add(
         (_networkChanges ?? FreedoomNetworkService.instance.changes).listen(
-          (info) => unawaited(_onNetwork(info.kind)),
+          (info) => unawaited(_onNetwork(info.key)),
         ),
       );
     unawaited(
       _network()
-          .then((info) => _networkKind ??= info.kind)
+          .then((info) => _networkNow ??= info.key)
           .catchError((Object _) => ''),
     );
     _onConnection();
@@ -147,12 +146,11 @@ class FreedoomAutoSwitchService {
     _subscriptions.clear();
     _next?.cancel();
     _ask?.cancel();
-    _afterHold?.cancel();
   }
 
   bool get _isConnected => _listening?.value.phase == ConnectionPhase.connected;
 
-  bool get _held => _heldUntil != null && _now().isBefore(_heldUntil!);
+  bool get _guarded => _guardedUntil != null && _now().isBefore(_guardedUntil!);
 
   void _log(String event, Map<String, Object?> data) {
     if (freedoomTestBuild) {
@@ -166,7 +164,6 @@ class FreedoomAutoSwitchService {
     connected.value = now;
     _next?.cancel();
     _ask?.cancel();
-    _afterHold?.cancel();
     if (!now) {
       active.value = null;
       return;
@@ -186,16 +183,29 @@ class FreedoomAutoSwitchService {
     _moving = null;
     _check.prefer(null);
     if (target != null) {
-      // Connecting is not a switch: no hold starts.
-      await _switchTo(target, reason: 'connect', keep: true);
+      await _switchTo(target, reason: 'connect');
     } else {
       await readActive();
     }
-    // The checks after connecting are first checks (owner, 22.12.2026).
-    if (_check.running == FreedoomCheckKind.auto || !_check.hasResults) {
+    // A check only in another network than the last one's (owner,
+    // 22.12.2026): the same network gives the same results.
+    final network = await _currentNetwork();
+    final stale = !_check.hasResults || network != _checkedNetwork;
+    if (_check.running == FreedoomCheckKind.auto || stale) {
+      _log('auto_connect_check', {
+        'network': network,
+        'checked': _checkedNetwork,
+      });
       unawaited(_check.autoCheck(first: true));
     }
-    _schedule(recheck);
+  }
+
+  Future<String?> _currentNetwork() async {
+    try {
+      return _networkNow = (await _network()).key;
+    } on Object {
+      return _networkNow;
+    }
   }
 
   void _schedule(Duration after) {
@@ -209,19 +219,23 @@ class FreedoomAutoSwitchService {
     await _check.autoCheck();
   }
 
-  Future<void> _onNetwork(String kind) async {
-    final previous = _networkKind;
-    _networkKind = kind;
-    if (previous == null || previous == kind) return;
+  /// Another network (Wi-Fi ↔ mobile, or another Wi-Fi): a first check
+  /// while connected; with the VPN off, connecting checks (owner,
+  /// 22.12.2026).
+  Future<void> _onNetwork(String key) async {
+    final previous = _networkNow;
+    _networkNow = key;
+    if (previous == null || previous == key) return;
     // Scores of nodes in use belong to the old network.
     _check.clearOverrides();
     if (!_isConnected || await _nodes().choice() != null) return;
-    _log('auto_network', {'from': previous, 'to': kind});
+    _log('auto_network', {'from': previous, 'to': key});
     await _check.autoCheck(first: true);
   }
 
   /// The diagnostics are complete: one comparison, then the next one later.
   Future<void> _onDone(bool first) async {
+    _checkedNetwork = await _currentNetwork();
     if (!_isConnected || await _nodes().choice() != null) return;
     final value = _check.state.value;
     final measured = [
@@ -241,40 +255,22 @@ class FreedoomAutoSwitchService {
       return;
     }
     await _compare(first: first);
-    _schedule(recheck);
   }
 
   /// One comparison of the node in use with the best one.
   Future<void> _compare({required bool first}) async {
     final best = _check.best();
     final current = active.value;
-    final held = !first && _held;
     _log('auto_compare', {
       'first': first,
       'current': current,
       'currentScore': current == null ? null : _check.scoreOf(current),
       'best': best,
       'bestScore': best == null ? null : _check.scoreOf(best),
-      'held': held,
     });
     if (best == null || best == current) return;
     if (!first && !_better(best, current)) return;
-    if (held) {
-      // Made when the hold ends, on the results of this check.
-      _afterHold?.cancel();
-      _afterHold = Timer(
-        _heldUntil!.difference(_now()),
-        () => unawaited(_compareAfterHold()),
-      );
-      return;
-    }
     await _switchTo(best, reason: first ? 'first_check' : 'better');
-  }
-
-  Future<void> _compareAfterHold() async {
-    if (!_isConnected || await _nodes().choice() != null) return;
-    if (_check.running != null) return;
-    await _compare(first: false);
   }
 
   bool _better(String node, String? current) {
@@ -283,14 +279,16 @@ class FreedoomAutoSwitchService {
     return now <= 0 || _check.scoreOf(node) >= now * (1 + gain);
   }
 
-  /// A node tapped in the list in «Автовыбор»: used as if chosen here, kept
-  /// for [hold]. With the VPN off it is the one the VPN connects to.
+  /// A node tapped in the list in «Автовыбор»: used as if chosen here; for
+  /// [tapGuard] a traffic drop does not move away from it. With the VPN off
+  /// it is the one the VPN connects to.
   Future<void> useNode(String node) async {
     if (!_isConnected) {
       _check.prefer(node);
       return;
     }
     await _switchTo(node, reason: 'tap');
+    _guardedUntil = _now().add(tapGuard);
   }
 
   /// The traffic of the node in use looks bad ([FreedoomNodeWatchService]).
@@ -299,7 +297,7 @@ class FreedoomAutoSwitchService {
       .whenComplete(() => _dropCheck = null);
 
   Future<void> _checkDrop() async {
-    if (!_isConnected || _held || _check.running != null) return;
+    if (!_isConnected || _guarded || _check.running != null) return;
     final nodes = _nodes();
     if (await nodes.choice() != null) return;
     final current = active.value;
@@ -336,11 +334,7 @@ class FreedoomAutoSwitchService {
 
   /// Moves the VPN to [node]: within the running group through the private
   /// Xray API, else into its group with a short restart.
-  Future<void> _switchTo(
-    String node, {
-    required String reason,
-    bool keep = false,
-  }) async {
+  Future<void> _switchTo(String node, {required String reason}) async {
     final nodes = _nodes();
     final socket = await _socket();
     final groups = FreedoomRouteGroups.build(await nodes.xray());
@@ -355,7 +349,7 @@ class FreedoomAutoSwitchService {
       if (member.name == node) tag = member.tag;
     }
     _chosen = node;
-    if (!keep) _heldUntil = _now().add(hold);
+    _guardedUntil = null;
     final speed = _check.state.value.speeds[node];
     _baseKbps = speed != null && speed.works ? speed.kbps : null;
     _log('switch', {'to': node, 'reason': reason, 'restart': tag == null});

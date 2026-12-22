@@ -479,15 +479,9 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
       _emit(state.copyWith(loaded: true, traffic: await _readTraffic()));
       await _keepManual(choice);
       unawaited(_readActive().catchError((Object _) => null));
-      // «Ручной выбор»: checks only by «Пинг» / «Пинг и скорость» and when
-      // the App opens (owner, 21.12.2026). «Автовыбор»: its own checks run
-      // in the background; here only when there was none yet.
-      if (_autoCheck &&
-          state.automatic &&
-          state.names.isNotEmpty &&
-          !_check.hasResults) {
-        await _check.autoCheck();
-      }
+      // No check on entering the screen (owner, 21–22.12.2026): «Ручной
+      // выбор» checks by «Пинг» / «Пинг и скорость», «Автовыбор» by its
+      // events (a press of «Автовыбор», connecting, a change of network).
     } on Exception catch (error) {
       _emit(state.copyWith(loaded: true, error: () => error));
     }
@@ -509,7 +503,16 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
   /// «Автовыбор» ([value] true) or «Ручной выбор» (back to the last manual
   /// server).
   Future<bool> setAutomatic(bool value) async {
-    if (value == state.automatic) return false;
+    if (value == state.automatic) {
+      // «Автовыбор» pressed while on: the diagnostics run again (owner,
+      // 22.12.2026: any press of «Автовыбор»).
+      if (value && _autoCheck) {
+        _check.stop();
+        unawaited(_check.autoCheck(first: true));
+        return true;
+      }
+      return false;
+    }
     if (value) {
       // «Автовыбор» pressed: a check of «Ручной выбор» stops, the
       // diagnostics always run (owner, 21.12.2026).
@@ -730,6 +733,9 @@ class FreedoomServersView extends StatelessWidget {
               ),
             ],
             selected: {state.automatic},
+            // A press on the chosen side arrives as an empty selection:
+            // «Автовыбор» pressed again checks again.
+            emptySelectionAllowed: true,
             // The chosen side in the accent colour (trial run 21.12.2026:
             // the dark side read as the chosen one).
             style: SegmentedButton.styleFrom(
@@ -741,7 +747,8 @@ class FreedoomServersView extends StatelessWidget {
               side: const BorderSide(color: FreedoomColors.outline, width: 1.5),
             ),
             // Pressed while a choice applies: the last press is applied next.
-            onSelectionChanged: (value) => onAutomatic(value.single),
+            onSelectionChanged: (value) =>
+                onAutomatic(value.isEmpty ? state.automatic : value.single),
           ),
           const SizedBox(height: 8),
           if (state.automatic)

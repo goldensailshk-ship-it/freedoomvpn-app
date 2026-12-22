@@ -190,6 +190,10 @@ class FreedoomTestDebugView extends StatelessWidget {
                 ? null
                 : (s) => onIpCountry(s.first.isEmpty ? null : s.first),
           ),
+          title('Трафик проверок по часам'),
+          if (data.trafficHours.isEmpty) const Text('Пока нет.'),
+          for (final entry in data.trafficHours.entries.take(24))
+            Text('${entry.key}:00 — ${_megabytes(entry.value)}'),
           title('Серверы: отметка «Россия»'),
           const Text(
             'Авто — по флагу 🇷🇺 или слову RUS в названии хоста. '
@@ -246,3 +250,6 @@ class FreedoomTestDebugView extends StatelessWidget {
     return '$time ${entry['kind']} ${jsonEncode(rest)}';
   }
 }
+
+/// «1.25 МБ»: bytes of node checks for the debug screen.
+String _megabytes(int bytes) => '${(bytes / 1000000).toStringAsFixed(2)} МБ';

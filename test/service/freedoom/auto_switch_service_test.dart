@@ -99,7 +99,7 @@ class _Harness {
       moveToGroup: (node) async => moves.add(node),
       connection: connection,
       networkChanges: network.stream,
-      network: () async => (kind: 'wifi', key: 'home'),
+      network: () async => (kind: 'wifi', key: networkKey),
       now: () => now,
     )..start();
   }
@@ -111,6 +111,7 @@ class _Harness {
   final connection = ValueNotifier(const ConnectionView());
   final network = StreamController<({String kind, String key})>.broadcast();
   var now = DateTime.utc(2026, 12, 16, 12);
+  var networkKey = 'home';
   final delays = <String, int>{};
   final kbps = <String, int>{};
   final cut = <String>{};
@@ -205,7 +206,7 @@ void main() {
     expect(h.service.active.value, 'C');
   });
 
-  test('a node better by 25 % takes over; not again within the hold', () async {
+  test('a node better by 25 % takes over, each time (no hold)', () async {
     final h = _Harness();
     addTearDown(h.dispose);
     h.kbps['A'] = 9000;
@@ -217,17 +218,55 @@ void main() {
       ..['B'] = 20000;
     await h.diagnose();
     expect(h.service.active.value, 'B');
-    // Within the hold nothing moves.
     h.kbps
       ..['B'] = 4000
       ..['C'] = 20000;
     await h.diagnose();
-    expect(h.service.active.value, 'B');
-    // After it, C takes over.
-    h.now = h.now.add(const Duration(minutes: 3));
-    await h.diagnose();
     expect(h.service.active.value, 'C');
   });
+
+  test(
+    'connecting checks only in another network than the last check',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.diagnose();
+      await h._settle();
+      // The same network: no new check.
+      h.probed.clear();
+      await h.connect();
+      expect(h.probed, isEmpty);
+      // Off, another Wi-Fi meanwhile, on again: a check.
+      h.connection.value = const ConnectionView();
+      await h._settle();
+      h.networkKey = 'office';
+      await h.connect();
+      await h._settle();
+      expect(h.probed, isNotEmpty);
+    },
+  );
+
+  test(
+    'a node tapped while connected is not left for a traffic drop',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      h.kbps
+        ..['A'] = 9000
+        ..['B'] = 8000;
+      await h.diagnose();
+      await h.connect();
+      await h.service.useNode('C');
+      expect(h.service.active.value, 'C');
+      h.kbps['C'] = 100;
+      await h.service.checkNow();
+      expect(h.service.active.value, 'C');
+      // After 2 minutes the drop counts.
+      h.now = h.now.add(const Duration(minutes: 3));
+      await h.service.checkNow();
+      expect(h.service.active.value, 'A');
+    },
+  );
 
   test('a first check uses its best node whatever the gain', () async {
     final h = _Harness();
@@ -255,7 +294,6 @@ void main() {
       ..['C'] = 8000;
     await h.diagnose();
     await h.connect();
-    h.now = h.now.add(const Duration(minutes: 3));
     h.kbps['B'] = 9500;
     await h.diagnose();
     expect(h.service.active.value, 'A');
@@ -284,7 +322,6 @@ void main() {
     await h.diagnose();
     await h.connect();
     expect(h.service.active.value, 'A');
-    h.now = h.now.add(const Duration(minutes: 3));
     // Less than half of the speed it had when chosen.
     h.kbps['A'] = 3000;
     await h.service.checkNow();
@@ -313,7 +350,7 @@ void main() {
     h.kbps['C'] = 20000;
     await h.connect();
     await h.diagnose();
-    expect(h.moves, ['C']);
+    expect(h.moves.last, 'C');
   });
 
   test('«Зарубежный интернет» never moves to a Russian node', () async {
