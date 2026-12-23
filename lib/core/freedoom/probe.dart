@@ -29,6 +29,20 @@ class FreedoomProbeResult {
         error: json['error'] as String?,
       );
 
+  Map<String, dynamic> toJson() => {
+    'firstByteMs': firstByteMs,
+    'bytes': bytes,
+    'durationMs': durationMs,
+    'kbps': kbps,
+    'complete': complete,
+    'cutOff': cutOff,
+    'stalled': stalled,
+    'drop': drop,
+    'startKbps': startKbps,
+    'endKbps': endKbps,
+    'error': ?error,
+  };
+
   /// A failed probe (fcore error or unsupported platform).
   const FreedoomProbeResult.failed(String this.error)
     : firstByteMs = -1,

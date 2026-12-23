@@ -245,10 +245,10 @@ void main() {
         ),
       ),
     );
-    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    expect(titles(tester), ['Берлин', 'Москва', 'Рига', 'Осло', 'Хельсинки']);
     expect(find.text('Быстрый · 3.9 МБ/с'), findsOneWidget);
     expect(find.text('Средний · по пингу'), findsOneWidget);
-    expect(find.text('Ограничен · обрезается'), findsOneWidget);
+    expect(find.text('Ограничен по скорости · обрезается'), findsOneWidget);
     expect(find.text('Недоступен'), findsOneWidget);
     expect(find.text('90 мс'), findsOneWidget);
     for (final (name, tone) in [
@@ -280,7 +280,8 @@ void main() {
     addTearDown(tester.view.reset);
     final sorts = <FreedoomServerSort>[];
     await tester.pumpWidget(_app(_servers(sample, onSort: sorts.add)));
-    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    // A speed-limited node answered: it stays at its ping.
+    expect(titles(tester), ['Москва', 'Берлин', 'Рига', 'Осло', 'Хельсинки']);
     await tester.pumpWidget(
       _app(
         _servers(
@@ -316,7 +317,8 @@ void main() {
         ),
       ),
     );
-    expect(titles(tester), ['Берлин', 'Рига', 'Осло', 'Москва', 'Хельсинки']);
+    // Score, then ping without speed, then unchecked, then n/a.
+    expect(titles(tester), ['Берлин', 'Москва', 'Рига', 'Осло', 'Хельсинки']);
     expect(
       find.byKey(const ValueKey('freedoom-server-active-Рига')),
       findsOneWidget,
@@ -330,8 +332,9 @@ void main() {
   test('back in «Ручной выбор»: the last manual server or the top one', () {
     final auto = sample.copyWith(choice: () => null, manual: () => 'Осло');
     expect(auto.manualTarget, 'Осло');
-    expect(auto.copyWith(manual: () => 'Удалён').manualTarget, 'Берлин');
-    expect(auto.copyWith(manual: () => null).manualTarget, 'Берлин');
+    // The top of «По пингу»: a speed-limited node answered the ping first.
+    expect(auto.copyWith(manual: () => 'Удалён').manualTarget, 'Москва');
+    expect(auto.copyWith(manual: () => null).manualTarget, 'Москва');
   });
 
   testWidgets('the subscription button', (tester) async {

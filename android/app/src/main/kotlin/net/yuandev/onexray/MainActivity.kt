@@ -23,7 +23,9 @@ import net.yuandev.onexray.automation.AutomationApi
 import net.yuandev.onexray.pigeon.AndroidAutomationHostApi
 import net.yuandev.onexray.pigeon.FreedoomCoreHostApi
 import net.yuandev.onexray.pigeon.FreedoomDeviceHostApi
+import net.yuandev.onexray.freedoom.FreedoomBackground
 import net.yuandev.onexray.freedoom.FreedoomCoreApi
+import net.yuandev.onexray.freedoom.FreedoomSpeedService
 import net.yuandev.onexray.freedoom.FreedoomDeviceApi
 import net.yuandev.onexray.freedoom.FreedoomNetworkApi
 import net.yuandev.onexray.freedoom.FreedoomUpdateApi
@@ -39,6 +41,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var vpnStatusReceiver: BroadcastReceiver? = null
     private var networkApi: FreedoomNetworkApi? = null
     private var vpnGuard: FreedoomVpnGuard? = null
+    private var background: FreedoomBackground? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -65,6 +68,8 @@ class MainActivity : FlutterFragmentActivity() {
 
         vpnGuard?.dispose()
         vpnGuard = FreedoomVpnGuard(this, flutterEngine.dartExecutor)
+        background?.dispose()
+        background = FreedoomBackground(this, flutterEngine.dartExecutor)
 
         hostApi.onInit(flutterApi)
     }
@@ -106,6 +111,11 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        // The App is closed: a waiting speed job of «Пинг» starts now and
+        // finishes in its service (notes п. 37).
+        if (isFinishing) FreedoomSpeedService.now(this)
+        background?.dispose()
+        background = null
         vpnGuard?.dispose()
         vpnGuard = null
         networkApi?.dispose()

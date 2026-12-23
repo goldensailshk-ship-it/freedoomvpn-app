@@ -28,7 +28,7 @@ Future<List<int>> allocateRuntimePorts(
   Future<List<int>> Function(int count, {List<int>? excludePorts})?
   getFreePorts,
 }) async {
-  final allocate = getFreePorts ?? AppHostApi().getFreePorts;
+  final allocate = getFreePorts ?? loopbackFreePorts;
   for (var attempt = 0; attempt < 5; attempt++) {
     final candidates = await allocate(
       2,
@@ -45,6 +45,37 @@ Future<List<int>> allocateRuntimePorts(
     }
   }
   throw const FormatException('Runtime ports are unavailable');
+}
+
+/// Free TCP ports on 127.0.0.1, found without resolving the name
+/// `localhost`: libXray's `getFreePorts` listens on `localhost:0`, and a
+/// phone that cuts the App's network in the background cannot resolve even
+/// that name («listen tcp: lookup localhost: no such host», notes п. 37).
+/// The listeners are closed before returning, as in libXray.
+Future<List<int>> loopbackFreePorts(
+  int count, {
+  List<int>? excludePorts,
+}) async {
+  final excluded = {...?excludePorts};
+  final ports = <int>[];
+  final sockets = <ServerSocket>[];
+  try {
+    var attempts = 0;
+    while (ports.length < count) {
+      if (++attempts > count + 64) {
+        throw const FormatException('Runtime ports are unavailable');
+      }
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      // Held until the end, so the system does not hand out the same port.
+      sockets.add(socket);
+      if (excluded.add(socket.port)) ports.add(socket.port);
+    }
+    return ports;
+  } finally {
+    for (final socket in sockets) {
+      await socket.close();
+    }
+  }
 }
 
 bool _inboundConflictsWithHttpApi(Map<String, dynamic> inbound, int port) {

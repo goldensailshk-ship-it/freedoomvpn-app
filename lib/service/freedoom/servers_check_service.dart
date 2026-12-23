@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
+import 'package:onexray/core/freedoom/background.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
@@ -9,9 +11,12 @@ import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/vpn_guard.dart';
 import 'package:onexray/service/connect/coordinator.dart';
+import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
+import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/telemetry_service.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 
@@ -120,13 +125,42 @@ class FreedoomServersCheckService {
     bool Function()? ownVpnRunning,
     Future<FreedoomPingMethod> Function()? pingMethod,
     this.autoPingMethod = FreedoomPingMethod.freedoom,
-  }) : _pingMethod = pingMethod ?? FreedoomModeService.instance.pingMethod,
+    this._store,
+    FreedoomBackgroundClient? background,
+  }) : _background = background ?? const FreedoomBackgroundClient(),
+       _pingMethod = pingMethod ?? FreedoomModeService.instance.pingMethod,
        _nodes = nodes ?? FreedoomNodesService.new,
        _history = history ?? FreedoomNodeHistoryService.instance,
        _guard = guard ?? const FreedoomVpnGuardClient(),
        _ownVpnRunning = ownVpnRunning ?? _coordinatorRunning;
 
-  static final instance = FreedoomServersCheckService();
+  static final instance = FreedoomServersCheckService(
+    store: FreedoomServices.instance.store,
+  );
+
+  /// The last results on the phone (owner, 24.12.2026, notes п. 39): after
+  /// Android restarts the App they are shown again at once and «Автовыбор»
+  /// needs no new check in the same network. `null`: kept in memory only.
+  final FreedoomStore? _store;
+  static const lastKey = 'servers_last_check';
+
+  /// Android: the speed step of «Пинг» runs in a foreground service, so it
+  /// finishes when the App is minimized or closed (owner, 23.12.2026, notes
+  /// п. 37). Elsewhere (and when the service cannot start) the App measures
+  /// it itself.
+  final FreedoomBackgroundClient _background;
+
+  /// The job of the speed service now: its id, the nodes service that made
+  /// it, how many of its results are taken, the poll.
+  String? _jobId;
+  FreedoomNodesService? _jobNodes;
+  int _jobTaken = 0;
+  Timer? _jobPoll;
+  static const jobPoll = Duration(seconds: 1);
+
+  /// A job whose progress is older than this has stopped (one node takes
+  /// at most about a minute: the test addresses in turn).
+  static const jobStale = Duration(minutes: 3);
 
   final FreedoomNodesService Function() _nodes;
   final FreedoomNodeHistoryService _history;
@@ -291,6 +325,10 @@ class FreedoomServersCheckService {
       stop();
       return;
     }
+    if (kind == FreedoomCheckKind.ping && _background.supported) {
+      // Started while the App is open: Android allows it only then.
+      unawaited(_background.speedPrepare());
+    }
     await _check(kind, clearForeign: true);
   }
 
@@ -326,6 +364,7 @@ class FreedoomServersCheckService {
         kind: () => null,
       ),
     );
+    unawaited(_save());
   }
 
   /// Another app's VPN would be measured instead of our servers: take the
@@ -392,6 +431,7 @@ class FreedoomServersCheckService {
           break;
         case FreedoomCheckKind.ping:
           // «Пинг» is done: its button turns back; the speed comes later.
+          if (await _startJob(nodes, run)) return;
           _pendingNodes = nodes;
           _set(
             state.value.copyWith(
@@ -404,6 +444,7 @@ class FreedoomServersCheckService {
       }
     } on Exception catch (error) {
       if (run != _run) return;
+      _stopJob();
       _set(
         state.value.copyWith(
           measuring: false,
@@ -424,6 +465,10 @@ class FreedoomServersCheckService {
 
   /// The delayed speed step of «Пинг», now (timer, App in background).
   Future<void> startPendingSpeed() async {
+    if (_jobId != null) {
+      await _background.speedNow();
+      return;
+    }
     final nodes = _pendingNodes;
     if (nodes == null || !state.value.speedPending) return;
     _cancelPending();
@@ -448,6 +493,124 @@ class FreedoomServersCheckService {
     _speedTimer?.cancel();
     _speedTimer = null;
     _pendingNodes = null;
+    _stopJob();
+  }
+
+  void _stopJob() {
+    _jobPoll?.cancel();
+    _jobPoll = null;
+    if (_jobId == null) return;
+    _jobId = null;
+    _jobNodes = null;
+    unawaited(_background.speedStop());
+  }
+
+  /// «Пинг»: its speed step goes to the speed service (Android). `false`:
+  /// the App measures it itself.
+  Future<bool> _startJob(FreedoomNodesService nodes, int run) async {
+    if (!_background.supported) return false;
+    final names = _answered(all: false);
+    if (names.isEmpty) {
+      await _background.speedStop();
+      await _finish(run);
+      return true;
+    }
+    final job = await nodes.speedJob(names);
+    if (run != _run) return true;
+    final id = '${DateTime.now().microsecondsSinceEpoch}';
+    _jobId = id;
+    _jobNodes = nodes;
+    _jobTaken = 0;
+    _set(
+      state.value.copyWith(
+        measuring: false,
+        speedPending: true,
+        kind: () => null,
+      ),
+    );
+    await _save();
+    final started = await _background.speedStart({
+      ...job,
+      'id': id,
+      'delayMs': speedDelay.inMilliseconds,
+    });
+    if (!started) {
+      _jobId = null;
+      _jobNodes = null;
+      return false;
+    }
+    _watchJob(run);
+    return true;
+  }
+
+  void _watchJob(int run) {
+    _jobPoll?.cancel();
+    _jobPoll = Timer.periodic(jobPoll, (_) => unawaited(_readJob(run)));
+  }
+
+  bool _reading = false;
+
+  Future<void> _readJob(int run) async {
+    if (_reading) return;
+    _reading = true;
+    try {
+      final id = _jobId;
+      final nodes = _jobNodes;
+      if (id == null || nodes == null || run != _run) {
+        _jobPoll?.cancel();
+        return;
+      }
+      final progress = await _background.speedRead();
+      if (progress == null || progress['id'] != id || run != _run) return;
+      _takeResults(progress, nodes);
+      if (progress['started'] == true && state.value.speedPending) {
+        _set(state.value.copyWith(measuring: true, speedPending: false));
+      }
+      final current = progress['current'] as String?;
+      if (state.value.speedNode != current) {
+        _set(state.value.copyWith(speedNode: () => current));
+      }
+      // The service ended without finishing (Android stopped it): what
+      // came is the result.
+      final at = progress['at'];
+      final stale =
+          at is int &&
+          DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(at)) >
+              jobStale;
+      if (progress['done'] == true || stale) {
+        _jobPoll?.cancel();
+        _jobPoll = null;
+        _jobId = null;
+        _jobNodes = null;
+        await _finish(run);
+      }
+    } on Object {
+      // Read again on the next tick.
+    } finally {
+      _reading = false;
+    }
+  }
+
+  /// New results of the job into the check, counted as check traffic.
+  void _takeResults(Map<String, Object?> progress, FreedoomNodesService nodes) {
+    final results = (progress['results'] as List?) ?? const [];
+    if (results.length <= _jobTaken) return;
+    final speeds = {...state.value.speeds};
+    for (final raw in results.skip(_jobTaken)) {
+      final entry = Map<String, Object?>.from(raw as Map);
+      final name = entry['name'] as String;
+      final result = FreedoomCoreClient.probeResponse(entry['response']);
+      nodes.countTraffic(result.bytes);
+      final url = entry['url'];
+      if (!result.noData && url is String) nodes.confirmDownloadUrl(url);
+      final previous = speeds[name];
+      if (previous == null ||
+          (result.works && (!previous.works || result.kbps > previous.kbps))) {
+        speeds[name] = result;
+      }
+    }
+    _jobTaken = results.length;
+    _set(state.value.copyWith(speeds: speeds));
   }
 
   /// Speed of the nodes that answered step 1, the best ping first: every
@@ -640,6 +803,97 @@ class FreedoomServersCheckService {
         finishedAt: DateTime.now,
       ),
     );
+    await _save();
+  }
+
+  Future<void> _save() async {
+    final store = _store;
+    final value = state.value;
+    if (store == null || value.delays.isEmpty) return;
+    try {
+      await store.write(
+        lastKey,
+        jsonEncode({
+          'delays': value.delays,
+          'speeds': {
+            for (final entry in value.speeds.entries)
+              entry.key: entry.value.toJson(),
+          },
+          'finishedAt': value.finishedAt?.millisecondsSinceEpoch,
+          'job': ?_jobId,
+          'jobTaken': _jobTaken,
+        }),
+      );
+    } on Object {
+      // Kept in memory.
+    }
+  }
+
+  /// The results saved last, shown again after the App restarted; nothing
+  /// when a check runs or results are on the screen already.
+  Future<void> restore() async {
+    final store = _store;
+    if (store == null || hasResults) return;
+    try {
+      final raw = await store.read(lastKey);
+      if (raw == null || hasResults) return;
+      final json = jsonDecode(raw) as Map<String, dynamic>;
+      final delays = {
+        for (final entry in (json['delays'] as Map).entries)
+          entry.key as String: (entry.value as num?)?.toInt(),
+      };
+      final speeds = {
+        for (final entry in ((json['speeds'] as Map?) ?? const {}).entries)
+          entry.key as String: FreedoomProbeResult.fromJson(
+            Map<String, dynamic>.from(entry.value as Map),
+          ),
+      };
+      final finished = json['finishedAt'];
+      final nodes = _nodes();
+      _settings = await nodes.settings();
+      _groups = await nodes.serverGroups();
+      _mode = await nodes.mode();
+      if (hasResults) return;
+      _set(
+        FreedoomServersCheckState(
+          delays: delays,
+          speeds: speeds,
+          finishedAt: finished is int
+              ? DateTime.fromMillisecondsSinceEpoch(finished)
+              : null,
+        ),
+      );
+      final job = json['job'];
+      if (job is String) {
+        await _resumeJob(job, nodes, (json['jobTaken'] as num?)?.toInt() ?? 0);
+      }
+    } on Object {
+      // Nothing saved, or another format: the next check fills the list.
+    }
+  }
+
+  /// The App was closed while the speed service measured «Пинг»: its
+  /// results so far, and the rest as it goes on.
+  Future<void> _resumeJob(
+    String id,
+    FreedoomNodesService nodes,
+    int taken,
+  ) async {
+    if (!_background.supported) return;
+    final progress = await _background.speedRead();
+    if (progress == null || progress['id'] != id) return;
+    final run = ++_run;
+    _jobId = id;
+    _jobNodes = nodes;
+    _jobTaken = taken;
+    _set(
+      state.value.copyWith(
+        measuring: progress['started'] == true,
+        speedPending: progress['started'] != true,
+      ),
+    );
+    await _readJob(run);
+    if (_jobId != null) _watchJob(run);
   }
 
   /// App start (owner, 21–22.12.2026). The last mode decides:

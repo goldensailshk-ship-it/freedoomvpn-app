@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
@@ -10,6 +11,8 @@ import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/network_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/servers_check_service.dart';
+import 'package:onexray/service/freedoom/services.dart';
+import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 
@@ -47,6 +50,7 @@ class FreedoomAutoSwitchService {
     this._networkChanges,
     Future<({String kind, String key})> Function()? network,
     DateTime Function()? now,
+    this._store,
   }) : _nodes = nodes ?? FreedoomNodesService.new,
        _checkService = check,
        _core = core ?? FreedoomCoreClient(),
@@ -55,7 +59,17 @@ class FreedoomAutoSwitchService {
        _network = network ?? FreedoomNetworkService.instance.current,
        _now = now ?? DateTime.now;
 
-  static final instance = FreedoomAutoSwitchService();
+  static final instance = FreedoomAutoSwitchService(
+    store: FreedoomServices.instance.store,
+  );
+
+  /// On the phone (owner, 24.12.2026, notes п. 39): the node in use for the
+  /// VPN session that runs and the network of the last check, so that
+  /// after Android restarts the App the node is known at once and the same
+  /// network needs no new check. `null`: memory only.
+  final FreedoomStore? _store;
+  static const activeKey = 'auto_active';
+  static const networkKey = 'auto_checked_network';
 
   /// A node tapped in «Автовыбор» is not left for a traffic drop this long
   /// (owner, 22.12.2026).
@@ -121,7 +135,6 @@ class FreedoomAutoSwitchService {
     if (_listening != null || !_core.supported) return;
     final connection = _connection ?? ConnectionCoordinator.instance.state;
     _listening = connection;
-    connection.addListener(_onConnection);
     _subscriptions
       ..add(_check.autoDone.listen((first) => unawaited(_onDone(first))))
       ..add(
@@ -134,7 +147,57 @@ class FreedoomAutoSwitchService {
           .then((info) => _networkNow ??= info.key)
           .catchError((Object _) => ''),
     );
-    _onConnection();
+    // Test build: when the App (re)started, for the journal (notes п. 39).
+    _log('app_start', {'phase': connection.value.phase.name});
+    if (_store == null) {
+      connection.addListener(_onConnection);
+      _onConnection();
+      return;
+    }
+    unawaited(
+      _restore().whenComplete(() {
+        if (_listening != connection) return;
+        connection.addListener(_onConnection);
+        _onConnection();
+      }),
+    );
+  }
+
+  /// The saved node in use: ([session], node).
+  ({int? session, String node})? _saved;
+
+  Future<void> _restore() async {
+    final store = _store!;
+    try {
+      await _check.restore();
+      _checkedNetwork ??= await store.read(networkKey);
+      final raw = await store.read(activeKey);
+      if (raw != null) {
+        final json = jsonDecode(raw) as Map<String, dynamic>;
+        final node = json['node'];
+        if (node is String) {
+          _saved = (session: (json['session'] as num?)?.toInt(), node: node);
+        }
+      }
+    } on Object {
+      // Nothing saved: the VPN is asked, and a check runs as before.
+    }
+  }
+
+  /// The VPN session: when it started (kept by the coordinator across App
+  /// restarts).
+  int? get _session =>
+      _listening?.value.runtime?.startedAt.microsecondsSinceEpoch;
+
+  void _saveActive(String node) {
+    final store = _store;
+    if (store == null) return;
+    _saved = (session: _session, node: node);
+    unawaited(
+      store
+          .write(activeKey, jsonEncode({'session': _session, 'node': node}))
+          .catchError((Object _) {}),
+    );
   }
 
   void stop() {
@@ -172,17 +235,30 @@ class FreedoomAutoSwitchService {
   }
 
   Future<void> _onConnected() async {
-    final choice = await _nodes().choice();
+    final nodes = _nodes();
+    final choice = await nodes.choice();
     if (choice != null) {
       active.value = choice;
       return;
     }
+    // The App restarted while this VPN session ran: its saved node, set
+    // again in the VPN (notes п. 39).
+    final saved = _saved;
+    final session = _session;
+    final same =
+        _moving == null &&
+        saved != null &&
+        (session == null || saved.session == session) &&
+        (await nodes.names()).contains(saved.node);
     // «Автовыбор»: the node it would choose (or the one a restart into its
     // group was for).
-    final target = _moving ?? _check.predicted.value;
+    final target = same ? saved.node : _moving ?? _check.predicted.value;
     _moving = null;
     _check.prefer(null);
-    if (target != null) {
+    if (same) {
+      _log('auto_restore', {'node': saved.node, 'session': session});
+      await _switchTo(saved.node, reason: 'restore');
+    } else if (target != null) {
       await _switchTo(target, reason: 'connect');
     } else {
       await readActive();
@@ -235,7 +311,11 @@ class FreedoomAutoSwitchService {
 
   /// The diagnostics are complete: one comparison, then the next one later.
   Future<void> _onDone(bool first) async {
-    _checkedNetwork = await _currentNetwork();
+    final network = _checkedNetwork = await _currentNetwork();
+    final store = _store;
+    if (store != null && network != null) {
+      unawaited(store.write(networkKey, network).catchError((Object _) {}));
+    }
     if (!_isConnected || await _nodes().choice() != null) return;
     final value = _check.state.value;
     final measured = [
@@ -365,6 +445,7 @@ class FreedoomAutoSwitchService {
       target: tag,
     );
     active.value = node;
+    _saveActive(node);
     _ask?.cancel();
   }
 
@@ -381,19 +462,31 @@ class FreedoomAutoSwitchService {
       final socket = await _socket();
       final groups = FreedoomRouteGroups.build(await nodes.xray());
       String? name;
+      int? running;
+      ({String? override, String? principle})? info;
       if (socket != null && groups.isNotEmpty) {
-        final running = FreedoomSubscriptionSource.runningGroup(
+        running = FreedoomSubscriptionSource.runningGroup(
           groups,
           await nodes.groupChoice(),
           mode: await nodes.mode(),
         );
         final nameOf = {for (final m in groups[running].members) m.tag: m.name};
-        final info = await _core.balancerInfo(
+        info = await _core.balancerInfo(
           socket: socket,
           tag: FreedoomRouteGroups.balancerTag,
         );
         name = nameOf[info?.override ?? info?.principle];
       }
+      // Test build: why the node in use is (not) known (notes п. 39).
+      _log('active_read', {
+        'socket': socket != null,
+        'groups': groups.length,
+        'group': running,
+        'answered': info != null,
+        'override': info?.override,
+        'principle': info?.principle,
+        'node': name,
+      });
       if (name != null) {
         active.value = name;
         _ask?.cancel();

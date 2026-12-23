@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:onexray/service/freedoom/mode_service.dart';
 import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
+import 'package:onexray/pages/freedoom/background/ask.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
 import 'package:onexray/service/connect/coordinator.dart';
@@ -158,8 +159,12 @@ class _ConnectPageState extends State<ConnectPage> {
                           methodEnabled:
                               !state.configuration.connection.expert &&
                               !controller.providerConfiguration,
-                          onConnection: () =>
-                              controller.connectionAction(context),
+                          onConnection: () {
+                            // FreedoomVPN: the phone must not cut the
+                            // App's network (notes п. 37).
+                            unawaited(freedoomAskBackground(context));
+                            unawaited(controller.connectionAction(context));
+                          },
                           onAddServers: () => controller.addServers(context),
                           // FreedoomVPN: own server screen (automatic or one node).
                           // The «Серверы» tab (owner, 21.12.2026).

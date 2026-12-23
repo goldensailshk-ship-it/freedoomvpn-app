@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/background.dart';
 import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/vpn_guard.dart';
@@ -44,8 +45,53 @@ class _Guard extends FreedoomVpnGuardClient {
   }
 }
 
+/// The Android speed service, faked: the test writes its progress.
+class _Background extends FreedoomBackgroundClient {
+  final calls = <String>[];
+  Map<String, Object?>? job;
+  Map<String, Object?>? progress;
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<bool> speedPrepare() async {
+    calls.add('prepare');
+    return true;
+  }
+
+  @override
+  Future<bool> speedStart(Map<String, Object?> job) async {
+    calls.add('start');
+    this.job = job;
+    return true;
+  }
+
+  @override
+  Future<void> speedNow() async => calls.add('now');
+
+  @override
+  Future<void> speedStop() async => calls.add('stop');
+
+  @override
+  Future<Map<String, Object?>?> speedRead() async => progress;
+
+  List<String> get names => [
+    for (final node in job!['nodes']! as List) (node as Map)['name'] as String,
+  ];
+
+  Map<String, Object?> result(String name, int kbps) => {
+    'name': name,
+    'url': 'https://speed.example/{bytes}',
+    'response': {
+      'success': true,
+      'data': {'bytes': 262144, 'kbps': kbps, 'complete': true},
+    },
+  };
+}
+
 class _Harness {
-  _Harness({bool ownVpn = false}) {
+  _Harness({bool ownVpn = false, this.background, FreedoomStore? saved}) {
     FreedoomNodesService nodes() => FreedoomNodesService(
       xray: () async => [_node('A'), _node('B'), _node('C')],
       settings: () async => const FreedoomProbeSettings(),
@@ -91,9 +137,12 @@ class _Harness {
       ownVpnRunning: () => ownVpn,
       pingMethod: () async => FreedoomPingMethod.classic,
       autoPingMethod: FreedoomPingMethod.classic,
+      background: background,
+      store: saved,
     );
   }
 
+  final _Background? background;
   final guard = _Guard();
   final store = MemoryFreedoomStore();
   final downloads = <String>[];
@@ -101,6 +150,101 @@ class _Harness {
 }
 
 void main() {
+  test('«Пинг» on Android: the speed goes to the speed service, which goes '
+      'on when the App is minimized or closed (notes п. 37)', () {
+    fakeAsync((async) {
+      final background = _Background();
+      final h = _Harness(background: background);
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      expect(background.calls, ['prepare', 'start']);
+      expect(background.names, ['B', 'A']);
+      expect(background.job!['delayMs'], 20000);
+      final id = background.job!['id'];
+      expect(h.service.state.value.speedPending, isTrue);
+      // The App goes to the background: the job starts now.
+      h.service.startPendingSpeed();
+      async.flushMicrotasks();
+      expect(background.calls.last, 'now');
+      background.progress = {
+        'id': id,
+        'started': true,
+        'done': false,
+        'current': 'A',
+        'results': [background.result('B', 9000)],
+      };
+      async.elapse(const Duration(seconds: 1));
+      var state = h.service.state.value;
+      expect(state.measuring, isTrue);
+      expect(state.speedPending, isFalse);
+      expect(state.speedNode, 'A');
+      expect(state.speeds['B']?.kbps, 9000);
+      background.progress = {
+        'id': id,
+        'started': true,
+        'done': true,
+        'results': [background.result('B', 9000), background.result('A', 3000)],
+      };
+      async.elapse(const Duration(seconds: 1));
+      state = h.service.state.value;
+      expect(state.measuring, isFalse);
+      expect(state.speeds['A']?.kbps, 3000);
+      // The App measured nothing itself.
+      expect(h.downloads, isEmpty);
+    });
+  });
+
+  test('the App reopened after it was closed: the results of the speed '
+      'service and the rest as it goes on', () {
+    fakeAsync((async) {
+      final phone = MemoryFreedoomStore();
+      final background = _Background();
+      final first = _Harness(background: background, saved: phone);
+      unawaited(first.service.ping());
+      async.flushMicrotasks();
+      final id = background.job!['id'];
+      background.progress = {
+        'id': id,
+        'started': true,
+        'done': false,
+        'current': 'A',
+        'results': [background.result('B', 9000)],
+        'at': DateTime.now().millisecondsSinceEpoch,
+      };
+      // Closed: a new App process.
+      final h = _Harness(background: background, saved: phone);
+      unawaited(h.service.restore());
+      async.flushMicrotasks();
+      var state = h.service.state.value;
+      expect(state.delays, {'A': 80, 'B': 40, 'C': null});
+      expect(state.speeds['B']?.kbps, 9000);
+      expect(state.measuring, isTrue);
+      background.progress = {
+        ...background.progress!,
+        'done': true,
+        'results': [background.result('B', 9000), background.result('A', 3000)],
+      };
+      async.elapse(const Duration(seconds: 1));
+      state = h.service.state.value;
+      expect(state.measuring, isFalse);
+      expect(state.speeds['A']?.kbps, 3000);
+      first.service.dispose();
+      h.service.dispose();
+    });
+  });
+
+  test('stopping «Пинг» stops the speed service', () {
+    fakeAsync((async) {
+      final background = _Background();
+      final h = _Harness(background: background);
+      unawaited(h.service.ping());
+      async.flushMicrotasks();
+      h.service.stop();
+      async.flushMicrotasks();
+      expect(background.calls.last, 'stop');
+    });
+  });
+
   test('«Пинг»: the speed waits 20 seconds, the best ping first', () {
     fakeAsync((async) {
       final h = _Harness();

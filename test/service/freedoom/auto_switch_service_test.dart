@@ -54,7 +54,15 @@ class _Guard extends FreedoomVpnGuardClient {
 }
 
 class _Harness {
-  _Harness({this.groups = false, this.russianC = false}) {
+  _Harness({
+    this.groups = false,
+    this.russianC = false,
+    this.saved,
+    bool connected = false,
+  }) {
+    if (connected) {
+      connection.value = const ConnectionView(phase: ConnectionPhase.connected);
+    }
     final core = FreedoomCoreClient(supported: true, invoke: _invoke);
     nodes = () => FreedoomNodesService(
       xray: () async => [
@@ -90,6 +98,7 @@ class _Harness {
       ownVpnRunning: () => true,
       pingMethod: () async => FreedoomPingMethod.classic,
       autoPingMethod: FreedoomPingMethod.classic,
+      store: saved,
     );
     service = FreedoomAutoSwitchService(
       nodes: nodes,
@@ -101,9 +110,12 @@ class _Harness {
       networkChanges: network.stream,
       network: () async => (kind: 'wifi', key: networkKey),
       now: () => now,
+      store: saved,
     )..start();
   }
 
+  /// The phone's storage of the check and the node in use (notes п. 39).
+  final FreedoomStore? saved;
   final bool groups;
   final bool russianC;
   final moves = <String>[];
@@ -179,6 +191,35 @@ class _Harness {
 }
 
 void main() {
+  test('the App restarted while the VPN ran: the saved node at once, no new '
+      'check in the same network', () async {
+    final phone = MemoryFreedoomStore();
+    final first = _Harness(saved: phone);
+    first.kbps
+      ..['A'] = 2000
+      ..['B'] = 9000;
+    await first.connect();
+    await first._settle();
+    await first._settle();
+    expect(first.service.active.value, 'B');
+    first.dispose();
+
+    // Android restarts the App; the VPN goes on.
+    final h = _Harness(saved: phone, connected: true);
+    addTearDown(h.dispose);
+    h.kbps
+      ..['A'] = 2000
+      ..['B'] = 9000;
+    await h._settle();
+    await h._settle();
+    expect(h.service.active.value, 'B');
+    // Set again in the VPN, no check.
+    expect(h.overrides, ['fv-n1-0']);
+    expect(h.probed, isEmpty);
+    expect(h.check.state.value.delays.keys, containsAll(['A', 'B', 'C']));
+    expect(h.check.state.value.speeds['B']?.kbps, 9000);
+  });
+
   test('on connect the node «Автовыбор» would choose is used', () async {
     final h = _Harness();
     addTearDown(h.dispose);

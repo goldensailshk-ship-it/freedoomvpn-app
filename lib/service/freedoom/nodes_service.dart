@@ -349,6 +349,47 @@ class FreedoomNodesService {
     }
     return result;
   }
+
+  /// Step 2 for [names] as a job for the Android speed service (notes
+  /// п. 37: the speed of «Пинг» is measured even when the App is closed):
+  /// for each node, in the order asked, its fcore requests for every test
+  /// address in turn. The service runs them as [speedTest] does.
+  Future<Map<String, Object?>> speedJob(List<String> names) async {
+    final settings = await _settings();
+    final probes = [
+      for (final p in await _probes())
+        if (names.contains(p.name)) p,
+    ]..sort((a, b) => names.indexOf(a.name).compareTo(names.indexOf(b.name)));
+    final bytes = settings.downloadBytes;
+    final urls = _urls.order(settings.downloadUrls, ping: false);
+    return {
+      'nodes': [
+        for (final p in probes)
+          {
+            'name': p.name,
+            'requests': [
+              for (final url in urls)
+                {
+                  'url': url,
+                  'request': FreedoomCoreClient.probeRequest(
+                    xrayJson: p.xrayJson,
+                    outboundTag: p.tag,
+                    url: FreedoomProbeSettings.downloadUrl(url, bytes),
+                    bytes: bytes,
+                    settings: settings,
+                  ),
+                },
+            ],
+          },
+      ],
+    };
+  }
+
+  /// A test address gave data in a job of the speed service.
+  void confirmDownloadUrl(String url) => _urls.download = url;
+
+  /// Bytes of a job of the speed service, for the traffic counter.
+  void countTraffic(int bytes) => _onTraffic(bytes);
 }
 
 /// Test addresses that answered last (process memory): later checks start

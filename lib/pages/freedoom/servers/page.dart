@@ -12,6 +12,7 @@ import 'package:onexray/core/freedoom/probe_report.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
+import 'package:onexray/pages/freedoom/background/ask.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/shared/alert.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
@@ -179,35 +180,54 @@ class FreedoomServersState {
     for (var i = 0; i < names.length; i++) names[i]: i,
   };
 
-  /// «Умный»: nodes by score (history of this network first), then
-  /// unchecked, then n/a; panel order inside equal places.
-  List<String> get sorted {
-    int part(String name) {
-      final q = quality(name);
-      if (limitedByHistory(name)) return 2;
-      if (!q.measured) return records[name]?.score != null ? 0 : 1;
-      return q.score(settings) > 0 ? 0 : 2;
+  /// The group of [name] in «Автовыбор» and «Умный» (owner, 24.12.2026,
+  /// notes п. 38): 0 — ping and a working speed (or, before any check of
+  /// this session, a score in the network's history); 1 — ping, but the
+  /// speed failed («Ограничен по скорости») or is not measured yet; 2 —
+  /// not checked; 3 — not checked, limited here by history; 4 — n/a (no
+  /// ping), always last.
+  int group(String name) {
+    final q = quality(name);
+    if (!q.measured) {
+      if (limitedByHistory(name)) return 3;
+      return records[name]?.score != null ? 0 : 2;
     }
+    if (q.delayMs == null) return 4;
+    final download = q.download;
+    return download != null && download.works ? 0 : 1;
+  }
 
+  /// Three groups (see [group]); inside group 0 by [first] (the better one
+  /// first), inside group 1 by ping; panel order among equals.
+  List<String> _grouped(double Function(String name) first) {
     final order = _panelOrder;
     return [...names]..sort((a, b) {
-      final byPart = part(a).compareTo(part(b));
-      if (byPart != 0) return byPart;
-      if (part(a) == 0) {
-        final byScore = rank(b).compareTo(rank(a));
-        if (byScore != 0) return byScore;
+      final byGroup = group(a).compareTo(group(b));
+      if (byGroup != 0) return byGroup;
+      switch (group(a)) {
+        case 0:
+          final byScore = first(b).compareTo(first(a));
+          if (byScore != 0) return byScore;
+        case 1:
+          final byDelay = delays[a]!.compareTo(delays[b]!);
+          if (byDelay != 0) return byDelay;
       }
       return order[a]!.compareTo(order[b]!);
     });
   }
 
-  /// «По пингу»: the lowest ping first, then unchecked, then n/a.
+  /// «Умный»: three groups; group 0 by the network's history (notes п. 18:
+  /// the score of several last checks), else this check.
+  List<String> get sorted => _grouped(rank);
+
+  /// «По пингу»: the lowest ping first (a speed-limited node too: it
+  /// answered), then unchecked, then n/a.
   List<String> get byPing {
-    int part(String name) => switch (tone(name)) {
-      FreedoomServerTone.na => 2,
-      FreedoomServerTone.unknown => 1,
-      _ => 0,
-    };
+    int part(String name) {
+      if (!delays.containsKey(name)) return 1;
+      return delays[name] == null ? 2 : 0;
+    }
+
     final order = _panelOrder;
     return [...names]..sort((a, b) {
       final byPart = part(a).compareTo(part(b));
@@ -220,28 +240,12 @@ class FreedoomServersState {
     });
   }
 
-  /// «Автовыбор»: by the score of the last check, the best on top, then
-  /// unchecked, then n/a (owner, 21.12.2026); the node in use stays at its
+  /// «Автовыбор»: three groups as «Умный» — group 0 by the network's
+  /// history (owner, 24.12.2026, variant B: only the order; the node to use
+  /// is still chosen by the last check); the node in use stays at its
   /// place, marked.
-  List<String> get byScore {
-    double score(String name) => scores[name] ?? quality(name).score(settings);
-    int part(String name) {
-      if (limitedByHistory(name)) return 2;
-      if (!delays.containsKey(name)) return 1;
-      return score(name) > 0 ? 0 : 2;
-    }
-
-    final order = _panelOrder;
-    return [...names]..sort((a, b) {
-      final byPart = part(a).compareTo(part(b));
-      if (byPart != 0) return byPart;
-      if (part(a) == 0) {
-        final byScore = score(b).compareTo(score(a));
-        if (byScore != 0) return byScore;
-      }
-      return order[a]!.compareTo(order[b]!);
-    });
-  }
+  List<String> get byScore =>
+      _grouped((name) => records[name]?.score ?? scores[name] ?? rank(name));
 
   /// The list as shown. «Автовыбор»: [byScore]. «Ручной выбор»: by
   /// [sort]. Re-sorted as results arrive.
@@ -643,10 +647,21 @@ class FreedoomServersPage extends StatelessWidget {
 
         return FreedoomServersView(
           state: state,
-          onPing: controller.ping,
-          onPingAndSpeed: controller.pingAndSpeed,
-          onAutomatic: (value) =>
+          // The phone must not cut the App's network (notes п. 37).
+          onPing: () {
+            unawaited(freedoomAskBackground(context));
+            unawaited(controller.ping());
+          },
+          onPingAndSpeed: () {
+            unawaited(freedoomAskBackground(context));
+            unawaited(controller.pingAndSpeed());
+          },
+          onAutomatic: (value) {
+            if (value) unawaited(freedoomAskBackground(context));
+            unawaited(
               toast(controller.setAutomatic(value), l.fvServersApplied),
+            );
+          },
           onSort: controller.setSort,
           onPingMethod: controller.setPingMethod,
           onSelect: (node) =>
@@ -894,12 +909,24 @@ class FreedoomServersView extends StatelessWidget {
     if (grade == FreedoomNodeGrade.unknown) {
       return [if (state.pinging) l.fvServersPingWait];
     }
+    if (grade == FreedoomNodeGrade.limited) {
+      // It answered the ping, its speed failed (owner, 24.12.2026, notes
+      // п. 37): «Ограничен по скорости», with the kind of cut when known.
+      final download = quality.download!;
+      return [
+        l.fvLimitedBySpeed,
+        if (download.cutOff || download.stalled)
+          l.fvServersCutOff
+        else if (download.drop)
+          l.fvServersDrop,
+      ];
+    }
     final parts = <String>[
       switch (grade) {
         FreedoomNodeGrade.fast => l.fvGradeFast,
         FreedoomNodeGrade.medium => l.fvGradeMedium,
         FreedoomNodeGrade.slow => l.fvGradeSlow,
-        FreedoomNodeGrade.limited => l.fvGradeLimited,
+        FreedoomNodeGrade.limited => l.fvLimitedBySpeed,
         FreedoomNodeGrade.unavailable => l.fvGradeUnavailable,
         FreedoomNodeGrade.unknown => '',
       },
