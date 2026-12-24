@@ -93,12 +93,13 @@ class _Harness {
     check = FreedoomServersCheckService(
       nodes: nodes,
       history: history,
-      listenLifecycle: false,
       guard: _Guard(),
       ownVpnRunning: () => true,
       pingMethod: () async => FreedoomPingMethod.classic,
       autoPingMethod: FreedoomPingMethod.classic,
       store: saved,
+      network: () async => networkKey,
+      now: () => now,
     );
     service = FreedoomAutoSwitchService(
       nodes: nodes,
@@ -111,6 +112,7 @@ class _Harness {
       network: () async => (kind: 'wifi', key: networkKey),
       now: () => now,
       store: saved,
+      networkSettle: Duration.zero,
     )..start();
   }
 
@@ -233,17 +235,14 @@ void main() {
     expect(h.service.active.value, 'B');
   });
 
-  test('diagnostics move a connected VPN to the best of the first nodes, '
-      'then compare once', () async {
+  test('connecting with nothing saved: a first check, then its best node '
+      '(scheme 2)', () async {
     final h = _Harness();
     addTearDown(h.dispose);
-    await h.connect();
-    h.overrides.clear();
     h.kbps['C'] = 9000;
-    await h.diagnose();
-    // The best of the first answers; the comparison after the check finds
-    // nothing better.
-    expect(h.overrides, ['fv-n2-0']);
+    await h.connect();
+    await h._settle();
+    expect(h.overrides.last, 'fv-n2-0');
     expect(h.service.active.value, 'C');
   });
 
@@ -267,9 +266,9 @@ void main() {
   });
 
   test(
-    'connecting checks only in another network than the last check',
+    'connecting: the fresh results of the network, else a check (scheme 2)',
     () async {
-      final h = _Harness();
+      final h = _Harness(saved: MemoryFreedoomStore());
       addTearDown(h.dispose);
       await h.diagnose();
       await h._settle();
@@ -432,10 +431,28 @@ void main() {
     addTearDown(h.dispose);
     await h.diagnose();
     await h.connect();
+    await h._settle();
     h.probed.clear();
+    // Within 3 minutes of the check on connecting: none (notes п. 41).
     h.network.add((kind: 'mobile', key: 'mobile:x'));
     await h._settle();
     await h._settle();
+    expect(h.probed, isEmpty);
+    // Later: a check.
+    h.now = h.now.add(const Duration(minutes: 4));
+    h.network.add((kind: 'wifi', key: 'office'));
+    await h._settle();
+    await h._settle();
     expect(h.probed, isNotEmpty);
+  });
+
+  test('a change of network pauses the check; the old network back in '
+      'time lets it go on', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.check.pause();
+    expect(h.check.paused, isTrue);
+    h.check.resume();
+    expect(h.check.paused, isFalse);
   });
 }

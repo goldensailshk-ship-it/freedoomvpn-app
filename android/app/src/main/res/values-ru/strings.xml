@@ -42,5 +42,5 @@
     <string name="speed_notification_channel">Скорость в строке состояния</string>
     <string name="check_notification_title">Проверка серверов</string>
     <string name="check_notification_channel">Проверка серверов</string>
-    <string name="check_notification_text">Идёт замер скорости серверов</string>
+    <string name="check_notification_text">Идёт проверка серверов</string>
 </resources>

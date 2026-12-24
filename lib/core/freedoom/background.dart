@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:onexray/core/tools/platform.dart';
@@ -42,32 +42,37 @@ class FreedoomBackgroundClient {
   Future<bool> openPhoneSettings() async =>
       await _call<bool>('openPhoneSettings') ?? false;
 
-  /// The speed service in the foreground while a check of the person runs
-  /// (started while the App is open; the notification «Идёт проверка
-  /// серверов»).
-  Future<bool> speedPrepare() async =>
-      await _call<bool>('speedPrepare') ?? false;
+  /// A check starts: the App keeps working in the background until
+  /// [release] (a foreground service with the notification «Идёт проверка
+  /// серверов»). Android allows starting it while the App is open, or when
+  /// the App is exempt from battery optimization.
+  Future<bool> keepAlive() async => await _call<bool>('speedPrepare') ?? false;
 
-  /// The job ([FreedoomSpeedJob]) is measured after [delay] (at once when
-  /// the App goes to the background or is closed).
-  Future<bool> speedStart(Map<String, Object?> job) async =>
-      await _call<bool>('speedStart', jsonEncode(job)) ?? false;
+  /// The check ended.
+  Future<void> release() => _call<void>('speedStop');
 
-  /// The waiting job starts now.
-  Future<void> speedNow() => _call<void>('speedNow');
-
-  /// Stops the job and the service.
-  Future<void> speedStop() => _call<void>('speedStop');
-
-  /// The progress of the last job: `{id, started, done, current,
-  /// results: [{name, url, result}]}`; `null` when there is none.
-  Future<Map<String, Object?>?> speedRead() async {
-    final raw = await _call<String>('speedRead');
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      return Map<String, Object?>.from(jsonDecode(raw) as Map);
-    } on Object {
-      return null;
-    }
+  /// Android's view of the App's network now (outside the VPN): see
+  /// [links].
+  Future<Map<String, Object?>?> link() async {
+    final raw = await _call<Map<Object?, Object?>>('link');
+    return raw == null ? null : Map<String, Object?>.from(raw);
   }
+
+  /// Android's messages about the App's network: `kind` (mobile, wifi,
+  /// ethernet, other, none), `validated` (internet checked), `roaming`,
+  /// `suspended`, `metered`, `downKbps` / `upKbps` (its estimate of the
+  /// speed), `signal` (dBm, Wi-Fi), `lost`.
+  Stream<Map<String, Object?>> get links {
+    if (!supported) return const Stream.empty();
+    _links ??= StreamController<Map<String, Object?>>.broadcast(
+      onListen: () => _channel.setMethodCallHandler((call) async {
+        if (call.method == 'link' && call.arguments is Map) {
+          _links?.add(Map<String, Object?>.from(call.arguments as Map));
+        }
+      }),
+    );
+    return _links!.stream;
+  }
+
+  static StreamController<Map<String, Object?>>? _links;
 }

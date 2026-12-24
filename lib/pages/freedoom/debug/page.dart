@@ -247,6 +247,9 @@ class FreedoomTestDebugView extends StatelessWidget {
     final rest = Map<String, dynamic>.of(entry)
       ..remove('at')
       ..remove('kind');
+    // A line written for people (Android's network messages, notes п. 41).
+    final text = rest['text'];
+    if (rest.length == 1 && text is String) return '$time $text';
     return '$time ${entry['kind']} ${jsonEncode(rest)}';
   }
 }

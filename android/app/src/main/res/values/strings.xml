@@ -42,5 +42,5 @@
     <string name="speed_notification_channel">Speed in the status bar</string>
     <string name="check_notification_title">Server check</string>
     <string name="check_notification_channel">Server checks</string>
-    <string name="check_notification_text">Measuring the speed of the servers</string>
+    <string name="check_notification_text">Checking the servers</string>
 </resources>

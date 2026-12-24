@@ -1202,5 +1202,7 @@
   "fvBackgroundXiaomiTitle": "Работа в фоне на Xiaomi",
   "fvBackgroundXiaomi": "Чтобы проверка серверов и VPN работали, когда приложение свёрнуто или закрыто, на телефонах Xiaomi, Redmi и POCO нужно вручную:\n1. Включить «Автозапуск».\n2. В «Контроль активности» выбрать «Нет ограничений».",
   "fvBackgroundOpen": "Открыть настройки",
-  "fvBackgroundLater": "Позже"
+  "fvBackgroundLater": "Позже",
+  "fvServersRecon": "Проверяем скорость связи без VPN…",
+  "fvServersWaitingLink": "Связь медленная — скорость серверов измерим, когда она станет лучше"
 }

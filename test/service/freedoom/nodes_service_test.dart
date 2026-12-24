@@ -52,7 +52,7 @@ FreedoomNodesService _service(
 );
 
 void main() {
-  test('step 1: median of samples, batches of five, best per name', () async {
+  test('step 1: median of samples, one node per call, best per name', () async {
     final nodes = [
       for (var i = 0; i < 6; i++) _node('N$i', 'n$i.example.org'),
       _node('N0', 'backup.example.org'),
@@ -81,10 +81,13 @@ void main() {
     expect(await service.names(), ['N0', 'N1', 'N2', 'N3', 'N4', 'N5']);
     expect(await service.choice(), 'N2');
     final delays = await service.quickTest();
-    expect(calls.map((c) => c.$1), [5, 5, 5, 2, 2, 2]);
+    // A sliding window: each node on its own, 3 samples each.
+    expect(calls.map((c) => c.$1).toSet(), {1});
+    expect(calls, hasLength(7 * 3));
     expect(calls.first.$2, FreedoomProbeSettings.defaultPingUrls.first);
     expect(calls.first.$3, 4000);
-    expect(delays['N0'], 105);
+    // The better of the two N0 nodes (the backup answers in 100+ ms).
+    expect(delays['N0'], inInclusiveRange(101, 130));
     expect(delays['N1'], 200);
     expect(delays.containsKey('N3'), isTrue);
     expect(delays['N3'], isNull);
@@ -165,7 +168,8 @@ void main() {
     expect(requests.first.$3, 65536);
   });
 
-  test('step 1 reports batch by batch and stops when cancelled', () async {
+  test('step 1: every result at once, a window of nodes; cancelled stops '
+      'new starts', () async {
     final nodes = [
       for (var i = 0; i < 12; i++) _node('N$i', 'n$i.example.org'),
     ];
@@ -177,13 +181,15 @@ void main() {
       ],
     );
     await service.quickTest(onProgress: (d) => progress.add(d.length));
-    expect(progress, [5, 10, 12]);
+    expect(progress, [for (var i = 1; i <= 12; i++) i]);
     progress.clear();
     final partial = await service.quickTest(
+      window: () => 3,
       onProgress: (d) => progress.add(d.length),
       isCancelled: () => progress.isNotEmpty,
     );
-    expect(partial, hasLength(5));
+    // The first window of 3 finishes; nothing new starts.
+    expect(partial, hasLength(3));
   });
 
   test('the address that answered goes first next time', () async {
@@ -201,7 +207,7 @@ void main() {
     expect(await service.quickTest(), isEmpty);
   });
 
-  test('«Ping Freedoom»: fcore pings the batch, the median per node', () async {
+  test('«Ping Freedoom»: fcore pings each node, the median per node', () async {
     final requests = <Map<String, dynamic>>[];
     final service = _service(
       [_node('A', 'a.example.org'), _node('B', 'b.example.org')],
@@ -226,7 +232,8 @@ void main() {
     expect(delays, {'A': 140, 'B': null});
     expect(requests.first['method'], 'probePing');
     expect(requests.first['payload']['mode'], 'freedoom');
-    expect(requests.first['payload']['items'], hasLength(2));
+    expect(requests.first['payload']['items'], hasLength(1));
+    expect(requests, hasLength(2));
   });
 
   test('TCP: the handshake with the server address, no fcore', () async {

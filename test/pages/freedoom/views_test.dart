@@ -351,11 +351,11 @@ void main() {
     );
   });
 
-  testWidgets('the speed waits after «Пинг»', (tester) async {
-    await tester.pumpWidget(
-      _app(_servers(sample.copyWith(speedPending: true))),
-    );
-    expect(find.textContaining('через 20 секунд'), findsOneWidget);
+  testWidgets('a «разведка» and a slow connection are shown', (tester) async {
+    await tester.pumpWidget(_app(_servers(sample.copyWith(reconning: true))));
+    expect(find.textContaining('скорость связи без VPN'), findsOneWidget);
+    await tester.pumpWidget(_app(_servers(sample.copyWith(waiting: true))));
+    expect(find.textContaining('Связь медленная'), findsOneWidget);
   });
 
   testWidgets('«Ручной выбор»: checks at the top, progress, the node in use', (

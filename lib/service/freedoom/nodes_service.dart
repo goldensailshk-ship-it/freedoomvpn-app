@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
@@ -161,17 +162,22 @@ class FreedoomNodesService {
   ];
 
   /// Step 1: median latency per node name (best of nodes sharing a name);
-  /// `null` = no answer. Batch by batch (5 nodes, all samples), so
-  /// [onProgress] shows results while the check runs; [isCancelled] stops
-  /// between batches. [names]: only these nodes (all when `null`).
-  /// [enough]: stops after the batch that makes it true (the rest is
-  /// checked by a later call with the remaining [names]).
+  /// `null` = no answer. A sliding window (owner, 25.12.2026, notes п. 41):
+  /// [window] nodes at a time (read again before each start, so it can
+  /// shrink), and as soon as one is done the next one starts; [onProgress]
+  /// gets every result at once. [order]: these names first, in this order.
+  /// [gate] is awaited before each start (a paused check). [isCancelled]
+  /// stops starting new nodes. [names]: only these nodes (all when `null`).
+  /// [enough]: no new node starts once it is true.
   Future<Map<String, int?>> quickTest({
     void Function(Map<String, int?> delays)? onProgress,
     bool Function()? isCancelled,
     FreedoomPingMethod method = FreedoomPingMethod.classic,
     Iterable<String>? names,
     bool Function(Map<String, int?> delays)? enough,
+    int Function()? window,
+    List<String>? order,
+    Future<void> Function()? gate,
   }) async {
     final settings = await _settings();
     final wanted = names?.toSet();
@@ -180,49 +186,70 @@ class FreedoomNodesService {
         if (wanted == null || wanted.contains(p.name)) p,
     ];
     if (probes.isEmpty) return {};
+    if (order != null) {
+      final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+      final position = {for (var i = 0; i < probes.length; i++) probes[i]: i};
+      probes.sort((a, b) {
+        final byOrder = (rank[a.name] ?? order.length).compareTo(
+          rank[b.name] ?? order.length,
+        );
+        return byOrder != 0 ? byOrder : position[a]!.compareTo(position[b]!);
+      });
+    }
     final result = <String, int?>{};
     var confirmed = false;
-    for (
-      var start = 0;
-      start < probes.length;
-      start += PingBatchRunner.maxBatchSize
-    ) {
-      if (isCancelled?.call() ?? false) break;
-      final batch = probes
-          .skip(start)
-          .take(PingBatchRunner.maxBatchSize)
-          .toList();
-      var delays = <_Probe, int?>{};
+    var enoughNow = false;
+
+    Future<void> one(_Probe p) async {
+      int? delay;
       for (final url in _urls.order(settings.pingUrls, ping: true)) {
         if (confirmed && url != _urls.ping) continue;
-        final samples = await _sample(batch, url, settings, method);
-        _onTraffic(batch.length * settings.pingSamples * stepOneBytesPerSample);
-        delays = {for (final p in batch) p: medianDelay(samples[p]!)};
+        final samples = await _sample([p], url, settings, method);
+        _onTraffic(settings.pingSamples * stepOneBytesPerSample);
+        delay = medianDelay(samples[p]!);
         // TCP needs no address: one pass.
         if (method == FreedoomPingMethod.tcp) break;
         // An address that answers through no node is the address's fault:
         // the next one is tried. Once one answered in this check, silence
-        // is the nodes' fault.
-        if (delays.values.any((delay) => delay != null)) {
+        // is the node's fault.
+        if (delay != null) {
           confirmed = true;
           _urls.ping = url;
           break;
         }
         if (confirmed) break;
       }
-      for (final p in batch) {
-        final delay = delays[p];
-        final previous = result[p.name];
-        if (!result.containsKey(p.name) ||
-            (delay != null && (previous == null || delay < previous))) {
-          result[p.name] = delay;
-        }
+      final previous = result[p.name];
+      if (!result.containsKey(p.name) ||
+          (delay != null && (previous == null || delay < previous))) {
+        result[p.name] = delay;
       }
       onProgress?.call(Map.unmodifiable(result));
-      if (enough?.call(result) ?? false) break;
+      if (enough?.call(result) ?? false) enoughNow = true;
+    }
+
+    final running = <Future<void>>{};
+    var next = 0;
+    bool stopped() => enoughNow || (isCancelled?.call() ?? false);
+    while (true) {
+      while (!stopped() &&
+          next < probes.length &&
+          running.length < math.max(1, window?.call() ?? defaultWindow)) {
+        if (gate != null) await gate();
+        if (stopped()) break;
+        final probe = probes[next++];
+        late final Future<void> task;
+        task = one(probe).whenComplete(() => running.remove(task));
+        running.add(task);
+      }
+      if (running.isEmpty) break;
+      await Future.any(running);
     }
     return result;
   }
+
+  /// Nodes pinged at a time when the speed of the connection is not known.
+  static const defaultWindow = 5;
 
   /// [FreedoomProbeSettings.pingSamples] delays per probe of [batch].
   Future<Map<_Probe, List<int?>>> _sample(

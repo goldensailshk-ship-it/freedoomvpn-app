@@ -49,7 +49,8 @@ class FreedoomServersState {
     this.loaded = false,
     this.measuring = false,
     this.pinging = false,
-    this.speedPending = false,
+    this.waiting = false,
+    this.reconning = false,
     this.speedNode,
     this.checkKind,
     this.active,
@@ -113,8 +114,11 @@ class FreedoomServersState {
   /// Step 1 runs: rows without a delay yet show «пинг…».
   final bool pinging;
 
-  /// «Пинг» is done, the speed waits (20 s or the App in background).
-  final bool speedPending;
+  /// The connection is slow: the speed waits for it (notes п. 41).
+  final bool waiting;
+
+  /// A «разведка» (the connection without the VPN) runs.
+  final bool reconning;
 
   /// The node whose speed is measured now.
   final String? speedNode;
@@ -284,7 +288,8 @@ class FreedoomServersState {
     bool? loaded,
     bool? measuring,
     bool? pinging,
-    bool? speedPending,
+    bool? waiting,
+    bool? reconning,
     String? Function()? speedNode,
     FreedoomCheckKind? Function()? checkKind,
     String? Function()? active,
@@ -311,7 +316,8 @@ class FreedoomServersState {
     loaded: loaded ?? this.loaded,
     measuring: measuring ?? this.measuring,
     pinging: pinging ?? this.pinging,
-    speedPending: speedPending ?? this.speedPending,
+    waiting: waiting ?? this.waiting,
+    reconning: reconning ?? this.reconning,
     speedNode: speedNode == null ? this.speedNode : speedNode(),
     checkKind: checkKind == null ? this.checkKind : checkKind(),
     active: active == null ? this.active : active(),
@@ -403,7 +409,8 @@ class FreedoomServersController extends PageCubit<FreedoomServersState> {
         speeds: check.speeds,
         measuring: check.measuring,
         pinging: check.pinging,
-        speedPending: check.speedPending,
+        waiting: check.waiting,
+        reconning: check.reconning,
         speedNode: () => check.speedNode,
         checkKind: () => check.kind,
         scores: _check.scores(),
@@ -1094,8 +1101,10 @@ class _Checks extends StatelessWidget {
       ? l.fvServersPinging(state.delays.length, state.names.toSet().length)
       : state.speedNode != null
       ? l.fvServersMeasuring(state.speedNode!)
-      : state.speedPending
-      ? l.fvServersSpeedSoon
+      : state.reconning
+      ? l.fvServersRecon
+      : state.waiting
+      ? l.fvServersWaitingLink
       : null;
 
   @override

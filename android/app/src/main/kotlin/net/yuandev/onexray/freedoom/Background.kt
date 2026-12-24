@@ -4,8 +4,13 @@ import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import com.elvishew.xlog.XLog
@@ -20,12 +25,28 @@ import java.io.File
  * - Xiaomi / Redmi / POCO: «Автозапуск» and «Контроль активности» can be
  *   set by hand only — the App opens the phone's screen for them;
  * - the speed step of «Пинг» in [FreedoomSpeedService], which goes on when
- *   the App is minimized or closed.
+ *   the App is minimized or closed;
+ * - Android's messages about the App's network (it is outside the VPN, so
+ *   this is the physical one): its estimate of the speed, «internet
+ *   checked», roaming, suspended, lost — sent to the App as `link` (notes
+ *   п. 41: «стало лучше / хуже» for the «разведка»).
  */
 class FreedoomBackground(private val context: Context, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, CHANNEL)
+    private val main = Handler(Looper.getMainLooper())
+    private val connectivity =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+
+    private val linkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
+            send(describe(caps))
+
+        override fun onLost(network: Network) =
+            send(mapOf("kind" to "none", "lost" to true))
+    }
 
     init {
+        runCatching { connectivity.registerDefaultNetworkCallback(linkCallback) }
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -36,18 +57,16 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
                     "speedPrepare" -> result.success(
                         FreedoomSpeedService.prepare(context),
                     )
-                    "speedStart" -> result.success(
-                        FreedoomSpeedService.start(context, call.arguments as String),
-                    )
-                    "speedNow" -> {
-                        FreedoomSpeedService.now(context)
-                        result.success(null)
-                    }
                     "speedStop" -> {
                         FreedoomSpeedService.stop(context)
                         result.success(null)
                     }
-                    "speedRead" -> result.success(FreedoomSpeedService.read(context))
+                    "link" -> result.success(
+                        connectivity.activeNetwork
+                            ?.let { connectivity.getNetworkCapabilities(it) }
+                            ?.let { describe(it) }
+                            ?: mapOf("kind" to "none", "lost" to true),
+                    )
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -58,8 +77,39 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
     }
 
     fun dispose() {
+        runCatching { connectivity.unregisterNetworkCallback(linkCallback) }
         channel.setMethodCallHandler(null)
     }
+
+    private fun send(link: Map<String, Any?>) {
+        main.post { runCatching { channel.invokeMethod("link", link) } }
+    }
+
+    private fun describe(caps: NetworkCapabilities): Map<String, Any?> = mapOf(
+        "kind" to when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        },
+        "validated" to caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+        "roaming" to !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING),
+        "suspended" to (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+            ),
+        "metered" to !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+        "downKbps" to caps.linkDownstreamBandwidthKbps,
+        "upKbps" to caps.linkUpstreamBandwidthKbps,
+        "signal" to (
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                caps.signalStrength.takeIf { it != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED }
+            } else {
+                null
+            }
+            ),
+        "lost" to false,
+    )
 
     @SuppressLint("BatteryLife")
     private fun askUnrestricted(): Boolean {

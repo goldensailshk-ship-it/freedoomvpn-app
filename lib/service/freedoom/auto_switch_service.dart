@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
+import 'package:onexray/service/freedoom/link_service.dart';
 import 'package:onexray/service/freedoom/network_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/servers_check_service.dart';
@@ -16,22 +16,26 @@ import 'package:onexray/service/freedoom/store.dart';
 import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/test_log.dart';
 
-/// «Автовыбор» while the VPN runs (owner, 21–22.12.2026, notes п. 21–36).
+/// «Автовыбор» while the VPN runs (owner, 21–25.12.2026, notes п. 21–41).
 ///
-/// - While the diagnostics ([FreedoomServersCheckService.autoCheck]) run,
-///   nothing is switched; a VPN connected meanwhile takes the best of the
-///   nodes measured so far. When they are complete, the node in use is
-///   compared with the best one once: after a first check (any press of
-///   «Автовыбор», connecting in another network than the last check's, a
-///   change of network while connected) the best one is used whatever the
-///   gain; after the others a node better by [gain] (score) takes over.
-/// - Diagnostics run on those events only (no timer, none when the App
-///   opens), and again after [retryEmpty] when one found no node with a
-///   measured speed (then the node with the lowest ping is used meanwhile).
+/// - While a check ([FreedoomServersCheckService.autoCheck]) runs, nothing
+///   is switched; a VPN connected meanwhile takes the best of the nodes
+///   measured so far. When the check decides, the node in use is compared
+///   with the best one: after a first check the best one is used whatever
+///   the gain; otherwise a node better by [gain] (score) takes over.
+/// - Checks: any press of «Автовыбор»; the VPN connected and a change of
+///   network go by scheme 2 ([FreedoomServersCheckService.networkCheck]:
+///   the network's saved results, or a whole check). A change of network
+///   pauses a running check; the new network counts after [networkSettle]
+///   (the old one back: the check goes on); after a whole check for a
+///   change of network the next one waits [networkGap].
 /// - The traffic of the node in use looks bad ([checkNow], from
-///   [FreedoomNodeWatchService], at most every 2 minutes): its speed is
-///   measured; at [dropRatio] of the speed it had when chosen or less, it
-///   keeps that lower score, and a node better by [gain] takes over.
+///   [FreedoomNodeWatchService], at most every 2 minutes) — scheme 3: the
+///   connection first (Android's «стало хуже», a «разведка»); while it is
+///   below [dropKeep] of the node's speed when chosen, the node is not
+///   blamed and the connection is waited for; then the node is measured,
+///   the result counts as a normal one, and at [dropRatio] or less a node
+///   better by [gain] takes over.
 /// - A node tapped in the list is used as if chosen here ([useNode]); for
 ///   [tapGuard] a traffic drop does not move away from it.
 ///
@@ -51,6 +55,8 @@ class FreedoomAutoSwitchService {
     Future<({String kind, String key})> Function()? network,
     DateTime Function()? now,
     this._store,
+    this._link,
+    this.networkSettle = const Duration(seconds: 30),
   }) : _nodes = nodes ?? FreedoomNodesService.new,
        _checkService = check,
        _core = core ?? FreedoomCoreClient(),
@@ -61,7 +67,11 @@ class FreedoomAutoSwitchService {
 
   static final instance = FreedoomAutoSwitchService(
     store: FreedoomServices.instance.store,
+    link: FreedoomLinkService.instance,
   );
+
+  /// Android's «стало хуже» (scheme 3); `null` in tests.
+  final FreedoomLinkService? _link;
 
   /// On the phone (owner, 24.12.2026, notes п. 39): the node in use for the
   /// VPN session that runs and the network of the last check, so that
@@ -75,8 +85,21 @@ class FreedoomAutoSwitchService {
   /// (owner, 22.12.2026).
   static const tapGuard = Duration(minutes: 2);
 
-  /// Diagnostics again after one that measured no speed.
-  static const retryEmpty = Duration(minutes: 2);
+  /// A new network counts when it holds this long (notes п. 41).
+  final Duration networkSettle;
+
+  /// After a whole check for a change of network, the next one waits.
+  static const networkGap = Duration(minutes: 3);
+
+  /// Scheme 3: the connection must be at least this share of the node's
+  /// speed when chosen before the node is measured.
+  static const dropKeep = 0.8;
+
+  /// Scheme 3: Android's «стало хуже» this recent blames the connection.
+  static const worseWindow = Duration(seconds: 30);
+
+  /// Scheme 3: waiting for the connection, a «разведка» this often.
+  static const dropWait = Duration(minutes: 2);
 
   /// The node in use is asked again until the VPN answers.
   static const askAgain = Duration(seconds: 30);
@@ -112,8 +135,15 @@ class FreedoomAutoSwitchService {
 
   ValueListenable<ConnectionView>? _listening;
   final List<StreamSubscription<Object?>> _subscriptions = [];
-  Timer? _next;
   Timer? _ask;
+
+  /// A change of network waits [networkSettle]; the network before it.
+  Timer? _settle;
+  String? _pausedFrom;
+  DateTime? _networkSince;
+
+  /// When the last whole check for a change of network started.
+  DateTime? _fullAt;
 
   /// The network now and the one of the last complete diagnostics (a Wi-Fi
   /// or a mobile operator, [FreedoomNetworkService] keys).
@@ -207,7 +237,7 @@ class FreedoomAutoSwitchService {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
-    _next?.cancel();
+    _settle?.cancel();
     _ask?.cancel();
   }
 
@@ -225,7 +255,6 @@ class FreedoomAutoSwitchService {
     final now = _isConnected;
     if (now == connected.value) return;
     connected.value = now;
-    _next?.cancel();
     _ask?.cancel();
     if (!now) {
       active.value = null;
@@ -253,6 +282,8 @@ class FreedoomAutoSwitchService {
     // «Автовыбор»: the node it would choose (or the one a restart into its
     // group was for).
     final target = same ? saved.node : _moving ?? _check.predicted.value;
+    // A node tapped with the VPN off: the person chose it.
+    final tapped = !same && _moving == null && _check.preferred != null;
     _moving = null;
     _check.prefer(null);
     if (same) {
@@ -263,17 +294,24 @@ class FreedoomAutoSwitchService {
     } else {
       await readActive();
     }
-    // A check only in another network than the last one's (owner,
-    // 22.12.2026): the same network gives the same results.
+    // The App restarted in the same session and network: its results are
+    // back, no check.
     final network = await _currentNetwork();
-    final stale = !_check.hasResults || network != _checkedNetwork;
-    if (_check.running == FreedoomCheckKind.auto || stale) {
-      _log('auto_connect_check', {
-        'network': network,
-        'checked': _checkedNetwork,
-      });
-      unawaited(_check.autoCheck(first: true));
+    if (tapped) {
+      _guardedUntil = _now().add(tapGuard);
+      return;
     }
+    if (same && _check.hasResults && network == _checkedNetwork) return;
+    if (_check.running == FreedoomCheckKind.auto || network == null) return;
+    // Scheme 2 (owner, 25.12.2026): the network's saved results, or a
+    // whole first check.
+    _log('auto_connect_check', {'network': network});
+    await _networkCheck(network);
+  }
+
+  Future<void> _networkCheck(String network) async {
+    final how = await _check.networkCheck(network, inUse: active.value);
+    if (how == FreedoomNetworkCheck.full) _fullAt = _now();
   }
 
   Future<String?> _currentNetwork() async {
@@ -284,32 +322,74 @@ class FreedoomAutoSwitchService {
     }
   }
 
-  void _schedule(Duration after) {
-    _next?.cancel();
-    if (!_isConnected) return;
-    _next = Timer(after, () => unawaited(_recheck()));
-  }
-
-  Future<void> _recheck() async {
-    if (!_isConnected || await _nodes().choice() != null) return;
-    await _check.autoCheck();
-  }
-
-  /// Another network (Wi-Fi ↔ mobile, or another Wi-Fi): a first check
-  /// while connected; with the VPN off, connecting checks (owner,
-  /// 22.12.2026).
+  /// Another network (Wi-Fi ↔ mobile, another Wi-Fi, none): a running
+  /// check pauses; the new network counts after [networkSettle] (owner,
+  /// 25.12.2026). With the VPN off, connecting decides.
   Future<void> _onNetwork(String key) async {
     final previous = _networkNow;
     _networkNow = key;
     if (previous == null || previous == key) return;
-    // Scores of nodes in use belong to the old network.
-    _check.clearOverrides();
-    if (!_isConnected || await _nodes().choice() != null) return;
+    _networkSince = _now();
+    if (_pausedFrom == key) {
+      // The old network is back in time: the check goes on.
+      _settle?.cancel();
+      _pausedFrom = null;
+      _check.resume();
+      _log('auto_network', {'back': key});
+      return;
+    }
+    if (_check.running != null) {
+      _pausedFrom ??= previous;
+      _check.pause();
+    }
     _log('auto_network', {'from': previous, 'to': key});
-    await _check.autoCheck(first: true);
+    _settle?.cancel();
+    _settle = Timer(networkSettle, () => unawaited(_settled(key)));
   }
 
-  /// The diagnostics are complete: one comparison, then the next one later.
+  Future<void> _settled(String key) async {
+    if (_networkNow != key) return;
+    if (_pausedFrom != null) {
+      _pausedFrom = null;
+      _check.stop();
+    }
+    if (key == 'none' || !_isConnected || await _nodes().choice() != null) {
+      return;
+    }
+    // At most one whole check for a change of network per [networkGap].
+    final full = _fullAt;
+    if (full != null) {
+      final wait = networkGap - _now().difference(full);
+      if (wait > Duration.zero) {
+        final how = await _check.networkCheck(
+          key,
+          inUse: active.value,
+          allowFull: false,
+        );
+        if (how == FreedoomNetworkCheck.deferred) {
+          _settle = Timer(wait, () => unawaited(_afterGap()));
+        }
+        return;
+      }
+    }
+    await _networkCheck(key);
+  }
+
+  /// The gap is over: the network now, once it has held [networkSettle].
+  Future<void> _afterGap() async {
+    final key = _networkNow;
+    final since = _networkSince;
+    if (key == null) return;
+    final held = since == null ? networkSettle : _now().difference(since);
+    if (held < networkSettle) {
+      _settle = Timer(networkSettle - held, () => unawaited(_afterGap()));
+      return;
+    }
+    _fullAt = null;
+    await _settled(key);
+  }
+
+  /// The check decided: one comparison.
   Future<void> _onDone(bool first) async {
     final network = _checkedNetwork = await _currentNetwork();
     final store = _store;
@@ -317,29 +397,13 @@ class FreedoomAutoSwitchService {
       unawaited(store.write(networkKey, network).catchError((Object _) {}));
     }
     if (!_isConnected || await _nodes().choice() != null) return;
-    final value = _check.state.value;
-    final measured = [
-      for (final entry in value.speeds.entries)
-        if (entry.value.works && _check.inMode(entry.key)) entry.key,
-    ];
-    if (measured.isEmpty) {
-      // No speed anywhere: the lowest ping meanwhile, and soon again.
-      final answered = [
-        for (final entry in value.delays.entries)
-          if (entry.value != null && _check.inMode(entry.key)) entry,
-      ]..sort((a, b) => a.value!.compareTo(b.value!));
-      if (answered.isNotEmpty && answered.first.key != active.value) {
-        await _switchTo(answered.first.key, reason: 'lowest_ping');
-      }
-      _schedule(retryEmpty);
-      return;
-    }
     await _compare(first: first);
   }
 
   /// One comparison of the node in use with the best one.
   Future<void> _compare({required bool first}) async {
-    final best = _check.best();
+    // No node with a working speed: the lowest ping.
+    final best = _check.best() ?? _check.lowestPing();
     final current = active.value;
     _log('auto_compare', {
       'first': first,
@@ -382,10 +446,32 @@ class FreedoomAutoSwitchService {
     if (await nodes.choice() != null) return;
     final current = active.value;
     if (current == null) return;
+    final base = _baseKbps;
+    // Scheme 3 (owner, 25.12.2026): the connection first.
+    bool good(int? kbps) =>
+        !_check.reconAvailable ||
+        (kbps != null && (base == null || kbps >= base * dropKeep));
+    bool cancelled() =>
+        !_isConnected || active.value != current || _check.running != null;
+    int? recon;
+    var wait = _link?.worseWithin(worseWindow) ?? false;
+    if (!wait) {
+      recon = await _check.reconNow(stage: 'спад');
+      wait = !good(recon);
+    }
+    if (wait) {
+      _log('auto_drop_link', {'node': current, 'recon': recon, 'base': base});
+      recon = await _check.waitLink(
+        every: dropWait,
+        ok: good,
+        cancelled: cancelled,
+        stage: 'спад',
+      );
+      if (recon == null || cancelled()) return;
+    }
     final speeds = await nodes.speedTest(names: [current]);
     final result = speeds[current];
-    if (result == null) return;
-    final base = _baseKbps;
+    if (result == null || cancelled()) return;
     final dropped =
         !result.works ||
         (base != null && base > 0 && result.kbps <= base * dropRatio);
@@ -393,19 +479,12 @@ class FreedoomAutoSwitchService {
       'node': current,
       'kbps': result.kbps,
       'base': base,
+      'recon': recon,
       'dropped': dropped,
     });
+    // A normal result of the node (owner, 24.12.2026, notes п. 40).
+    await _check.record(current, result);
     if (!dropped) return;
-    // The node keeps the score it got while in use (owner, 21.12.2026).
-    final settings = await nodes.settings();
-    _check.setOverride(
-      current,
-      FreedoomNodeQuality(
-        measured: true,
-        delayMs: _check.state.value.delays[current],
-        download: result,
-      ).score(settings),
-    );
     final best = _check.best();
     if (best != null && best != current && _better(best, current)) {
       await _switchTo(best, reason: 'drop');

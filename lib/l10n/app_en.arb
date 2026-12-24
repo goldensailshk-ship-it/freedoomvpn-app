@@ -3297,5 +3297,7 @@
   "fvBackgroundXiaomiTitle": "Background work on Xiaomi",
   "fvBackgroundXiaomi": "For server checks and the VPN to work when the App is minimized or closed, Xiaomi, Redmi and POCO phones need by hand:\n1. Turn on «Autostart».\n2. In «Battery saver» choose «No restrictions».",
   "fvBackgroundOpen": "Open settings",
-  "fvBackgroundLater": "Later"
+  "fvBackgroundLater": "Later",
+  "fvServersRecon": "Checking the connection speed without the VPN…",
+  "fvServersWaitingLink": "The connection is slow — the server speed will be measured when it gets better"
 }
