@@ -286,7 +286,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: "27"
           check-latest: true
 
