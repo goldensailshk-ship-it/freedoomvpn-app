@@ -14,7 +14,9 @@ class FreedoomNodeRecord {
 
   factory FreedoomNodeRecord.fromJson(Map<String, dynamic> json) =>
       FreedoomNodeRecord(
-        score: (json['score'] as num?)?.toDouble(),
+        // `s2`: the score by page time (notes п. 43); the older 0–1 scores
+        // are on another scale and start afresh.
+        score: (json['s2'] as num?)?.toDouble(),
         limited: json['limited'] == true,
         retryIndex: (json['retry'] as num?)?.toInt() ?? 0,
         nextRetryAt: _time(json['next']),
@@ -32,7 +34,7 @@ class FreedoomNodeRecord {
   final DateTime? checkedAt;
 
   Map<String, dynamic> toJson() => {
-    'score': ?score,
+    's2': ?score,
     if (limited) 'limited': true,
     if (retryIndex != 0) 'retry': retryIndex,
     'next': ?nextRetryAt?.millisecondsSinceEpoch,
@@ -137,8 +139,14 @@ class FreedoomNodeHistory {
       final quality = entry.value;
       if (!quality.measured) continue;
       final old = nodes[entry.key];
-      final fresh = quality.score(settings);
-      final score = old?.score == null
+      // Answered the ping, speed not measured: the score stays (it is by
+      // the page time, notes п. 43). No answer: a zero.
+      final fresh = quality.delayMs != null && quality.download == null
+          ? null
+          : quality.score(settings);
+      final score = fresh == null
+          ? old?.score
+          : old?.score == null
           ? fresh
           : old!.score! * (1 - settings.historyWeight) +
                 fresh * settings.historyWeight;

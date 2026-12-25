@@ -344,8 +344,9 @@ class FreedoomServersCheckService {
     return best(value);
   }
 
-  /// The node of the current mode with the best score; among equal scores
-  /// the lower ping. [among]: only these.
+  /// The node of the current mode with the best score (the shortest page
+  /// time); among equal scores the lower ping; with no working speed, the
+  /// lowest ping of the nodes without a speed probe. [among]: only these.
   String? best([FreedoomServersCheckState? value, Iterable<String>? among]) {
     value ??= state.value;
     final only = among?.toSet();
@@ -370,7 +371,17 @@ class FreedoomServersCheckService {
         bestDelay = delay;
       }
     }
-    return best;
+    if (best != null) return best;
+    // No node with a working speed: the lowest ping (notes п. 43).
+    String? lowest;
+    for (final entry in value.delays.entries) {
+      final delay = entry.value;
+      if (delay == null || !inMode(entry.key)) continue;
+      if (only != null && !only.contains(entry.key)) continue;
+      if (value.speeds[entry.key] != null) continue;
+      if (lowest == null || delay < value.delays[lowest]!) lowest = entry.key;
+    }
+    return lowest;
   }
 
   /// «Пинг»: stops another app's VPN first. Pressed again while its check

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 
@@ -43,21 +41,32 @@ class FreedoomNodeQuality {
     return FreedoomNodeGrade.slow;
   }
 
-  /// Score 0–1: weighted speed, latency and stability, each scaled to 0–1.
-  /// Unavailable and limited nodes score 0; without a download the speed
-  /// part is estimated from latency.
-  double score(FreedoomProbeSettings s) {
-    final delay = delayMs;
-    if (!measured || delay == null) return 0;
+  /// The bytes of the typical page in [seconds].
+  static const pageBytes = 1000000;
+
+  /// How long a typical page takes through the node (owner, 25.12.2026,
+  /// notes п. 43): the time to the first byte of the speed probe (the real
+  /// exchanges through the node: connection, encryption, request) plus
+  /// [pageBytes] at its speed. No ceiling: any difference in speed or in
+  /// ping counts. `null` without a working speed probe.
+  double? seconds() {
     final probe = download;
-    if (probe != null && !probe.works) return 0;
-    double clamp(double v) => math.min(1, math.max(0, v));
-    final ping = clamp(1 - delay / (2 * s.slowPingMs));
-    final speed = probe == null ? ping : clamp(probe.kbps / (2 * s.fastKbps));
-    const stability = 1.0;
-    return s.speedWeight * speed +
-        s.pingWeight * ping +
-        s.stabilityWeight * stability;
+    final delay = delayMs;
+    if (!measured || delay == null || probe == null || !probe.works) {
+      return null;
+    }
+    if (probe.kbps <= 0) return null;
+    final firstByte = probe.firstByteMs > 0 ? probe.firstByteMs : delay;
+    return firstByte / 1000 + pageBytes * 8 / 1000 / probe.kbps;
+  }
+
+  /// Score: 1 / [seconds] — higher is better, 25 % higher = a page 20 %
+  /// faster. 0 without a working speed probe: nodes known by ping only are
+  /// compared by ping among themselves, and a speed-limited node is the
+  /// worst.
+  double score(FreedoomProbeSettings s) {
+    final time = seconds();
+    return time == null || time <= 0 ? 0 : 1 / time;
   }
 }
 
