@@ -59,6 +59,7 @@ class _Harness {
     this.russianC = false,
     this.saved,
     bool connected = false,
+    int extra = 0,
   }) {
     if (connected) {
       connection.value = const ConnectionView(phase: ConnectionPhase.connected);
@@ -69,6 +70,7 @@ class _Harness {
         _node('A'),
         _node('B'),
         _node('C', direct: groups, group: russianC ? 'RU' : null),
+        for (var i = 0; i < extra; i++) _node(String.fromCharCode(68 + i)),
       ],
       settings: () async => const FreedoomProbeSettings(),
       store: store,
@@ -244,6 +246,20 @@ void main() {
     await h._settle();
     expect(h.overrides.last, 'fv-n2-0');
     expect(h.service.active.value, 'C');
+  });
+
+  test('connected before any result: the best of the first 5 pinged nodes '
+      'at once, then the check decides (notes п. 42)', () async {
+    final h = _Harness(extra: 3);
+    addTearDown(h.dispose);
+    h.delays['B.example.org'] = 40;
+    h.kbps['D'] = 20000;
+    await h.connect();
+    await h._settle();
+    await h._settle();
+    // B by ping as soon as 5 answered; D after the check.
+    expect(h.overrides, ['fv-n1-0', 'fv-n3-0']);
+    expect(h.service.active.value, 'D');
   });
 
   test('a node better by 25 % takes over, each time (no hold)', () async {

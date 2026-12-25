@@ -161,10 +161,34 @@ class FreedoomAutoSwitchService {
   int? _baseKbps;
   Future<void>? _dropCheck;
 
+  /// Connected with no node assigned yet (notes п. 42).
+  bool _unassigned = false;
+
+  /// Pinged nodes that let a VPN connected without a node get one.
+  static const firstNodes = 5;
+
+  void _onCheck() {
+    if (!_unassigned || !_isConnected) return;
+    final delays = _check.state.value.delays;
+    final answered = [
+      for (final entry in delays.entries)
+        if (entry.value != null && _check.inMode(entry.key)) entry.key,
+    ];
+    if (answered.length < firstNodes) return;
+    _unassigned = false;
+    final best = _check.best(null, answered) ?? _check.lowestPing();
+    if (best == null) return;
+    unawaited(() async {
+      if (await _nodes().choice() != null || !_isConnected) return;
+      await _switchTo(best, reason: 'first_five');
+    }());
+  }
+
   void start() {
     if (_listening != null || !_core.supported) return;
     final connection = _connection ?? ConnectionCoordinator.instance.state;
     _listening = connection;
+    _check.state.addListener(_onCheck);
     _subscriptions
       ..add(_check.autoDone.listen((first) => unawaited(_onDone(first))))
       ..add(
@@ -231,6 +255,7 @@ class FreedoomAutoSwitchService {
   }
 
   void stop() {
+    _check.state.removeListener(_onCheck);
     _listening?.removeListener(_onConnection);
     _listening = null;
     for (final subscription in _subscriptions) {
@@ -257,6 +282,7 @@ class FreedoomAutoSwitchService {
     connected.value = now;
     _ask?.cancel();
     if (!now) {
+      _unassigned = false;
       active.value = null;
       return;
     }
@@ -292,7 +318,11 @@ class FreedoomAutoSwitchService {
     } else if (target != null) {
       await _switchTo(target, reason: 'connect');
     } else {
+      // Connected before the check had results: the best of the first
+      // [firstNodes] pinged nodes is assigned once (notes п. 42).
+      _unassigned = true;
       await readActive();
+      _onCheck();
     }
     // The App restarted in the same session and network: its results are
     // back, no check.
@@ -494,6 +524,7 @@ class FreedoomAutoSwitchService {
   /// Moves the VPN to [node]: within the running group through the private
   /// Xray API, else into its group with a short restart.
   Future<void> _switchTo(String node, {required String reason}) async {
+    _unassigned = false;
     final nodes = _nodes();
     final socket = await _socket();
     final groups = FreedoomRouteGroups.build(await nodes.xray());
