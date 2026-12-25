@@ -510,8 +510,14 @@ in the code for upstream merges but are switched off:
 
 User-visible "OneXray" in every ARB locale reads "FreedoomVPN" (keys are
 unchanged), as do the notification channel, tray tooltip and download
-User-Agent. Internal names (Windows/Linux core binaries, shortcut and MSIX
-identity) change with the Windows phase. The About screen
+User-Agent, the Android task title (`MaterialApp.title`, the recent apps
+list), share titles and error texts, the backup file
+(`FreedoomVPN-backup.json`), the TUN name (`FreedoomVPNTun`), desktop window
+titles, the startup shortcut and the Windows installer's display name; the
+update, release and issue links point at this repository. Internal names stay:
+the Android package `net.yuandev.onexray` (another one would be another app,
+without an update over the installed one), the Dart package, channel and class
+names, the core binaries `OneXrayCore` and `OneXrayProxyHelper`. The About screen
 (`AboutOneXrayPage` route, `FreedoomAboutView`) shows the App and Xray-core
 versions, the website and the support bot (from `GET /app/config`), and the
 open-source notices OneXray's LICENSE-EXCEPTION and GPL-3.0 require:

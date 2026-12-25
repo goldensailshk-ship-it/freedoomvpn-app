@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/constants/preferences.dart';
 import 'package:onexray/core/desktop_startup/model.dart';
 import 'package:onexray/core/pigeon/messages.g.dart';
@@ -276,6 +277,11 @@ void main() {
     testWidgets(
       'settings appearance adapts to labels at $locale / $width / $scale',
       (tester) async {
+        // FreedoomVPN: one dark theme, no theme choice; runs with
+        // --dart-define=FREEDOOM_ONEXRAY_EXTRAS=true (core/freedoom/features.dart).
+        if (!freedoomOneXrayExtras) {
+          return markTestSkipped('hidden OneXray function');
+        }
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 844);
         addTearDown(tester.view.resetDevicePixelRatio);

@@ -5,7 +5,7 @@ AppName={{DISPLAY_NAME}}
 AppVersion={{ APP_VERSION | split: '+' | first }}
 AppPublisher={{PUBLISHER_NAME}}
 AppPublisherURL={{PUBLISHER_URL}}
-AppSupportURL=https://github.com/YuanDevTeam/OneXray/issues
+AppSupportURL=https://github.com/goldensailshk-ship-it/freedoomvpn-app/issues
 AppUpdatesURL=https://onexray.com
 DefaultDirName={{INSTALL_DIR_NAME}}
 DisableProgramGroupPage=yes
@@ -37,7 +37,7 @@ Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; 
 Name: "{autodesktop}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: ""; ValueData: "URL:OneXray Protocol"
+Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: ""; ValueData: "URL:FreedoomVPN Protocol"
 Root: HKCU; Subkey: "Software\Classes\onexray"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\onexray\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"",0"
 Root: HKCU; Subkey: "Software\Classes\onexray\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{{EXECUTABLE_NAME}}"" ""%1"""
@@ -61,7 +61,7 @@ begin
     TargetPath := Shortcut.TargetPath;
     Result := (TargetPath <> '') and PathSame(TargetPath, ExpectedTarget);
   except
-    Log('Unable to inspect the OneXray startup shortcut.');
+    Log('Unable to inspect the FreedoomVPN startup shortcut.');
   end;
 end;
 
@@ -75,7 +75,7 @@ begin
   ShortcutPath := ExpandConstant('{userstartup}\{{DISPLAY_NAME}}.lnk');
   if StartupShortcutTargetsCurrentInstall(ShortcutPath, ExpectedTarget) and
      not DeleteFile(ShortcutPath) then
-    Log('Unable to remove the OneXray startup shortcut.');
+    Log('Unable to remove the FreedoomVPN startup shortcut.');
   { Never remove another installation's protocol registration. }
   if RegQueryStringValue(HKCU, 'Software\Classes\onexray\shell\open\command',
       '', CurrentCommand) and

@@ -1,9 +1,9 @@
 <resources>
     <string name="notification_vpn_stop_failed">Unable to stop VPN</string>
     <string name="automation_data_busy">App data is being cleared or restored. Try again when it finishes.</string>
-    <string name="automation_configuration_required">Open OneXray and connect first to prepare a complete configuration. %1$s</string>
-    <string name="automation_vpn_permission">Open OneXray to allow VPN connections.</string>
-    <string name="automation_lan_permission">Open OneXray to allow local network access.</string>
+    <string name="automation_configuration_required">Open FreedoomVPN and connect first to prepare a complete configuration. %1$s</string>
+    <string name="automation_vpn_permission">Open FreedoomVPN to allow VPN connections.</string>
+    <string name="automation_lan_permission">Open FreedoomVPN to allow local network access.</string>
     <string name="notification_vpn_start_failed">Connection failed</string>
     <string name="traffic_download">Download</string>
     <string name="traffic_upload">Upload</string>
@@ -12,10 +12,10 @@
     <string name="traffic_start_vpn">Start VPN</string>
     <string name="traffic_stop_vpn">Stop VPN</string>
     <string name="traffic_widget_disconnected">Disconnected</string>
-    <string name="traffic_widget_name">OneXray traffic</string>
+    <string name="traffic_widget_name">FreedoomVPN traffic</string>
     <string name="traffic_widget_description">VPN status, network speed and traffic for this connection</string>
     <string name="traffic_this_connection">This connection</string>
-    <string name="quick_settings_tile_label">OneXray</string>
+    <string name="quick_settings_tile_label">FreedoomVPN</string>
     <string name="quick_settings_tile_status_connected">Connected</string>
     <string name="quick_settings_tile_status_connecting">Connecting</string>
     <string name="quick_settings_tile_status_disconnected">Disconnected</string>
@@ -24,4 +24,23 @@
     <string name="notification_vpn_connected">VPN connected</string>
     <string name="notification_action_open">Open</string>
     <string name="notification_action_disconnect">Disconnect</string>
+    <string name="traffic_mode_auto">Auto select</string>
+    <string name="traffic_mode_manual">Manual</string>
+    <string name="traffic_ping_ms">%1$s ms</string>
+    <string name="traffic_connect">Connect</string>
+    <string name="traffic_disconnect">Disconnect</string>
+    <string name="traffic_ping">Ping</string>
+    <string name="traffic_speed">Speed</string>
+    <string name="traffic_traffic">Traffic</string>
+    <string name="traffic_detecting">detecting…</string>
+    <string name="traffic_unit_b">B</string>
+    <string name="traffic_unit_kb">KB</string>
+    <string name="traffic_unit_mb">MB</string>
+    <string name="traffic_unit_gb">GB</string>
+    <string name="traffic_per_second">%1$s/s</string>
+    <string name="speed_notification_title">Download speed</string>
+    <string name="speed_notification_channel">Speed in the status bar</string>
+    <string name="check_notification_title">Server check</string>
+    <string name="check_notification_channel">Server checks</string>
+    <string name="check_notification_text">Checking the servers</string>
 </resources>

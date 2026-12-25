@@ -203,7 +203,7 @@ void main() {
       const ValueKey('primary-desktop-navigation'),
     );
     expect(find.text('connect-content'), findsOneWidget);
-    expect(find.text('OneXray'), findsOneWidget);
+    expect(find.text('FreedoomVPN'), findsOneWidget);
     final sidebarLocalizations = AppLocalizations.of(
       tester.element(desktopNavigation),
     )!;
@@ -295,7 +295,7 @@ void main() {
         tester.getSize(desktopNavigation).width,
         AppLayout.compactSidebarWidth,
       );
-      expect(find.text('OneXray'), findsOneWidget);
+      expect(find.text('FreedoomVPN'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
     await tester.binding.setSurfaceSize(const Size(720, 800));
@@ -689,7 +689,7 @@ void main() {
           lessThanOrEqualTo(landscape.width - padding.right),
         );
         expect(
-          tester.getSize(find.text('OneXray')).height,
+          tester.getSize(find.text('FreedoomVPN')).height,
           lessThan(50 * scale),
         );
 

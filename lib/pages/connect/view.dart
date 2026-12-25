@@ -34,6 +34,9 @@ class ConnectView extends StatelessWidget {
     this.fallbackMessage,
     this.locationDetail,
     this.locationHealth,
+    this.sessionName,
+    this.idleSessionName,
+    this.idleSessionDetail,
     required this.method,
     this.methodDetail,
     this.methodEnabled = true,
@@ -59,6 +62,12 @@ class ConnectView extends StatelessWidget {
   final String? runningPath;
   final String? fallbackMessage;
   final String? locationDetail, locationHealth, methodDetail;
+
+  /// FreedoomVPN: the node the VPN uses now, instead of the profile name.
+  final String? sessionName;
+
+  /// FreedoomVPN with the VPN off: the node «Автовыбор» would choose.
+  final String? idleSessionName, idleSessionDetail;
   final String method;
   final bool methodEnabled;
   final bool showCaptureMode;
@@ -81,11 +90,12 @@ class ConnectView extends StatelessWidget {
     final raw = raws.where((row) => row.id == activeRawId).firstOrNull;
     final hasRuntime = view.canDisconnect && view.runtime != null;
     final runtimeName = hasRuntime
-        ? view.runtime?.profile?.name ??
+        ? sessionName ??
+              view.runtime?.profile?.name ??
               view.runtime?.rawName ??
               runningPath ??
               l.prototypeCompleteXrayConfiguration
-        : null;
+        : idleSessionName;
     Widget choice(
       IconData icon,
       String label,
@@ -291,7 +301,9 @@ class ConnectView extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               _SessionText(
-                                value: hasRuntime ? locationHealth : null,
+                                value: hasRuntime
+                                    ? locationHealth
+                                    : idleSessionDetail,
                                 style: AppTypography.supporting.copyWith(
                                   color: palette.mutedForeground,
                                 ),

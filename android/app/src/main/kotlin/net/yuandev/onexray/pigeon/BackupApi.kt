@@ -34,7 +34,7 @@ class BackupApi(private val activity: FragmentActivity) : BackupHostApi {
                 requireAccess(uri)
                 val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                     if (it.moveToFirst()) it.getString(0) else null
-                } ?: "OneXray-backup.json"
+                } ?: "FreedoomVPN-backup.json"
                 BackupLocation(uri.toString(), name)
             }
         }
@@ -51,7 +51,7 @@ class BackupApi(private val activity: FragmentActivity) : BackupHostApi {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "application/json"
                 addFlags(access or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                if (create) putExtra(Intent.EXTRA_TITLE, "OneXray-backup.json")
+                if (create) putExtra(Intent.EXTRA_TITLE, "FreedoomVPN-backup.json")
             })
         } catch (error: Exception) {
             selection = null

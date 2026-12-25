@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/main/url.dart';
 import 'package:onexray/pages/main/desktop_window.dart';
@@ -10,6 +11,7 @@ import 'package:onexray/service/shared/event_bus/service.dart';
 import 'package:onexray/service/shared/event_bus/state.dart';
 import 'package:onexray/service/shared/event_bus/enum.dart';
 import 'package:onexray/service/settings/language/locale.dart';
+import 'package:onexray/core/freedoom/constants.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class GoRouteApp extends StatelessWidget {
@@ -34,8 +36,12 @@ class GoRouteApp extends StatelessWidget {
         final mobile = constraints.maxWidth <= AppLayout.mobileBreakpoint;
         return MaterialApp.router(
           debugShowCheckedModeBanner: false,
-          title: "OneXray",
-          themeMode: state.themeCode.themeMode,
+          title: FreedoomConstants.appName,
+          // FreedoomVPN: always the dark INCY-like palette (owner, trial
+          // run 20.12.2026); the OneXray choice returns with the extras.
+          themeMode: freedoomOneXrayExtras
+              ? state.themeCode.themeMode
+              : ThemeMode.dark,
           theme: AppTheme.material(Brightness.light, mobile: mobile),
           darkTheme: AppTheme.material(Brightness.dark, mobile: mobile),
           routerConfig: RouterPath.router,

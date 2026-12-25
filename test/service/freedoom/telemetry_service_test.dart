@@ -62,4 +62,25 @@ void main() {
     await service.flush();
     expect(sent.single.first['node'], 'N20');
   });
+
+  test('traffic is counted by hour, the last 48 hours kept', () async {
+    final store = MemoryFreedoomStore();
+    var now = DateTime(2026, 12, 22, 21, 10);
+    final telemetry = FreedoomTelemetryService(store: store, now: () => now);
+    await telemetry.countBytes(1000);
+    await telemetry.countBytes(500);
+    now = now.add(const Duration(hours: 1));
+    await telemetry.countBytes(200);
+    expect(await telemetry.hours(), {
+      '2026-12-22 21': 1500,
+      '2026-12-22 22': 200,
+    });
+    for (var i = 0; i < 50; i++) {
+      now = now.add(const Duration(hours: 1));
+      await telemetry.countBytes(1);
+    }
+    final hours = await telemetry.hours();
+    expect(hours, hasLength(FreedoomTelemetryService.keepHours));
+    expect(hours.keys.first, isNot('2026-12-22 21'));
+  });
 }

@@ -41,6 +41,9 @@ void main() {
     bool expert = false,
     String? runningPath,
     String? locationHealth,
+    String? sessionName,
+    String? idleSessionName,
+    String? idleSessionDetail,
     String? fallbackMessage,
     bool methodEnabled = true,
     VoidCallback? onMethod,
@@ -63,6 +66,9 @@ void main() {
     location: 'Automatic selection',
     runningPath: runningPath,
     locationHealth: locationHealth,
+    sessionName: sessionName,
+    idleSessionName: idleSessionName,
+    idleSessionDetail: idleSessionDetail,
     fallbackMessage: fallbackMessage,
     method: method,
     methodDetail: methodDetail,
@@ -481,6 +487,56 @@ void main() {
       },
     );
   }
+
+  testWidgets('FreedoomVPN: the session shows the node in use', (tester) async {
+    await tester.pumpWidget(
+      app(
+        screen(
+          view: ConnectionView(
+            phase: ConnectionPhase.connected,
+            runtime: _runtime(rawName: 'Old row'),
+          ),
+          sessionName: 'UK_2_REALITY',
+        ),
+      ),
+    );
+    await tester.pump();
+    final runtime = find.byKey(const ValueKey('connection-session-runtime'));
+    expect(
+      find.descendant(of: runtime, matching: find.text('UK_2_REALITY')),
+      findsOneWidget,
+    );
+    expect(find.text('Old row'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'FreedoomVPN: with the VPN off the session shows the prediction',
+    (tester) async {
+      await tester.pumpWidget(
+        app(
+          screen(
+            idleSessionName: 'Switzerland_H2',
+            idleSessionDetail: 'Автовыбор · будет выбран',
+          ),
+        ),
+      );
+      await tester.pump();
+      final runtime = find.byKey(const ValueKey('connection-session-runtime'));
+      expect(
+        find.descendant(of: runtime, matching: find.text('Switzerland_H2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runtime,
+          matching: find.text('Автовыбор · будет выбран'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('runtime placeholder hides stale or missing session metadata', (
     tester,

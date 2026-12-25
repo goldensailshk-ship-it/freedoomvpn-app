@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/pages/theme/color.dart';
 import 'package:onexray/pages/theme/font.dart';
 import 'package:onexray/pages/theme/layout.dart';
@@ -176,11 +177,92 @@ abstract final class AppTheme {
     ),
   );
 
+  /// FreedoomVPN on/off control: [on] filled with the muted green, off
+  /// transparent with a green border.
+  static ButtonStyle freedoomToggleButton(
+    BuildContext context, {
+    required bool on,
+  }) {
+    final palette = ColorManager.palette(context);
+    final foreground = on
+        ? palette.primaryForeground
+        : FreedoomColors.outlineText;
+    Color disabled(Color color) =>
+        Color.alphaBlend(color.withValues(alpha: 0.52), palette.card);
+    return ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (!on) {
+          return states.contains(WidgetState.pressed)
+              ? palette.primarySolid
+              : Colors.transparent;
+        }
+        if (states.contains(WidgetState.disabled)) {
+          return disabled(palette.primarySolid);
+        }
+        return states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.pressed)
+            ? palette.primarySolidHover
+            : palette.primarySolid;
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? disabled(foreground)
+            : foreground,
+      ),
+      side: const WidgetStatePropertyAll(
+        BorderSide(color: FreedoomColors.outline, width: 1.5),
+      ),
+      minimumSize: const WidgetStatePropertyAll(
+        Size(0, AppLayout.connectButtonMinHeight),
+      ),
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+      shape: const WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(AppRadii.cta)),
+        ),
+      ),
+      textStyle: WidgetStatePropertyAll(AppTypography.connectButton),
+      elevation: const WidgetStatePropertyAll(0),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      splashFactory: NoSplash.splashFactory,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+    );
+  }
+
+  /// FreedoomVPN «Пинг» / «Пинг и скорость»: [on] while its own check runs.
+  static ButtonStyle freedoomCheckButton(
+    BuildContext context, {
+    required bool on,
+  }) {
+    final palette = ColorManager.palette(context);
+    return ButtonStyle(
+      backgroundColor: WidgetStatePropertyAll(
+        on ? palette.primarySolid : Colors.transparent,
+      ),
+      foregroundColor: WidgetStatePropertyAll(
+        on ? palette.primaryForeground : FreedoomColors.outlineText,
+      ),
+      iconColor: WidgetStatePropertyAll(
+        on ? palette.primaryForeground : FreedoomColors.outlineText,
+      ),
+      side: const WidgetStatePropertyAll(
+        BorderSide(color: FreedoomColors.outline, width: 1.5),
+      ),
+      elevation: const WidgetStatePropertyAll(0),
+    );
+  }
+
   static ButtonStyle connectionButton(
     BuildContext context, {
     required bool destructive,
   }) {
     final palette = ColorManager.palette(context);
+    // FreedoomVPN: «Подключение» transparent with a green border, «Отключить»
+    // filled with the muted green (owner, 21.12.2026).
+    if (!freedoomOneXrayExtras) {
+      return freedoomToggleButton(context, on: destructive);
+    }
     final fill = destructive ? palette.destructiveSolid : palette.primarySolid;
     final hover = destructive
         ? palette.destructiveSolidHover

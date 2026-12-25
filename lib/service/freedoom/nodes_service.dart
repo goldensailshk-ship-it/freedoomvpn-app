@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:onexray/core/db/database/constants.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
@@ -36,7 +39,9 @@ class FreedoomNodesService {
     FreedoomCoreClient? core,
     void Function(int bytes)? onTraffic,
     FreedoomProbeUrls? urls,
+    FreedoomTcpConnect? tcpConnect,
   }) : _urls = urls ?? FreedoomProbeUrls.shared,
+       _tcpConnect = tcpConnect ?? _socketConnect,
        _core = core ?? FreedoomCoreClient(),
        _onTraffic = onTraffic ?? _countTraffic,
        _xray = xray ?? _storedXray,
@@ -52,6 +57,24 @@ class FreedoomNodesService {
   final FreedoomPingRunner _ping;
   final void Function(int bytes) _onTraffic;
   final FreedoomProbeUrls _urls;
+  final FreedoomTcpConnect _tcpConnect;
+
+  /// TCP handshake time with [host]:[port]; `null` = no answer.
+  static Future<int?> _socketConnect(
+    String host,
+    int port,
+    Duration timeout,
+  ) async {
+    final watch = Stopwatch()..start();
+    try {
+      final socket = await Socket.connect(host, port, timeout: timeout);
+      final elapsed = watch.elapsedMilliseconds;
+      socket.destroy();
+      return elapsed;
+    } on Object {
+      return null;
+    }
+  }
 
   static int _foreground = 0;
 
@@ -139,33 +162,129 @@ class FreedoomNodesService {
   ];
 
   /// Step 1: median latency per node name (best of nodes sharing a name);
-  /// `null` = no answer. Batch by batch (5 nodes, all samples), so
-  /// [onProgress] shows results while the check runs; [isCancelled] stops
-  /// between batches.
+  /// `null` = no answer. A sliding window (owner, 25.12.2026, notes п. 41):
+  /// [window] nodes at a time (read again before each start, so it can
+  /// shrink), and as soon as one is done the next one starts; [onProgress]
+  /// gets every result at once. [order]: these names first, in this order.
+  /// [gate] is awaited before each start (a paused check). [isCancelled]
+  /// stops starting new nodes. [names]: only these nodes (all when `null`).
+  /// [enough]: no new node starts once it is true.
   Future<Map<String, int?>> quickTest({
     void Function(Map<String, int?> delays)? onProgress,
     bool Function()? isCancelled,
+    FreedoomPingMethod method = FreedoomPingMethod.classic,
+    Iterable<String>? names,
+    bool Function(Map<String, int?> delays)? enough,
+    int Function()? window,
+    List<String>? order,
+    Future<void> Function()? gate,
   }) async {
     final settings = await _settings();
-    final probes = await _probes();
+    final wanted = names?.toSet();
+    final probes = [
+      for (final p in await _probes())
+        if (wanted == null || wanted.contains(p.name)) p,
+    ];
     if (probes.isEmpty) return {};
+    if (order != null) {
+      final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+      final position = {for (var i = 0; i < probes.length; i++) probes[i]: i};
+      probes.sort((a, b) {
+        final byOrder = (rank[a.name] ?? order.length).compareTo(
+          rank[b.name] ?? order.length,
+        );
+        return byOrder != 0 ? byOrder : position[a]!.compareTo(position[b]!);
+      });
+    }
     final result = <String, int?>{};
     var confirmed = false;
-    for (
-      var start = 0;
-      start < probes.length;
-      start += PingBatchRunner.maxBatchSize
-    ) {
-      if (isCancelled?.call() ?? false) break;
-      final batch = probes
-          .skip(start)
-          .take(PingBatchRunner.maxBatchSize)
-          .toList();
-      var delays = <_Probe, int?>{};
+    var enoughNow = false;
+
+    Future<void> one(_Probe p) async {
+      int? delay;
       for (final url in _urls.order(settings.pingUrls, ping: true)) {
         if (confirmed && url != _urls.ping) continue;
+        final samples = await _sample([p], url, settings, method);
+        _onTraffic(settings.pingSamples * stepOneBytesPerSample);
+        delay = medianDelay(samples[p]!);
+        // TCP needs no address: one pass.
+        if (method == FreedoomPingMethod.tcp) break;
+        // An address that answers through no node is the address's fault:
+        // the next one is tried. Once one answered in this check, silence
+        // is the node's fault.
+        if (delay != null) {
+          confirmed = true;
+          _urls.ping = url;
+          break;
+        }
+        if (confirmed) break;
+      }
+      final previous = result[p.name];
+      if (!result.containsKey(p.name) ||
+          (delay != null && (previous == null || delay < previous))) {
+        result[p.name] = delay;
+      }
+      onProgress?.call(Map.unmodifiable(result));
+      if (enough?.call(result) ?? false) enoughNow = true;
+    }
+
+    final running = <Future<void>>{};
+    var next = 0;
+    bool stopped() => enoughNow || (isCancelled?.call() ?? false);
+    while (true) {
+      while (!stopped() &&
+          next < probes.length &&
+          running.length < math.max(1, window?.call() ?? defaultWindow)) {
+        if (gate != null) await gate();
+        if (stopped()) break;
+        final probe = probes[next++];
+        late final Future<void> task;
+        task = one(probe).whenComplete(() => running.remove(task));
+        running.add(task);
+      }
+      if (running.isEmpty) break;
+      await Future.any(running);
+    }
+    return result;
+  }
+
+  /// Nodes pinged at a time when the speed of the connection is not known.
+  static const defaultWindow = 5;
+
+  /// [FreedoomProbeSettings.pingSamples] delays per probe of [batch].
+  Future<Map<_Probe, List<int?>>> _sample(
+    List<_Probe> batch,
+    String url,
+    FreedoomProbeSettings settings,
+    FreedoomPingMethod method,
+  ) async {
+    final count = settings.pingSamples;
+    final timeout = Duration(milliseconds: settings.pingTimeoutMs);
+    switch (method) {
+      case FreedoomPingMethod.tcp:
+        final answers = await Future.wait([
+          for (final p in batch) _tcpSamples(p, count, timeout),
+        ]);
+        return {for (var i = 0; i < batch.length; i++) batch[i]: answers[i]};
+      case FreedoomPingMethod.freedoom:
+      case FreedoomPingMethod.get:
+      case FreedoomPingMethod.head:
+        final answers = await _core.probePing(
+          items: [for (final p in batch) (xrayJson: p.xrayJson, tag: p.tag)],
+          url: url,
+          mode: method.name,
+          samples: count,
+          timeoutMs: settings.pingTimeoutMs,
+        );
+        return {
+          for (var i = 0; i < batch.length; i++)
+            batch[i]: i < answers.length
+                ? answers[i]
+                : List<int?>.filled(count, null),
+        };
+      case FreedoomPingMethod.classic:
         final samples = {for (final p in batch) p: <int?>[]};
-        for (var round = 0; round < settings.pingSamples; round++) {
+        for (var round = 0; round < count; round++) {
           final answers = await _ping(
             [
               for (final p in batch)
@@ -185,29 +304,17 @@ class FreedoomNodesService {
             );
           }
         }
-        _onTraffic(batch.length * settings.pingSamples * stepOneBytesPerSample);
-        delays = {for (final p in batch) p: medianDelay(samples[p]!)};
-        // An address that answers through no node is the address's fault:
-        // the next one is tried. Once one answered in this check, silence
-        // is the nodes' fault.
-        if (delays.values.any((delay) => delay != null)) {
-          confirmed = true;
-          _urls.ping = url;
-          break;
-        }
-        if (confirmed) break;
-      }
-      for (final p in batch) {
-        final delay = delays[p];
-        final previous = result[p.name];
-        if (!result.containsKey(p.name) ||
-            (delay != null && (previous == null || delay < previous))) {
-          result[p.name] = delay;
-        }
-      }
-      onProgress?.call(Map.unmodifiable(result));
+        return samples;
     }
-    return result;
+  }
+
+  Future<List<int?>> _tcpSamples(_Probe p, int count, Duration timeout) async {
+    final target = FreedoomRouteGroup.serverAddress(p.xrayJson, p.tag);
+    if (target == null) return List<int?>.filled(count, null);
+    return [
+      for (var i = 0; i < count; i++)
+        await _tcpConnect(target.host, target.port, timeout),
+    ];
   }
 
   /// Step 2 for [names] (all nodes when `null`), one node at a time.
@@ -269,6 +376,47 @@ class FreedoomNodesService {
     }
     return result;
   }
+
+  /// Step 2 for [names] as a job for the Android speed service (notes
+  /// п. 37: the speed of «Пинг» is measured even when the App is closed):
+  /// for each node, in the order asked, its fcore requests for every test
+  /// address in turn. The service runs them as [speedTest] does.
+  Future<Map<String, Object?>> speedJob(List<String> names) async {
+    final settings = await _settings();
+    final probes = [
+      for (final p in await _probes())
+        if (names.contains(p.name)) p,
+    ]..sort((a, b) => names.indexOf(a.name).compareTo(names.indexOf(b.name)));
+    final bytes = settings.downloadBytes;
+    final urls = _urls.order(settings.downloadUrls, ping: false);
+    return {
+      'nodes': [
+        for (final p in probes)
+          {
+            'name': p.name,
+            'requests': [
+              for (final url in urls)
+                {
+                  'url': url,
+                  'request': FreedoomCoreClient.probeRequest(
+                    xrayJson: p.xrayJson,
+                    outboundTag: p.tag,
+                    url: FreedoomProbeSettings.downloadUrl(url, bytes),
+                    bytes: bytes,
+                    settings: settings,
+                  ),
+                },
+            ],
+          },
+      ],
+    };
+  }
+
+  /// A test address gave data in a job of the speed service.
+  void confirmDownloadUrl(String url) => _urls.download = url;
+
+  /// Bytes of a job of the speed service, for the traffic counter.
+  void countTraffic(int bytes) => _onTraffic(bytes);
 }
 
 /// Test addresses that answered last (process memory): later checks start
@@ -296,6 +444,13 @@ class FreedoomProbeUrls {
     return list;
   }
 }
+
+/// TCP handshake time with a server; `null` = no answer.
+typedef FreedoomTcpConnect = Future<int?> Function(
+  String host,
+  int port,
+  Duration timeout,
+);
 
 class _Probe {
   _Probe(this.name, this.xrayJson, this.tag);

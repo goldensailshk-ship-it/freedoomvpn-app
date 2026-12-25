@@ -7,7 +7,7 @@ class FreedoomProbeSettings {
     this.downloadUrls = defaultDownloadUrls,
     this.pingTimeoutMs = 4000,
     this.pingSamples = 3,
-    this.downloadBytes = 393216,
+    this.downloadBytes = 262144,
     this.retryBytes = 65536,
     this.topN = 3,
     this.timeoutMs = 15000,
@@ -39,6 +39,14 @@ class FreedoomProbeSettings {
     'https://api.freedoomnetwork.org/speedtest/file?size={bytes}',
     'https://speed.cloudflare.com/__down?bytes={bytes}',
   ];
+
+  /// The first bytes of a download, while the connection speeds up, are not
+  /// counted in its speed (owner, 21.12.2026: 256 KB, the first 128 KB
+  /// skipped). Only for downloads of at least twice this size.
+  static const rampBytes = 128 * 1024;
+
+  /// Bytes of a download of [bytes] left out of its speed.
+  static int skipBytes(int bytes) => bytes >= 2 * rampBytes ? rampBytes : 0;
 
   /// Speed of the first bytes compared with the end (`drop_ratio`).
   static const startWindowBytes = 32 * 1024;

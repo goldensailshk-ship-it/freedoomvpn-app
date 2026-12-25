@@ -23,7 +23,11 @@ import 'package:onexray/service/freedoom/country_service.dart';
 import 'package:onexray/service/freedoom/node_watch_service.dart';
 import 'package:onexray/service/freedoom/node_history_service.dart';
 import 'package:onexray/service/freedoom/notifications_service.dart';
+import 'package:onexray/service/freedoom/mode_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
+import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/service/freedoom/telemetry_service.dart';
+import 'package:onexray/service/freedoom/widget_sync.dart';
 import 'package:onexray/service/shared/ping/service.dart';
 import 'package:onexray/service/shared/share/service.dart';
 import 'package:onexray/service/shared/apple_widget/service.dart';
@@ -121,6 +125,18 @@ abstract final class ServiceManager {
     FreedoomTelemetryService.instance.start();
     // FreedoomVPN: heartbeat and service messages.
     FreedoomNotificationsService.instance.start();
+    FreedoomWidgetSync.instance.start();
+    // FreedoomVPN: the subscription is loaded again on every start.
+    unawaited(() async {
+      await FreedoomSubscriptionSource.refreshOnStart();
+      // The last mode stays; then the servers are measured as it says.
+      try {
+        await FreedoomModeService.instance.ensureChoice();
+      } on Object {
+        // Measured with what is stored.
+      }
+      await FreedoomServersCheckService.instance.startupCheck();
+    }());
   }
 
   static Future<void> _runInit(

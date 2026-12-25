@@ -3100,7 +3100,7 @@
   "fvSessionExpired": "Please log in again.",
   "@fvSessionExpired": {"description": "FreedoomVPN: refresh token refused"},
   "fvServersTitle": "Servers",
-  "fvServersAuto": "Automatic",
+  "fvServersAuto": "Auto select",
   "fvServersAutoHint": "The fastest server is chosen for you",
   "fvServersRefresh": "Check servers",
   "fvServersDelay": "{ms} ms",
@@ -3113,7 +3113,7 @@
   },
   "fvServersNoAnswer": "no answer",
   "fvServersEmpty": "The server list appears after you sign in.",
-  "fvServersApplied": "Applies the next time you connect",
+  "fvServersApplied": "Choice saved",
   "fvServersSpeed": "{mbps} Mbit/s",
   "@fvServersSpeed": {
     "placeholders": {
@@ -3131,15 +3131,6 @@
   "fvGradeUnavailable": "Unavailable",
   "fvByPing": "by ping",
   "fvServersDrop": "speed drops",
-  "fvSwitchSuggestion": "The server is slow. Switch to {name}?",
-  "@fvSwitchSuggestion": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "fvSwitchAction": "Switch",
   "fvProbeTraffic": "Check traffic: today {day}, this month {month}",
   "@fvProbeTraffic": {
     "placeholders": {
@@ -3266,5 +3257,47 @@
     }
   },
   "fvServersSpeedWait": "speed…",
-  "fvServersPingWait": "ping…"
+  "fvServersPingWait": "ping…",
+  "fvServersManual": "Manual",
+  "fvSortPing": "By ping",
+  "fvSortSmart": "Smart",
+  "fvSortPanel": "As in the network",
+  "fvServersRefresh": "Update subscription",
+  "fvServersRefreshed": "Subscription updated",
+  "fvServersSpeedSoon": "Speed will be measured in 20 seconds or when you minimise the app",
+  "fvServersNa": "n/a",
+  "fvServersPredicted": "will be chosen",
+  "fvServersAutoPredicted": "Will be chosen: {name}",
+  "@fvServersAutoPredicted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fvSessionPredicted": "Auto select · will be chosen",
+  "fvPingMethod": "Ping method",
+  "fvPingFreedoom": "Ping Freedoom",
+  "fvPingTcp": "TCP",
+  "fvPingGet": "GET",
+  "fvPingHead": "HEAD",
+  "fvActiveDetecting": "detecting…",
+  "fvShareTitle": "Share VPN",
+  "fvShareOn": "On",
+  "fvShareOff": "Off",
+  "fvShareEnable": "Share the VPN with other devices",
+  "fvShareAddress": "Address for the other device",
+  "fvShareNoAddress": "Connect the phone to Wi-Fi or turn on its hotspot",
+  "fvShareHow": "1. Connect the other device to the same Wi-Fi network or to this phone's hotspot.\n2. In its proxy settings enter the address and port below, the login and password (HTTP or SOCKS5).\n3. Turn on the VPN on this phone: sharing works while the VPN is on.",
+  "fvShareLimits": "Works in browsers and apps that support a proxy; on a computer use the system proxy. TVs and consoles often do not support a proxy.",
+  "fvLimitedBySpeed": "Speed-limited",
+  "fvBackgroundTitle": "Background work",
+  "fvBackgroundOn": "Unrestricted: checks and the VPN work when the App is minimized or closed",
+  "fvBackgroundOff": "Restricted by the phone — tap to allow",
+  "fvBackgroundXiaomiTitle": "Background work on Xiaomi",
+  "fvBackgroundXiaomi": "For server checks and the VPN to work when the App is minimized or closed, Xiaomi, Redmi and POCO phones need by hand:\n1. Turn on «Autostart».\n2. In «Battery saver» choose «No restrictions».",
+  "fvBackgroundOpen": "Open settings",
+  "fvBackgroundLater": "Later",
+  "fvServersRecon": "Checking the connection speed without the VPN…",
+  "fvServersWaitingLink": "The connection is slow — the server speed will be measured when it gets better"
 }

@@ -1,9 +1,9 @@
 <resources>
     <string name="notification_vpn_stop_failed">Не удалось остановить VPN</string>
     <string name="automation_data_busy">Данные приложения очищаются или восстанавливаются. Повторите попытку после завершения.</string>
-    <string name="automation_configuration_required">Откройте OneXray и подключитесь, чтобы сформировать полную конфигурацию. %1$s</string>
-    <string name="automation_vpn_permission">Откройте OneXray и предоставьте разрешение на VPN.</string>
-    <string name="automation_lan_permission">Откройте OneXray и предоставьте доступ к локальной сети.</string>
+    <string name="automation_configuration_required">Откройте FreedoomVPN и подключитесь, чтобы сформировать полную конфигурацию. %1$s</string>
+    <string name="automation_vpn_permission">Откройте FreedoomVPN и предоставьте разрешение на VPN.</string>
+    <string name="automation_lan_permission">Откройте FreedoomVPN и предоставьте доступ к локальной сети.</string>
     <string name="notification_vpn_start_failed">Не удалось подключиться</string>
     <string name="traffic_download">Загрузка</string>
     <string name="traffic_upload">Отправка</string>
@@ -12,10 +12,10 @@
     <string name="traffic_start_vpn">Старт VPN</string>
     <string name="traffic_stop_vpn">Стоп VPN</string>
     <string name="traffic_widget_disconnected">Не подключено</string>
-    <string name="traffic_widget_name">Трафик OneXray</string>
+    <string name="traffic_widget_name">Трафик FreedoomVPN</string>
     <string name="traffic_widget_description">Состояние VPN, скорость и трафик текущего подключения</string>
     <string name="traffic_this_connection">Текущее подключение</string>
-    <string name="quick_settings_tile_label">OneXray</string>
+    <string name="quick_settings_tile_label">FreedoomVPN</string>
     <string name="quick_settings_tile_status_connected">Подключено</string>
     <string name="quick_settings_tile_status_connecting">Подключение</string>
     <string name="quick_settings_tile_status_disconnected">Отключено</string>
@@ -24,4 +24,23 @@
     <string name="notification_vpn_connected">VPN подключен</string>
     <string name="notification_action_open">Открыть</string>
     <string name="notification_action_disconnect">Отключить</string>
+    <string name="traffic_mode_auto">Автовыбор</string>
+    <string name="traffic_mode_manual">Ручной выбор</string>
+    <string name="traffic_ping_ms">%1$s мс</string>
+    <string name="traffic_connect">Подключение</string>
+    <string name="traffic_disconnect">Отключить</string>
+    <string name="traffic_ping">Пинг</string>
+    <string name="traffic_speed">Скорость</string>
+    <string name="traffic_traffic">Трафик</string>
+    <string name="traffic_detecting">определяется…</string>
+    <string name="traffic_unit_b">Б</string>
+    <string name="traffic_unit_kb">КБ</string>
+    <string name="traffic_unit_mb">МБ</string>
+    <string name="traffic_unit_gb">ГБ</string>
+    <string name="traffic_per_second">%1$s/с</string>
+    <string name="speed_notification_title">Входящая скорость</string>
+    <string name="speed_notification_channel">Скорость в строке состояния</string>
+    <string name="check_notification_title">Проверка серверов</string>
+    <string name="check_notification_channel">Проверка серверов</string>
+    <string name="check_notification_text">Идёт проверка серверов</string>
 </resources>

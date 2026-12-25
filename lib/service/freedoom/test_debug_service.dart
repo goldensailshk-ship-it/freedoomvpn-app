@@ -49,6 +49,7 @@ class FreedoomTestDebugState {
     this.nodes = const [],
     this.log = const [],
     this.probes = 0,
+    this.trafficHours = const {},
   });
 
   final String network;
@@ -65,6 +66,9 @@ class FreedoomTestDebugState {
 
   /// Measurements kept on the phone.
   final int probes;
+
+  /// Bytes of node checks by hour (local), newest first (notes п. 36).
+  final Map<String, int> trafficHours;
 }
 
 /// FreedoomVPN Test only: data and actions of the debug screen.
@@ -112,7 +116,20 @@ class FreedoomTestDebugService {
       ],
       log: (await _log.read()).reversed.take(300).toList(),
       probes: queue is List ? queue.length : 0,
+      trafficHours: Map.fromEntries(
+        _hours(_decode(await _storage.read(FreedoomTelemetryService.hoursKey))),
+      ),
     );
+  }
+
+  static List<MapEntry<String, int>> _hours(Object? json) {
+    final entries = [
+      if (json is Map<String, dynamic>)
+        for (final entry in json.entries)
+          if (entry.value is num)
+            MapEntry(entry.key, (entry.value as num).toInt()),
+    ]..sort((a, b) => b.key.compareTo(a.key));
+    return entries;
   }
 
   Future<Map<String, bool>> _marks() async {
@@ -176,6 +193,9 @@ class FreedoomTestDebugService {
       ),
       'probe_traffic': _decode(
         await _storage.read(FreedoomTelemetryService.trafficKey),
+      ),
+      'probe_traffic_hours': _decode(
+        await _storage.read(FreedoomTelemetryService.hoursKey),
       ),
       'probes': _decode(await _storage.read(FreedoomTelemetryService.queueKey)),
       'log': await _log.read(),

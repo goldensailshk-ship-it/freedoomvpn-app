@@ -60,10 +60,29 @@ void main() {
       score(120, _download(kbps: 30000)),
       greaterThan(score(60, _download(kbps: 3000))),
     );
-    expect(
-      score(100, _download(kbps: 10000)),
-      closeTo(0.6 + 0.25 * (1 - 100 / 1600) + 0.15, 1e-9),
-    );
+    // The page time: first byte (100 ms) + 1 MB at 10 Mbit/s (0.8 s).
+    expect(score(100, _download(kbps: 10000)), closeTo(1 / 0.9, 1e-9));
+    // Known by ping only: compared by ping, not by score.
+    expect(score(80), 0);
+  });
+
+  test('no ceiling, and the ping still weighs (owner, 25.12.2026)', () {
+    double time(int firstByte, double megabytes) => FreedoomNodeQuality(
+      measured: true,
+      delayMs: firstByte,
+      download: FreedoomProbeResult(
+        firstByteMs: firstByte,
+        bytes: 262144,
+        durationMs: 500,
+        kbps: (megabytes * 8000).round(),
+        complete: true,
+        cutOff: false,
+      ),
+    ).seconds()!;
+    // 5.2 МБ/с is faster than 1.5 МБ/с at the same ping.
+    expect(time(103, 5.2), lessThan(time(100, 1.5)));
+    // 5.2 МБ/с with a slow first byte loses to 2 МБ/с with a fast one.
+    expect(time(2100, 5.2), greaterThan(time(900, 2)));
   });
 
   test('median of successful samples', () {

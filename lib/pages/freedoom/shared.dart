@@ -38,15 +38,17 @@ class FreedoomScaffold extends StatelessWidget {
     required this.title,
     required this.children,
     this.leading,
+    this.actions,
   });
 
   final String title;
   final List<Widget> children;
   final Widget? leading;
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: PageAppBar(title: Text(title), leading: leading),
+    appBar: PageAppBar(title: Text(title), leading: leading, actions: actions),
     body: SafeArea(
       top: false,
       child: Center(

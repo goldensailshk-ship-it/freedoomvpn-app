@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
@@ -10,6 +11,8 @@ import 'package:onexray/pages/freedoom/result/page.dart';
 import 'package:onexray/pages/freedoom/servers/page.dart';
 import 'package:onexray/pages/freedoom/welcome/page.dart';
 import 'package:onexray/pages/theme/theme.dart';
+import 'package:onexray/service/freedoom/mode_service.dart';
+import 'package:onexray/service/freedoom/servers_check_service.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
 import 'package:onexray/service/settings/language/locale.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -195,99 +198,201 @@ void main() {
     expect(chosen, [2]);
   });
 
-  testWidgets('servers show grades, sort by score, mark the choice', (
-    tester,
-  ) async {
-    final selected = <String?>[];
+  const sample = FreedoomServersState(
+    loaded: true,
+    canTestSpeed: true,
+    names: ['Москва', 'Берлин', 'Рига', 'Хельсинки', 'Осло'],
+    choice: 'Рига',
+    delays: {'Москва': 40, 'Берлин': 90, 'Рига': 500, 'Хельсинки': null},
+    speeds: {
+      'Москва': FreedoomProbeResult(
+        firstByteMs: 50,
+        bytes: 4096,
+        durationMs: 3000,
+        kbps: 10,
+        complete: false,
+        cutOff: true,
+        stalled: true,
+      ),
+      'Берлин': FreedoomProbeResult(
+        firstByteMs: 100,
+        bytes: 393216,
+        durationMs: 400,
+        kbps: 31234,
+        complete: true,
+        cutOff: false,
+      ),
+    },
+  );
+
+  List<String?> titles(WidgetTester tester) => tester
+      .widgetList<ListTile>(find.byType(ListTile))
+      .map((tile) => (tile.title! as Text).data)
+      .toList();
+
+  testWidgets('manual «Умный»: grades, colours, the mark', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final selected = <String>[];
+    final automatic = <bool>[];
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
-            loaded: true,
-            canTestSpeed: true,
-            names: ['Москва', 'Берлин', 'Рига', 'Хельсинки', 'Осло'],
-            choice: 'Рига',
-            delays: {
-              'Москва': 40,
-              'Берлин': 90,
-              'Рига': 500,
-              'Хельсинки': null,
-            },
-            speeds: {
-              'Москва': FreedoomProbeResult(
-                firstByteMs: 50,
-                bytes: 4096,
-                durationMs: 3000,
-                kbps: 10,
-                complete: false,
-                cutOff: true,
-                stalled: true,
-              ),
-              'Берлин': FreedoomProbeResult(
-                firstByteMs: 100,
-                bytes: 393216,
-                durationMs: 400,
-                kbps: 31234,
-                complete: true,
-                cutOff: false,
-              ),
-            },
-          ),
-          onPing: _noop,
-          onPingAndSpeed: _noop,
+        _servers(
+          sample.copyWith(sort: FreedoomServerSort.smart),
           onSelect: selected.add,
+          onAutomatic: automatic.add,
         ),
       ),
     );
-    final titles = tester
-        .widgetList<ListTile>(find.byType(ListTile))
-        .map((tile) => (tile.title! as Text).data)
-        .toList();
-    expect(titles, [
-      'Автоматически',
-      'Берлин',
-      'Рига',
-      'Осло',
-      'Москва',
-      'Хельсинки',
-    ]);
-    expect(find.text('Быстрый · 90 мс · 3.9 МБ/с'), findsOneWidget);
-    expect(find.text('Средний · 500 мс · по пингу'), findsOneWidget);
-    expect(find.text('Ограничен · 40 мс · обрезается'), findsOneWidget);
+    expect(titles(tester), ['Берлин', 'Москва', 'Рига', 'Осло', 'Хельсинки']);
+    expect(find.text('Быстрый · 3.9 МБ/с'), findsOneWidget);
+    expect(find.text('Средний · по пингу'), findsOneWidget);
+    expect(find.text('Ограничен по скорости · обрезается'), findsOneWidget);
     expect(find.text('Недоступен'), findsOneWidget);
+    expect(find.text('90 мс'), findsOneWidget);
+    for (final (name, tone) in [
+      ('Берлин', 'best'),
+      ('Рига', 'medium'),
+      ('Осло', 'unknown'),
+      ('Москва', 'na'),
+      ('Хельсинки', 'na'),
+    ]) {
+      expect(
+        find.byKey(ValueKey('freedoom-server-tone-$name-$tone')),
+        findsOneWidget,
+        reason: name,
+      );
+    }
+    // Manual: one mark, on «Рига».
+    expect(find.byIcon(LucideIcons.circleCheck), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circle), findsNWidgets(4));
+    expect(find.text('Умный'), findsOneWidget);
     await tester.tap(find.text('Берлин'));
     await tester.tap(find.byKey(const ValueKey('freedoom-server-auto')));
-    expect(selected, ['Берлин', null]);
+    expect(selected, ['Берлин']);
+    expect(automatic, [true]);
   });
 
-  testWidgets('servers: checks at the top, progress, the node in use', (
+  testWidgets('manual «По пингу» and «Как в сети»', (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sorts = <FreedoomServerSort>[];
+    await tester.pumpWidget(_app(_servers(sample, onSort: sorts.add)));
+    // A speed-limited node answered: it stays at its ping.
+    expect(titles(tester), ['Москва', 'Берлин', 'Рига', 'Осло', 'Хельсинки']);
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          sample.copyWith(delays: {...sample.delays, 'Осло': 30}, speeds: {}),
+        ),
+      ),
+    );
+    expect(titles(tester), ['Осло', 'Москва', 'Берлин', 'Рига', 'Хельсинки']);
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          sample.copyWith(sort: FreedoomServerSort.panel),
+          onSort: sorts.add,
+        ),
+      ),
+    );
+    expect(titles(tester), sample.names);
+    await tester.tap(find.text('По пингу'));
+    expect(sorts, [FreedoomServerSort.ping]);
+  });
+
+  testWidgets('«Автовыбор»: by score, the node in use marked at its place', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          sample.copyWith(
+            choice: () => null,
+            active: () => 'Рига',
+            connected: true,
+          ),
+        ),
+      ),
+    );
+    // Score, then ping without speed, then unchecked, then n/a.
+    expect(titles(tester), ['Берлин', 'Москва', 'Рига', 'Осло', 'Хельсинки']);
+    expect(
+      find.byKey(const ValueKey('freedoom-server-active-Рига')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(LucideIcons.circleCheck), findsNothing);
+    expect(find.byIcon(LucideIcons.circle), findsNothing);
+    expect(find.textContaining('Сейчас используется: Рига'), findsOneWidget);
+    expect(find.text('По пингу'), findsNothing);
+  });
+
+  test('back in «Ручной выбор»: the last manual server or the top one', () {
+    final auto = sample.copyWith(choice: () => null, manual: () => 'Осло');
+    expect(auto.manualTarget, 'Осло');
+    // The top of «По пингу»: a speed-limited node answered the ping first.
+    expect(auto.copyWith(manual: () => 'Удалён').manualTarget, 'Москва');
+    expect(auto.copyWith(manual: () => null).manualTarget, 'Москва');
+  });
+
+  testWidgets('the subscription button', (tester) async {
+    var refreshed = 0;
+    await tester.pumpWidget(
+      _app(_servers(sample, onRefresh: () => refreshed++)),
+    );
+    await tester.tap(find.byKey(const ValueKey('freedoom-servers-refresh')));
+    expect(refreshed, 1);
+    await tester.pumpWidget(_app(_servers(sample.copyWith(refreshing: true))));
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-refresh')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a «разведка» and a slow connection are shown', (tester) async {
+    await tester.pumpWidget(_app(_servers(sample.copyWith(reconning: true))));
+    expect(find.textContaining('скорость связи без VPN'), findsOneWidget);
+    await tester.pumpWidget(_app(_servers(sample.copyWith(waiting: true))));
+    expect(find.textContaining('Связь медленная'), findsOneWidget);
+  });
+
+  testWidgets('«Ручной выбор»: checks at the top, progress, the node in use', (
     tester,
   ) async {
     var pings = 0;
     var full = 0;
+    FreedoomServersView view(FreedoomServersState state) => FreedoomServersView(
+      state: state,
+      onPing: () => pings++,
+      onPingAndSpeed: () => full++,
+      onAutomatic: (_) {},
+      onSort: (_) {},
+      onSelect: (_) {},
+      onRefresh: _noop,
+    );
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             measuring: true,
+            checkKind: FreedoomCheckKind.pingAndSpeed,
             names: ['A', 'B', 'C'],
             delays: {'A': 50, 'B': 70},
             speedNode: 'A',
+            choice: 'B',
             active: 'B',
+            connected: true,
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onSelect: (_) {},
         ),
       ),
     );
     expect(find.text('Замер скорости: A'), findsOneWidget);
     expect(find.textContaining('скорость…'), findsOneWidget);
     expect(find.textContaining('сейчас используется'), findsOneWidget);
-    expect(find.text('Автоматически'), findsOneWidget);
-    expect(find.textContaining('Сейчас используется: B'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('freedoom-server-active-B')),
       findsOneWidget,
@@ -295,28 +400,38 @@ void main() {
     final buttons = tester.getTopLeft(
       find.byKey(const ValueKey('freedoom-servers-ping')),
     );
-    final auto = tester.getTopLeft(
-      find.byKey(const ValueKey('freedoom-server-auto')),
+    final firstServer = tester.getTopLeft(
+      find.byKey(const ValueKey('freedoom-server-A')),
     );
-    expect(buttons.dy, lessThan(auto.dy));
-    // Busy: the buttons wait for the check to end.
+    expect(buttons.dy, lessThan(firstServer.dy));
+    // The running check's button is green, the other one transparent.
+    FilledButton button(String key) =>
+        tester.widget<FilledButton>(find.byKey(ValueKey(key)));
+    expect(
+      button('freedoom-servers-ping-speed').style!.backgroundColor!.resolve({}),
+      isNot(Colors.transparent),
+    );
+    expect(
+      button('freedoom-servers-ping').style!.backgroundColor!.resolve({}),
+      Colors.transparent,
+    );
+    // While a check runs both buttons stay pressable: the green one stops
+    // it, the other one replaces it (owner, 21.12.2026).
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
-    expect(pings, 0);
+    expect(pings, 1);
 
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             measuring: true,
             pinging: true,
             names: ['A', 'B', 'C'],
             delays: {'A': 50},
+            choice: 'A',
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onSelect: (_) {},
         ),
       ),
     );
@@ -325,21 +440,134 @@ void main() {
 
     await tester.pumpWidget(
       _app(
-        FreedoomServersView(
-          state: const FreedoomServersState(
+        view(
+          const FreedoomServersState(
             loaded: true,
             canTestSpeed: true,
             names: ['A'],
+            choice: 'A',
           ),
-          onPing: () => pings++,
-          onPingAndSpeed: () => full++,
-          onSelect: (_) {},
         ),
       ),
     );
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping')));
     await tester.tap(find.byKey(const ValueKey('freedoom-servers-ping-speed')));
-    expect((pings, full), (1, 1));
+    expect((pings, full), (2, 1));
+  });
+
+  testWidgets('«Автовыбор»: no check buttons, «будет выбран» on top', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            canTestSpeed: true,
+            measuring: true,
+            checkKind: FreedoomCheckKind.auto,
+            names: ['A', 'B', 'C'],
+            delays: {'A': 50, 'B': 70, 'C': null},
+            speedNode: 'C',
+            predicted: 'B',
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('freedoom-servers-ping')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-ping-speed')),
+      findsNothing,
+    );
+    expect(find.text('Замер скорости: C'), findsOneWidget);
+    expect(find.textContaining('Будет выбран: B'), findsOneWidget);
+    expect(find.textContaining('будет выбран'), findsNWidgets(1));
+    expect(
+      find.byKey(const ValueKey('freedoom-server-predicted-B')),
+      findsOneWidget,
+    );
+    // By score (A answers faster); the prediction is marked at its place.
+    expect(titles(tester).first, 'A');
+    // Connected: the node in use replaces the prediction.
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            names: ['A', 'B'],
+            delays: {'A': 50, 'B': 70},
+            predicted: 'B',
+            active: 'A',
+            connected: true,
+          ),
+        ),
+      ),
+    );
+    expect(titles(tester).first, 'A');
+    expect(find.textContaining('Сейчас используется: A'), findsOneWidget);
+    expect(find.textContaining('будет выбран'), findsNothing);
+    // Connected, the node not known yet: no other node's name (notes п. 28).
+    await tester.pumpWidget(
+      _app(
+        _servers(
+          const FreedoomServersState(
+            loaded: true,
+            names: ['A', 'B'],
+            delays: {'A': 50, 'B': 70},
+            predicted: 'B',
+            connected: true,
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('Сейчас используется: определяется…'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('будет выбран'), findsNothing);
+  });
+
+  testWidgets('«Ручной выбор»: the ping method, «Ping Freedoom» first', (
+    tester,
+  ) async {
+    final chosen = <FreedoomPingMethod>[];
+    await tester.pumpWidget(
+      _app(
+        FreedoomServersView(
+          state: const FreedoomServersState(
+            loaded: true,
+            names: ['A'],
+            choice: 'A',
+          ),
+          onPing: _noop,
+          onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
+          onSelect: (_) {},
+          onRefresh: _noop,
+          onPingMethod: chosen.add,
+        ),
+      ),
+    );
+    expect(find.text('Ping Freedoom'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('freedoom-servers-ping-method')),
+    );
+    await tester.pumpAndSettle();
+    for (final name in ['TCP', 'GET', 'HEAD']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tester.tap(find.text('TCP'));
+    await tester.pumpAndSettle();
+    expect(chosen, [FreedoomPingMethod.tcp]);
+    // «Автовыбор» measures its own way: no choice there.
+    await tester.pumpWidget(
+      _app(_servers(const FreedoomServersState(loaded: true, names: ['A']))),
+    );
+    expect(
+      find.byKey(const ValueKey('freedoom-servers-ping-method')),
+      findsNothing,
+    );
   });
 
   test('speed is shown in bytes per second', () async {
@@ -357,7 +585,10 @@ void main() {
           state: const FreedoomServersState(loaded: true),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -383,7 +614,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -391,7 +625,7 @@ void main() {
         .widgetList<ListTile>(find.byType(ListTile))
         .map((tile) => (tile.title! as Text).data)
         .toList();
-    expect(titles, ['Автоматически', 'B', 'C', 'A']);
+    expect(titles, ['B', 'C', 'A']);
     expect(find.text('Ограничен'), findsOneWidget);
   });
 
@@ -406,7 +640,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -430,7 +667,10 @@ void main() {
           ),
           onPing: _noop,
           onPingAndSpeed: _noop,
+          onAutomatic: (_) {},
+          onSort: (_) {},
           onSelect: (_) {},
+          onRefresh: _noop,
         ),
       ),
     );
@@ -458,3 +698,19 @@ void main() {
     expect(code, 1);
   });
 }
+
+FreedoomServersView _servers(
+  FreedoomServersState state, {
+  ValueChanged<String>? onSelect,
+  ValueChanged<bool>? onAutomatic,
+  ValueChanged<FreedoomServerSort>? onSort,
+  VoidCallback? onRefresh,
+}) => FreedoomServersView(
+  state: state,
+  onPing: _noop,
+  onPingAndSpeed: _noop,
+  onAutomatic: onAutomatic ?? (_) {},
+  onSort: onSort ?? (_) {},
+  onSelect: onSelect ?? (_) {},
+  onRefresh: onRefresh ?? _noop,
+);

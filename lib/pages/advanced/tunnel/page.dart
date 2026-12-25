@@ -127,6 +127,20 @@ class VpnTunnelPane extends StatelessWidget {
                           title: l.prototypeAndroidSystemVpn,
                           icon: LucideIcons.appWindow,
                         ),
+                      // FreedoomVPN: «Раздать VPN» — the LAN proxy of the
+                      // running VPN for another device (notes п. 34).
+                      if (!freedoomOneXrayExtras)
+                        _entry(
+                          context,
+                          controller,
+                          destination: TunnelDestination.share,
+                          title: l.fvShareTitle,
+                          subtitle:
+                              controller.group('lanProxy')['enabled'] == true
+                              ? l.fvShareOn
+                              : l.fvShareOff,
+                          icon: LucideIcons.share2,
+                        ),
                       if (!controller.proxyMode &&
                           controller.supportsWindowsSystemVpn)
                         _entry(

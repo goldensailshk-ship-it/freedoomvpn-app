@@ -106,7 +106,7 @@ void main() {
     final external = await File('${root.path}/external-backup.json')
         .writeAsString('same backup');
     final backup = {
-      'target': BackupTarget(external.path, 'OneXray-backup.json').toJson(),
+      'target': BackupTarget(external.path, 'FreedoomVPN-backup.json').toJson(),
       'boundAt': 42,
     };
     await preferences.saveLocalApi(api);
