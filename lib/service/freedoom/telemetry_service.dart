@@ -9,6 +9,7 @@ import 'package:onexray/service/freedoom/store.dart';
 
 typedef FreedoomReportSender = Future<void> Function(
   List<Map<String, dynamic>> records,
+  String ticket,
 );
 
 /// Node check traffic counter and the anonymous `POST /app/probe-report`
@@ -18,9 +19,11 @@ class FreedoomTelemetryService {
   FreedoomTelemetryService({
     FreedoomStore? store,
     FreedoomReportSender? send,
+    Future<String?> Function()? ticket,
     DateTime Function()? now,
   }) : _store = store ?? FreedoomServices.instance.store,
        _send = send ?? _defaultSend,
+       _ticket = ticket ?? FreedoomServices.instance.session.reportTicket,
        _now = now ?? DateTime.now;
 
   static final instance = FreedoomTelemetryService();
@@ -43,17 +46,23 @@ class FreedoomTelemetryService {
 
   final FreedoomStore _store;
   final FreedoomReportSender _send;
+
+  /// The daily pass of `GET /app/config` (`X-Report-Ticket`).
+  final Future<String?> Function() _ticket;
   final DateTime Function() _now;
   Timer? _timer;
   Future<void> _chain = Future.value();
 
-  static Future<void> _defaultSend(List<Map<String, dynamic>> records) =>
-      FreedoomServices.instance.api.send(
-        'POST',
-        '/app/probe-report',
-        body: {'reports': records},
-        anonymous: true,
-      );
+  static Future<void> _defaultSend(
+    List<Map<String, dynamic>> records,
+    String ticket,
+  ) => FreedoomServices.instance.api.send(
+    'POST',
+    '/app/probe-report',
+    body: {'reports': records},
+    anonymous: true,
+    headers: {'X-Report-Ticket': ticket},
+  );
 
   /// Serializes store updates (counters and queue are read-modify-write).
   Future<T> _locked<T>(Future<T> Function() action) {
@@ -141,9 +150,12 @@ class FreedoomTelemetryService {
             minInterval) {
       return false;
     }
+    // No daily pass yet: the queue waits for the next config.
+    final ticket = await _ticket();
+    if (ticket == null) return false;
     final part = queue.take(batch).toList();
     try {
-      await _send(part);
+      await _send(part, ticket);
     } on FreedoomApiException {
       return false;
     } on FreedoomUnreachableException {

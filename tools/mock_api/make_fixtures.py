@@ -9,7 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from server import PROBE, sample_xray
+from server import NET_MAP, PROBE, sample_xray
 from signing import envelope
 
 OUT = Path(__file__).resolve().parents[2] / "test/fixtures/freedoom"
@@ -47,4 +47,16 @@ write("config_unknown_kid.json", envelope(config, kid="k9"))
 write("endpoints_signed.json", envelope(endpoints))
 write("probe_signed.json", envelope(PROBE))
 write("probe_other_key.json", envelope(PROBE, seed=OTHER_SEED))
+write("net_map_settings_signed.json", envelope(dict(NET_MAP, min_devices=2)))
+write("net_map_answer.json", envelope({
+    "scope": "mobile:25001:12345",
+    "generated_at": "2026-12-27T10:00:00Z",
+    "ttl_s": 300,
+    "nodes": [
+        {"remarks": "UK_REALITY", "group": "foreign", "protocol": "vless/tcp/reality", "state": "ok", "last_ok_at": "2026-12-27T09:58:00Z", "devices": 3},
+        {"remarks": "NL_XHTTP", "group": "foreign", "protocol": "vless/xhttp/reality", "state": "blocked", "last_ok_at": None, "devices": 2},
+    ],
+    "protocol_order": ["vless/tcp/reality", "vless/xhttp/reality"],
+}))
+write("net_map_other_key.json", envelope({"scope": "wifi:AS1", "generated_at": "2026-12-27T10:00:00Z", "nodes": []}, seed=OTHER_SEED))
 print("fixtures written to", OUT)

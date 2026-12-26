@@ -309,4 +309,79 @@ void main() {
     expect(settings.topN, 2);
     expect(settings.stallMs, 2500);
   });
+
+  test('report ticket and net_map thresholds come from /app/config', () async {
+    expect(await session.reportTicket(), isNull);
+    expect((await session.netMapSettings()).minDevices, 1);
+
+    api.routes['GET /app/config'] = (
+      200,
+      {
+        'payments_enabled': false,
+        'report_ticket': 'rt_day1',
+        'net_map': _fixture('net_map_other_key.json'),
+      },
+    );
+    await session.remoteConfig();
+    expect(await session.reportTicket(), 'rt_day1');
+    // Not signed by a trusted key: defaults stay.
+    expect((await session.netMapSettings()).minDevices, 1);
+
+    api.routes['GET /app/config'] = (
+      200,
+      {
+        'payments_enabled': false,
+        'report_ticket': 'rt_day2',
+        'net_map': _fixture('net_map_settings_signed.json'),
+      },
+    );
+    await session.remoteConfig();
+    // The new pass replaces the old one.
+    expect(await session.reportTicket(), 'rt_day2');
+    expect(store.values.values.join(), isNot(contains('rt_day1')));
+    final thresholds = await session.netMapSettings();
+    expect(thresholds.okMinutes, 15);
+    expect(thresholds.failMinutes, 30);
+    expect(thresholds.staleMinutes, 60);
+    expect(thresholds.minDevices, 2);
+  });
+
+  test('the report ticket expires after a day', () async {
+    var now = _now;
+    final timed = FreedoomSessionService(
+      api: session.api,
+      store: store,
+      device: session.device,
+      signingKeys: session.signingKeys,
+      endpoints: session.endpoints,
+      now: () => now,
+    );
+    api.routes['GET /app/config'] = (
+      200,
+      {'payments_enabled': false, 'report_ticket': 'rt_day1'},
+    );
+    await timed.remoteConfig();
+    now = now.add(const Duration(hours: 23));
+    expect(await timed.reportTicket(), 'rt_day1');
+    now = now.add(const Duration(hours: 2));
+    expect(await timed.reportTicket(), isNull);
+  });
+
+  test('extra headers go with anonymous requests', () async {
+    api.routes['GET /app/net-map'] = (200, {'ok': true});
+    await session.api.send(
+      'GET',
+      '/app/net-map',
+      query: {'net': 'wifi'},
+      anonymous: true,
+      headers: {'X-Report-Ticket': 'rt_x'},
+    );
+    final request = api.requests.last;
+    expect(request.headers['X-Report-Ticket'], 'rt_x');
+    expect(request.uri.queryParameters, {'net': 'wifi'});
+    expect(
+      request.headers.keys.map((k) => k.toLowerCase()),
+      isNot(contains('x-hwid')),
+    );
+  });
 }

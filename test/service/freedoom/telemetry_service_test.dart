@@ -15,7 +15,8 @@ void main() {
     var now = DateTime.utc(2026, 12, 16, 10);
     final service = FreedoomTelemetryService(
       store: MemoryFreedoomStore(),
-      send: (_) async {},
+      send: (_, _) async {},
+      ticket: () async => 'rt_x',
       now: () => now,
     );
     await Future.wait([service.countBytes(5000), service.countBytes(1000)]);
@@ -30,9 +31,13 @@ void main() {
     var now = DateTime.utc(2026, 12, 16, 10);
     final sent = <int>[];
     var fail = false;
+    String? ticket;
+    final passes = <String>[];
     final service = FreedoomTelemetryService(
       store: MemoryFreedoomStore(),
-      send: (records) async {
+      ticket: () async => ticket,
+      send: (records, pass) async {
+        passes.add(pass);
         if (fail) throw const FreedoomUnreachableException();
         sent.add(records.length);
       },
@@ -40,6 +45,9 @@ void main() {
     );
     expect(await service.flush(), isFalse);
     await service.report([for (var i = 0; i < 150; i++) _record(i)]);
+    // No daily pass from /app/config yet: nothing is sent.
+    expect(await service.flush(), isFalse);
+    ticket = 'rt_day1';
     expect(await service.flush(), isTrue);
     expect(await service.flush(), isFalse);
     now = now.add(const Duration(minutes: 5));
@@ -48,6 +56,7 @@ void main() {
     fail = false;
     expect(await service.flush(), isTrue);
     expect(sent, [100, 50]);
+    expect(passes, everyElement('rt_day1'));
     now = now.add(const Duration(minutes: 10));
     expect(await service.flush(), isFalse);
   });
@@ -56,7 +65,8 @@ void main() {
     final sent = <List<Map<String, dynamic>>>[];
     final service = FreedoomTelemetryService(
       store: MemoryFreedoomStore(),
-      send: (records) async => sent.add(records),
+      send: (records, _) async => sent.add(records),
+      ticket: () async => 'rt_x',
     );
     await service.report([for (var i = 0; i < 520; i++) _record(i)]);
     await service.flush();
@@ -66,7 +76,12 @@ void main() {
   test('traffic is counted by hour, the last 48 hours kept', () async {
     final store = MemoryFreedoomStore();
     var now = DateTime(2026, 12, 22, 21, 10);
-    final telemetry = FreedoomTelemetryService(store: store, now: () => now);
+    final telemetry = FreedoomTelemetryService(
+      store: store,
+      now: () => now,
+      send: (_, _) async {},
+      ticket: () async => 'rt_x',
+    );
     await telemetry.countBytes(1000);
     await telemetry.countBytes(500);
     now = now.add(const Duration(hours: 1));

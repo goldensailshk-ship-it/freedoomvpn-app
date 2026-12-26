@@ -14,6 +14,11 @@ class FreedoomProbeRecord {
     this.kbps,
     this.cutOff = false,
     this.limited = false,
+    this.net,
+    this.mccMnc,
+    this.zone,
+    this.ttfbMs,
+    this.status,
   });
 
   factory FreedoomProbeRecord.fromJson(Map<String, dynamic> json) =>
@@ -29,6 +34,11 @@ class FreedoomProbeRecord {
         kbps: (json['kbps'] as num?)?.toInt(),
         cutOff: json['cut_off'] == true,
         limited: json['limited'] == true,
+        net: json['net'] as String?,
+        mccMnc: json['mcc_mnc'] as String?,
+        zone: json['zone'] as String?,
+        ttfbMs: (json['ttfb_ms'] as num?)?.toInt(),
+        status: json['status'] as String?,
       );
 
   /// Host name from the panel.
@@ -51,6 +61,20 @@ class FreedoomProbeRecord {
   final int? kbps;
   final bool cutOff;
   final bool limited;
+
+  /// Map of working servers (27.12.2026): `mobile` or `wifi` (the backend
+  /// finds the Wi-Fi provider by the request IP).
+  final String? net;
+  final String? mccMnc;
+
+  /// Cell zone (TAC/LAC digits), only with the location permission.
+  final String? zone;
+
+  /// Time to the first byte of the download.
+  final int? ttfbMs;
+
+  /// `ok`, `limited` or `na`; none for ping-only results.
+  final String? status;
 
   static DateTime roundTime(DateTime time) {
     final utc = time.toUtc();
@@ -75,6 +99,11 @@ class FreedoomProbeRecord {
     'kbps': ?kbps,
     'cut_off': cutOff,
     'limited': limited,
+    'net': ?net,
+    'mcc_mnc': ?mccMnc,
+    'zone': ?zone,
+    'ttfb_ms': ?ttfbMs,
+    'status': ?status,
   };
 }
 

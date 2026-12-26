@@ -7,6 +7,7 @@ import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/device_identity.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
+import 'package:onexray/core/freedoom/net_map.dart';
 import 'package:onexray/core/freedoom/signed_payload.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
@@ -99,6 +100,8 @@ class FreedoomSessionService {
   static const _trialKey = 'trial_expires_at';
   static const _probeKey = 'probe_settings';
   static const _modeKey = 'mode_settings';
+  static const netMapKey = 'net_map_settings';
+  static const ticketKey = 'report_ticket';
   static const _configKey = 'config';
 
   /// Reads the stored session; a stored config that no longer checks out
@@ -140,6 +143,18 @@ class FreedoomSessionService {
     if (mode != null) {
       await store.write(_modeKey, jsonEncode(mode));
     }
+    final netMap = api.openSigned(config.netMapEnvelope);
+    if (netMap != null) {
+      await store.write(netMapKey, jsonEncode(netMap));
+    }
+    final ticket = config.reportTicket;
+    if (ticket != null) {
+      // Replaces the previous pass: only the current one is kept.
+      await store.write(
+        ticketKey,
+        jsonEncode({'ticket': ticket, 'at': _now().toUtc().toIso8601String()}),
+      );
+    }
     return config;
   }
 
@@ -158,6 +173,34 @@ class FreedoomSessionService {
       return FreedoomModeSettings.fromJson(jsonDecode(raw));
     } on FormatException {
       return const FreedoomModeSettings();
+    }
+  }
+
+  /// Thresholds of the map of working servers: the last signed `net_map`
+  /// object, else defaults.
+  Future<FreedoomNetMapSettings> netMapSettings() async {
+    final raw = await store.read(netMapKey);
+    if (raw == null) return const FreedoomNetMapSettings();
+    try {
+      return FreedoomNetMapSettings.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return const FreedoomNetMapSettings();
+    }
+  }
+
+  /// The daily report pass, `null` when none or older than a day.
+  Future<String?> reportTicket() async {
+    final raw = await store.read(ticketKey);
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map) return null;
+      final ticket = json['ticket'];
+      final at = DateTime.tryParse(json['at'] as String? ?? '');
+      if (ticket is! String || at == null) return null;
+      return _now().difference(at) < const Duration(days: 1) ? ticket : null;
+    } on FormatException {
+      return null;
     }
   }
 

@@ -147,8 +147,16 @@ class FreedoomApiClient {
     Map<String, dynamic>? query,
     String? accessToken,
     bool anonymous = false,
+    Map<String, String>? headers,
   }) async {
-    final request = _Request(method, '$apiPrefix$path', body, query, anonymous);
+    final request = _Request(
+      method,
+      '$apiPrefix$path',
+      body,
+      query,
+      anonymous,
+      headers,
+    );
     final first = await _tryRoutes(request, accessToken);
     if (first != null) {
       return first;
@@ -237,6 +245,7 @@ class FreedoomApiClient {
             ...device,
             if (accessToken != null) 'Authorization': 'Bearer $accessToken',
           };
+    requestHeaders.addAll(request.headers ?? const {});
     for (final route in routes) {
       final client = route.viaVpn ? _viaVpn! : _direct;
       final Response<Object?> response;
@@ -313,9 +322,13 @@ class _Request {
     this.body,
     this.query, [
     this.anonymous = false,
+    this.headers,
   ]);
 
   final bool anonymous;
+
+  /// Extra headers, e.g. `X-Report-Ticket`.
+  final Map<String, String>? headers;
 
   final String method;
   final String path;

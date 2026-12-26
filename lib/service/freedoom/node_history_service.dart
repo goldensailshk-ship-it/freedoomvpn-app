@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:onexray/core/freedoom/net_map.dart';
 import 'package:onexray/core/freedoom/node_history.dart';
 import 'package:onexray/core/freedoom/node_quality.dart';
 import 'package:onexray/core/freedoom/probe_report.dart';
@@ -72,6 +73,7 @@ class FreedoomNodeHistoryService {
     }
     final at = FreedoomProbeRecord.roundTime(_now());
     final mobile = network.kind == 'mobile';
+    final query = netMapQuery(network.key);
     _onReport([
       for (final entry in results.entries)
         if (entry.value.measured)
@@ -94,8 +96,24 @@ class FreedoomNodeHistoryService {
             cutOff: entry.value.download?.cutOff ?? false,
             limited:
                 entry.value.download != null && !entry.value.download!.works,
+            net: query?['net'],
+            mccMnc: query?['mcc_mnc'],
+            zone: query?['zone'],
+            ttfbMs: (entry.value.download?.firstByteMs ?? -1) >= 0
+                ? entry.value.download!.firstByteMs
+                : null,
+            status: reportStatus(entry.value),
           ),
     ]);
+  }
+
+  /// `na` without a ping, `ok` / `limited` by the download, none for
+  /// ping-only results.
+  static String? reportStatus(FreedoomNodeQuality quality) {
+    if (quality.delayMs == null) return 'na';
+    final download = quality.download;
+    if (download == null) return null;
+    return download.works ? 'ok' : 'limited';
   }
 
   StreamSubscription<({String kind, String key})>? _subscription;
