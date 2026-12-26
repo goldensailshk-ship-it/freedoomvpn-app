@@ -61,6 +61,7 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
                         FreedoomSpeedService.stop(context)
                         result.success(null)
                     }
+                    "zone" -> result.success(zone())
                     "link" -> result.success(
                         connectivity.activeNetwork
                             ?.let { connectivity.getNetworkCapabilities(it) }
@@ -75,6 +76,33 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
             }
         }
     }
+
+    /**
+     * The zone (TAC / LAC) of the registered cell: a group of neighbouring
+     * cells. Android gives it only with the location permission.
+     */
+    @SuppressLint("MissingPermission")
+    private fun zone(): String? = runCatching {
+        val telephony = context.getSystemService(Context.TELEPHONY_SERVICE)
+            as? android.telephony.TelephonyManager ?: return null
+        val cell = telephony.allCellInfo?.firstOrNull { it.isRegistered } ?: return null
+        when (cell) {
+            is android.telephony.CellInfoLte ->
+                cell.cellIdentity.tac.takeIf { it in 0..65535 }?.let { "tac$it" }
+            is android.telephony.CellInfoWcdma ->
+                cell.cellIdentity.lac.takeIf { it in 0..65535 }?.let { "lac$it" }
+            is android.telephony.CellInfoGsm ->
+                cell.cellIdentity.lac.takeIf { it in 0..65535 }?.let { "lac$it" }
+            else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                cell is android.telephony.CellInfoNr
+            ) {
+                (cell.cellIdentity as? android.telephony.CellIdentityNr)
+                    ?.tac?.takeIf { it in 0..16777215 }?.let { "tac$it" }
+            } else {
+                null
+            }
+        }
+    }.getOrNull()
 
     fun dispose() {
         runCatching { connectivity.unregisterNetworkCallback(linkCallback) }

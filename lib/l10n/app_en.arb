@@ -3299,5 +3299,16 @@
   "fvBackgroundOpen": "Open settings",
   "fvBackgroundLater": "Later",
   "fvServersRecon": "Checking the connection speed without the VPN…",
-  "fvServersWaitingLink": "The connection is slow — the server speed will be measured when it gets better"
+  "fvServersWaitingLink": "The connection is slow — the server speed will be measured when it gets better",
+  "fvLocationTitle": "Auto server choice",
+  "fvLocationText": "The App has a new feature, «Auto server choice». To work properly it needs the location permission — «Allow all the time».",
+  "fvLocationContinue": "Continue",
+  "fvLocationPartialTitle": "Auto choice will not work fully",
+  "fvLocationPartialText": "With this choice «Auto choice» cannot work properly. Choose «Allow all the time» — or do not grant it, but then the feature will not work fully.",
+  "fvLocationAlways": "Allow all the time",
+  "fvLocationNo": "Do not grant",
+  "fvLocationRow": "Location for Auto choice",
+  "fvLocationRowOn": "Allowed all the time",
+  "fvLocationRowPartial": "Only while in use — tap to allow all the time",
+  "fvLocationRowOff": "Not allowed — tap to allow"
 }

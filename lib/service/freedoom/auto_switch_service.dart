@@ -339,9 +339,17 @@ class FreedoomAutoSwitchService {
     await _networkCheck(network);
   }
 
-  Future<void> _networkCheck(String network) async {
-    final how = await _check.networkCheck(network, inUse: active.value);
-    if (how == FreedoomNetworkCheck.full) _fullAt = _now();
+  Future<void> _networkCheck(String network, {bool decide = true}) async {
+    final how = await _check.networkCheck(
+      network,
+      inUse: active.value,
+      decide: decide,
+    );
+    if (how == FreedoomNetworkCheck.full) {
+      _fullAt = _now();
+    } else if (!decide) {
+      await _afterSaved();
+    }
   }
 
   Future<String?> _currentNetwork() async {
@@ -395,14 +403,29 @@ class FreedoomAutoSwitchService {
           key,
           inUse: active.value,
           allowFull: false,
+          decide: false,
         );
         if (how == FreedoomNetworkCheck.deferred) {
           _settle = Timer(wait, () => unawaited(_afterGap()));
+        } else {
+          await _afterSaved();
         }
         return;
       }
     }
-    await _networkCheck(key);
+    await _networkCheck(key, decide: false);
+  }
+
+  /// Saved results of a new network were taken while the VPN runs: the best
+  /// of them only after a «проба жизни» (owner, 26.12.2026, notes п. 44).
+  Future<void> _afterSaved() async {
+    final current = active.value;
+    if (current == null) {
+      final best = _check.best();
+      if (best != null) await _switchTo(best, reason: 'network');
+      return;
+    }
+    await _moveAlive(current, reason: 'network', better: true);
   }
 
   /// The gap is over: the network now, once it has held [networkSettle].
@@ -512,13 +535,55 @@ class FreedoomAutoSwitchService {
       'recon': recon,
       'dropped': dropped,
     });
-    // A normal result of the node (owner, 24.12.2026, notes п. 40).
-    await _check.record(current, result);
-    if (!dropped) return;
-    final best = _check.best();
-    if (best != null && best != current && _better(best, current)) {
-      await _switchTo(best, reason: 'drop');
+    if (!dropped) {
+      // A normal result of the node (owner, 24.12.2026, notes п. 40).
+      await _check.record(current, result);
+      return;
     }
+    // Only to a node alive now (owner, 26.12.2026, notes п. 44); none: the
+    // node stays, unmarked — the last one that carried the traffic.
+    final moved = await _moveAlive(current, reason: 'drop', better: false);
+    if (moved) await _check.record(current, result);
+  }
+
+  /// At most this many candidates get a «проба жизни».
+  static const aliveTries = 3;
+
+  /// Moves from [current] to the first candidate (the best first) whose
+  /// «проба жизни» (64 КБ) passes now; [better]: only candidates better than
+  /// [current]. `false`: none is alive, nothing moves.
+  Future<bool> _moveAlive(
+    String current, {
+    required String reason,
+    required bool better,
+  }) async {
+    final candidates = [
+      for (final name in _check.ranked())
+        if (name != current &&
+            (!better || _check.scoreOf(name) > _check.scoreOf(current)))
+          name,
+    ].take(aliveTries);
+    final nodes = _nodes();
+    for (final candidate in candidates) {
+      if (!_isConnected || active.value != current) return false;
+      final probe = (await nodes.speedTest(
+        names: [candidate],
+        retry: true,
+      ))[candidate];
+      final alive = probe != null && probe.works;
+      _log('alive_probe', {
+        'node': candidate,
+        'alive': alive,
+        'kbps': probe?.kbps,
+        'reason': reason,
+      });
+      if (alive) {
+        await _switchTo(candidate, reason: reason);
+        return true;
+      }
+    }
+    _log('auto_stay', {'node': current, 'reason': reason});
+    return false;
   }
 
   /// Moves the VPN to [node]: within the running group through the private

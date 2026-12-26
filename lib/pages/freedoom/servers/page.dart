@@ -664,7 +664,9 @@ class FreedoomServersPage extends StatelessWidget {
             unawaited(controller.pingAndSpeed());
           },
           onAutomatic: (value) {
-            if (value) unawaited(freedoomAskBackground(context));
+            if (value) {
+              unawaited(freedoomAskBackground(context, location: true));
+            }
             unawaited(
               toast(controller.setAutomatic(value), l.fvServersApplied),
             );

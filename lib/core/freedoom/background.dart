@@ -48,6 +48,10 @@ class FreedoomBackgroundClient {
   /// the App is exempt from battery optimization.
   Future<bool> keepAlive() async => await _call<bool>('speedPrepare') ?? false;
 
+  /// The zone of the mobile cell in use (`tac12345` / `lac123`); `null`
+  /// without the location permission or a mobile cell.
+  Future<String?> zone() => _call<String>('zone');
+
   /// The check ended.
   Future<void> release() => _call<void>('speedStop');
 

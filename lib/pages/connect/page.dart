@@ -162,7 +162,9 @@ class _ConnectPageState extends State<ConnectPage> {
                           onConnection: () {
                             // FreedoomVPN: the phone must not cut the
                             // App's network (notes п. 37).
-                            unawaited(freedoomAskBackground(context));
+                            unawaited(
+                              freedoomAskBackground(context, location: true),
+                            );
                             unawaited(controller.connectionAction(context));
                           },
                           onAddServers: () => controller.addServers(context),

@@ -257,10 +257,34 @@ void main() {
     await h.connect();
     await h._settle();
     await h._settle();
-    // B by ping as soon as 5 answered; D after the check.
-    expect(h.overrides, ['fv-n1-0', 'fv-n3-0']);
+    // The best ping of the first 5 answers (the order of an unknown network
+    // is random), then D after the check.
+    expect(h.overrides, isNotEmpty);
+    expect(h.overrides.last, 'fv-n3-0');
     expect(h.service.active.value, 'D');
   });
+
+  test(
+    'a dropped node stays when no other node is alive now (notes п. 44)',
+    () async {
+      final h = _Harness();
+      addTearDown(h.dispose);
+      await h.connect();
+      await h._settle();
+      final current = h.service.active.value!;
+      final before = h.check.state.value.speeds[current];
+      h.overrides.clear();
+      // Every node is cut after the first kilobytes.
+      h.cut.addAll(['A', 'B', 'C']);
+      h.now = h.now.add(const Duration(minutes: 5));
+      await h.service.checkNow();
+      await h._settle();
+      expect(h.overrides, isEmpty);
+      expect(h.service.active.value, current);
+      // Not marked: its result stays.
+      expect(h.check.state.value.speeds[current], same(before));
+    },
+  );
 
   test('a node better by 25 % takes over, each time (no hold)', () async {
     final h = _Harness();

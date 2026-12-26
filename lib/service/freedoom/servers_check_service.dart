@@ -315,6 +315,16 @@ class FreedoomServersCheckService {
     for (final name in state.value.delays.keys) name: scoreOf(name),
   };
 
+  /// Nodes of the current mode with a working speed, the best first.
+  List<String> ranked() {
+    final scores = {
+      for (final name in state.value.delays.keys)
+        if (inMode(name)) name: scoreOf(name),
+    }..removeWhere((_, score) => score <= 0);
+    return scores.keys.toList()
+      ..sort((a, b) => scores[b]!.compareTo(scores[a]!));
+  }
+
   /// The node tapped in «Автовыбор» while the VPN is off, if any.
   String? get preferred => _preferred;
 
@@ -1065,10 +1075,13 @@ class FreedoomServersCheckService {
   /// taken results decide as a first check.
   /// [allowFull]: `false` returns [FreedoomNetworkCheck.deferred] instead of
   /// a whole check (at most one per 3 minutes for a change of network).
+  /// [decide]: `false` takes saved results without a decision (the VPN
+  /// runs: it moves only to a node alive now, notes п. 44).
   Future<FreedoomNetworkCheck> networkCheck(
     String key, {
     String? inUse,
     bool allowFull = true,
+    bool decide = true,
   }) async {
     final saved = await _saved(key);
     final age = saved == null ? null : _now().difference(saved.at);
@@ -1086,8 +1099,10 @@ class FreedoomServersCheckService {
         await _loadContext();
         _set(saved.state);
         _log('network_results', {'network': key, 'age_s': age.inSeconds});
-        _first = true;
-        _decide();
+        if (decide) {
+          _first = true;
+          _decide();
+        }
         return age <= freshAge
             ? FreedoomNetworkCheck.fresh
             : FreedoomNetworkCheck.confirmed;

@@ -118,6 +118,8 @@ class SettingsPage extends StatelessWidget {
                     const FreedoomAutoModeRow(),
                     // FreedoomVPN: work in the background (notes п. 37).
                     const FreedoomBackgroundRow(),
+                    // FreedoomVPN: the cell zone for «Автовыбор» (п. 44).
+                    const FreedoomLocationRow(),
                     // FreedoomVPN Test only: the debug screen.
                     if (freedoomTestBuild)
                       SettingRow(
