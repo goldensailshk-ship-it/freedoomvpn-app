@@ -31,6 +31,27 @@ void main() {
     addTearDown(db.close);
   });
 
+  test('apply before the services start does not wait on itself', () async {
+    // FreedoomVPN first login (22.12 / 27.12.2026): the subscription was saved
+    // and selected before the home screen started the services; apply hung
+    // because initialize() queued behind it in the same command queue.
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final coordinator = ConnectionCoordinator(
+      database: db,
+      observeStatus: () async {},
+      disposeStatus: () {},
+      readRuntime: () async => null,
+      inspect: (runtime, {observedStatus}) async =>
+          const HostConnection(VpnStatus.disconnected),
+      prepare: (_, _) async => throw StateError('not started'),
+      start: (_) async => throw StateError('not started'),
+      stop: () async => const HostConnection(VpnStatus.disconnected),
+    );
+    addTearDown(coordinator.dispose);
+    final config = await coordinator.configuration;
+    await coordinator.apply(config).timeout(const Duration(seconds: 5));
+  });
+
   group('Windows handover', () {
     late ConnectionCoordinator coordinator;
     late ConnectionRuntime replacement;

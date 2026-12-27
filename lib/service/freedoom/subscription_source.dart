@@ -277,16 +277,15 @@ abstract final class FreedoomSubscriptionSource {
         ? await subscriptions
               .insertSubscription(input)
               .then((r) => (r.success ? null : r.status, r.error))
-        : await subscriptions
-              .refreshSubscriptionResult(existing)
-              .then(
-                (r) => (
-                  r.status == SubscriptionUpdateResult.success
-                      ? null
-                      : r.status,
-                  r.error,
-                ),
-              );
+        : await _withoutRunningProtection(
+            subscriptions,
+            () => subscriptions.refreshSubscriptionResult(existing),
+          ).then(
+            (r) => (
+              r.status == SubscriptionUpdateResult.success ? null : r.status,
+              r.error,
+            ),
+          );
     trace(existing == null ? 'inserted' : 'refreshed', {
       'status': status?.name ?? 'success',
       if (error != null) 'error': '$error',
@@ -305,6 +304,26 @@ abstract final class FreedoomSubscriptionSource {
       throw error;
     }
     throw FreedoomSourceException(status);
+  }
+}
+
+/// OneXray keeps the profiles of the running VPN when it refreshes a
+/// subscription. For the FreedoomVPN source that kept the first connected
+/// server for good: a new choice added its profile next to the old one and
+/// the restarted VPN took the old one again (trial run 27.12.2026, the IP
+/// never changed). The source is rebuilt as a whole, so nothing is kept; the
+/// running VPN has its own copy of the configuration until it restarts.
+Future<T> _withoutRunningProtection<T>(
+  SubscriptionService subscriptions,
+  Future<T> Function() refresh,
+) async {
+  final previous = subscriptions.referenceReader;
+  subscriptions.referenceReader = () async =>
+      const SubscriptionNodeReferences();
+  try {
+    return await refresh();
+  } finally {
+    subscriptions.referenceReader = previous;
   }
 }
 

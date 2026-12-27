@@ -252,6 +252,46 @@ void main() {
       expect(selected, [source.id, source.id]);
     });
 
+    test(
+      'a new choice replaces the running profile (IP never changed)',
+      () async {
+        load = () async => FreedoomSubscriptionSource.content(
+          _payload([
+            _node('A', 'n1.example.org'),
+            _node('B', 'n2.example.org'),
+          ]),
+          pinned: 'A',
+        );
+        await FreedoomSubscriptionSource.sync(service, (_) async {});
+        Future<List<String>> names() async => [
+          for (final row in await database.coreConfigDao.allActiveServerRows())
+            if (row.type == CoreConfigType.Remnawave.name) row.name,
+        ];
+        expect(await names(), ['A']);
+        final running =
+            (await database.coreConfigDao.allActiveServerRows()).single.id;
+
+        // OneXray protects the profiles of the running VPN on refresh.
+        final reader = service.referenceReader;
+        service.referenceReader = () async =>
+            SubscriptionNodeReferences(runningIds: {running});
+        load = () async => FreedoomSubscriptionSource.content(
+          _payload([
+            _node('A', 'n1.example.org'),
+            _node('B', 'n2.example.org'),
+          ]),
+          pinned: 'B',
+        );
+        await FreedoomSubscriptionSource.sync(service, (_) async {});
+        // Only the new choice is left, so the restarted VPN cannot take A.
+        expect(await names(), ['B']);
+        expect((await service.referenceReader()).runningIds, {
+          running,
+        }, reason: 'the protection comes back after the refresh');
+        service.referenceReader = reader;
+      },
+    );
+
     test('API errors reach the screens unchanged', () async {
       const error = FreedoomApiException(
         statusCode: 403,

@@ -1070,10 +1070,17 @@ class ConnectionCoordinator with WidgetsBindingObserver {
     _failureLatched = true;
   }
 
-  Future<void> _run(Future<void> Function() action) => _commands.run(() async {
-    await initialize();
-    return _executeCommand(action);
-  });
+  // FreedoomVPN (trial run 22.12 / 27.12.2026, first login hung for 2 min):
+  // initialize() queues its own command in the same serial queue, so it must
+  // finish before this command is queued — awaiting it inside the command
+  // waited on itself forever when nothing had initialized the services yet.
+  Future<void> _run(Future<void> Function() action) async {
+    if (!_ready) await initialize();
+    return _commands.run(() async {
+      await initialize();
+      return _executeCommand(action);
+    });
+  }
 
   Future<void> _executeCommand(Future<void> Function() action) async {
     _failureLatched = false;
