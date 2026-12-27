@@ -26,8 +26,8 @@ import java.io.File
  *   set by hand only — the App opens the phone's screen for them;
  * - the speed step of «Пинг» in [FreedoomSpeedService], which goes on when
  *   the App is minimized or closed;
- * - Android's messages about the App's network (it is outside the VPN, so
- *   this is the physical one): its estimate of the speed, «internet
+ * - Android's messages about the physical network under the VPN
+ *   ([FreedoomPhysicalNetwork], never the VPN's own): its estimate of the speed, «internet
  *   checked», roaming, suspended, lost — sent to the App as `link` (notes
  *   п. 41: «стало лучше / хуже» for the «разведка»).
  */
@@ -37,16 +37,25 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
     private val connectivity =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
 
+    // Physical networks only (FreedoomPhysicalNetwork): the restart of our
+    // VPN is not «сети нет», its link is not the Wi-Fi's.
     private val linkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) =
-            send(describe(caps))
+            send(physicalLink())
 
-        override fun onLost(network: Network) =
-            send(mapOf("kind" to "none", "lost" to true))
+        override fun onLost(network: Network) = send(physicalLink())
     }
 
+    private fun physicalLink(): Map<String, Any?> =
+        FreedoomPhysicalNetwork.current(connectivity)
+            ?.let { connectivity.getNetworkCapabilities(it) }
+            ?.let { describe(it) }
+            ?: mapOf("kind" to "none", "lost" to true)
+
     init {
-        runCatching { connectivity.registerDefaultNetworkCallback(linkCallback) }
+        runCatching {
+            connectivity.registerNetworkCallback(FreedoomPhysicalNetwork.request, linkCallback)
+        }
         channel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -62,12 +71,7 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
                         result.success(null)
                     }
                     "zone" -> result.success(zone())
-                    "link" -> result.success(
-                        connectivity.activeNetwork
-                            ?.let { connectivity.getNetworkCapabilities(it) }
-                            ?.let { describe(it) }
-                            ?: mapOf("kind" to "none", "lost" to true),
-                    )
+                    "link" -> result.success(physicalLink())
                     else -> result.notImplemented()
                 }
             } catch (error: Exception) {
@@ -109,8 +113,16 @@ class FreedoomBackground(private val context: Context, messenger: BinaryMessenge
         channel.setMethodCallHandler(null)
     }
 
+    private var lastLink: Map<String, Any?>? = null
+
     private fun send(link: Map<String, Any?>) {
-        main.post { runCatching { channel.invokeMethod("link", link) } }
+        main.post {
+            // Events of another physical network (mobile under Wi-Fi) repeat
+            // the same picture: send it once.
+            if (link == lastLink) return@post
+            lastLink = link
+            runCatching { channel.invokeMethod("link", link) }
+        }
     }
 
     private fun describe(caps: NetworkCapabilities): Map<String, Any?> = mapOf(

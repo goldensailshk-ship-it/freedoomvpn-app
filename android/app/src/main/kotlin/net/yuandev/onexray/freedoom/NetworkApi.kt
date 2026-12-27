@@ -20,8 +20,8 @@ import net.yuandev.onexray.pigeon.FreedoomNetworkInfo
 
 /**
  * The underlying network of the App process for per-network node history.
- * The App is excluded from its VPN, so its default network is the physical
- * one. Needs no permissions: no Wi-Fi name, location or phone state.
+ * The physical network under the VPN (FreedoomPhysicalNetwork): a VPN
+ * network is never read. Needs no permissions: no Wi-Fi name, location or phone state.
  * - Wi-Fi / Ethernet: hash of default gateway, DNS servers and the IPv6 /64
  *   prefix (LinkProperties).
  * - Mobile: operator MCC-MNC (TelephonyManager.getNetworkOperator).
@@ -47,7 +47,9 @@ class FreedoomNetworkApi(
     }
 
     fun start() {
-        runCatching { connectivity.registerDefaultNetworkCallback(callback) }
+        runCatching {
+            connectivity.registerNetworkCallback(FreedoomPhysicalNetwork.request, callback)
+        }
     }
 
     fun dispose() {
@@ -65,7 +67,7 @@ class FreedoomNetworkApi(
     }
 
     private fun read(): FreedoomNetworkInfo {
-        val network = connectivity.activeNetwork
+        val network = FreedoomPhysicalNetwork.current(connectivity)
             ?: return FreedoomNetworkInfo(kind = "none", key = "none")
         val caps = connectivity.getNetworkCapabilities(network)
         val link = connectivity.getLinkProperties(network)
