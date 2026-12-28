@@ -214,18 +214,23 @@ void main() {
     });
   });
 
-  test('«разведка» 2 below 500 КБ/с: the choice by ping, the speed waits '
-      'for «стало лучше» or 2 minutes', () {
+  test('«разведка» 2 below 500 КБ/с: «Автовыбор» hears it (an «Авария» if '
+      'needed), the speed waits for «стало лучше» or 2 minutes, then a first '
+      'decision (notes п. 46)', () {
     fakeAsync((async) {
       final h = _Harness(recon: [8000, 1000, 1000, 8000]);
       final done = <bool>[];
+      final low = <int?>[];
       h.service.autoDone.listen(done.add);
-      unawaited(h.service.autoCheck(first: true));
+      h.service.lowLink.listen(low.add);
+      unawaited(h.service.autoCheck());
       async.flushMicrotasks();
       expect(h.downloads, isEmpty);
       expect(h.service.state.value.waiting, isTrue);
-      // Decided by ping, as a first check.
-      expect(done, [true]);
+      // No choice by ping alone: «Автовыбор» is told the connection.
+      expect(low, [1000]);
+      expect(done, isEmpty);
+      // With the VPN off, the node that would be used is the best ping.
       expect(h.service.predicted.value, 'B');
       // 2 minutes: still slow.
       async.elapse(const Duration(minutes: 2));
@@ -236,7 +241,8 @@ void main() {
       async.flushMicrotasks();
       expect(h.downloads, ['B', 'A']);
       expect(h.service.state.value.waiting, isFalse);
-      expect(done, [true, false]);
+      // Not a first check, but it decides as one.
+      expect(done, [true]);
     });
   });
 

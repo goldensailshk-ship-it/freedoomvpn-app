@@ -31,6 +31,7 @@ class FreedoomNodeWatchService {
     Future<void> Function()? check,
     Future<String?> Function()? choice,
     Future<void> Function(String node)? confirm,
+    void Function(FreedoomWatchEvent event)? onEvent,
     DateTime Function()? now,
     bool? supported,
     this.interval = const Duration(seconds: 2),
@@ -38,6 +39,7 @@ class FreedoomNodeWatchService {
        _check = check ?? FreedoomAutoSwitchService.instance.checkNow,
        _choice = choice ?? (() => FreedoomNodesService().choice()),
        _confirm = confirm ?? FreedoomNodeHistoryService.instance.confirm,
+       _onEvent = onEvent ?? FreedoomAutoSwitchService.instance.watchEvent,
        _now = now ?? DateTime.now,
        _supported = supported ?? FreedoomCoreClient().supported;
 
@@ -50,6 +52,10 @@ class FreedoomNodeWatchService {
   final Future<void> Function() _check;
   final Future<String?> Function() _choice;
   final Future<void> Function(String node) _confirm;
+
+  /// Every event goes to «Автовыбор» first (a stall or a working node,
+  /// notes п. 46).
+  final void Function(FreedoomWatchEvent event) _onEvent;
   final DateTime Function() _now;
   final bool _supported;
   final Duration interval;
@@ -121,6 +127,7 @@ class FreedoomNodeWatchService {
           }),
         );
       }
+      if (event != null) _onEvent(event);
       switch (event) {
         case FreedoomWatchEvent.stall || FreedoomWatchEvent.drop:
           final at = _now();

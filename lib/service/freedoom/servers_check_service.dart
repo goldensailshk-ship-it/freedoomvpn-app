@@ -259,6 +259,21 @@ class FreedoomServersCheckService {
   Stream<bool> get autoDone => _autoDone.stream;
   final _autoDone = StreamController<bool>.broadcast();
 
+  /// «Автовыбор»: «разведка» 2 was below [slowKbps] (kilobits per second):
+  /// instead of a choice by ping alone «Автовыбор» decides whether an
+  /// «Авария» is needed (owner, 28.12.2026, notes п. 46). The speed waits for
+  /// the connection; the decision after it is that of a first check.
+  Stream<int?> get lowLink => _lowLink.stream;
+  final _lowLink = StreamController<int?>.broadcast();
+
+  /// The node the VPN uses now (set by «Автовыбор»): its speed is measured
+  /// first (notes п. 46, Н4).
+  String? Function()? inUseNode;
+
+  /// The next decision of the running «Автовыбор» check is that of a first
+  /// check (an «Авария» chose meanwhile).
+  void markFirst() => _first = true;
+
   bool _first = false;
 
   /// The node in use, measured first.
@@ -418,7 +433,7 @@ class FreedoomServersCheckService {
       return;
     }
     _first = first;
-    _inUse = inUse;
+    _inUse = inUse ?? inUseNode?.call();
     await _check(FreedoomCheckKind.auto, clearForeign: true);
   }
 
@@ -690,9 +705,14 @@ class FreedoomServersCheckService {
       }
     }
     if (reconAvailable && (_recon2 ?? 0) < slowKbps) {
-      // Too slow for the speed: the choice is by ping meanwhile, and the
-      // speed waits for the connection.
-      if (kind == FreedoomCheckKind.auto) _decide();
+      // Too slow for the speed: it waits for the connection. «Автовыбор»
+      // does not choose by ping alone: an «Авария» if the node in use does
+      // not work (notes п. 46); the decision after the speed is that of a
+      // first check.
+      if (kind == FreedoomCheckKind.auto) {
+        _first = true;
+        _lowLink.add(reconAvailable ? _recon2 : null);
+      }
       _set(state.value.copyWith(waiting: true));
       final kbps = await waitLink(
         every: slowWait,
@@ -868,6 +888,51 @@ class FreedoomServersCheckService {
       ),
     );
     if (run == _run) _set(state.value.copyWith(speedNode: () => null));
+  }
+
+  /// A quick ping of [names] outside a check (the search of a live node,
+  /// notes п. 46): the results go to the list as well. [reconKbps] sizes the
+  /// window.
+  Future<Map<String, int?>> pingNodes(
+    List<String> names, {
+    int? reconKbps,
+  }) async {
+    if (names.isEmpty) return {};
+    final nodes = _nodes();
+    final result = <String, int?>{};
+    final window = windowFor(reconKbps);
+    await FreedoomNodesService.foreground(
+      () => nodes.quickTest(
+        method: autoPingMethod,
+        names: names,
+        order: names,
+        window: () => window,
+        onProgress: (delays) {
+          result.addAll(delays);
+          _set(
+            state.value.copyWith(delays: {...state.value.delays, ...delays}),
+          );
+        },
+      ),
+    );
+    return result;
+  }
+
+  /// The node in use carries traffic (owner, 28.12.2026): in this zone it
+  /// works. An old «нет ответа» or «ограничен» of it gives way to a fresh
+  /// ping; its speed stays when it worked.
+  Future<void> markWorking(String name) async {
+    final value = state.value;
+    final speed = value.speeds[name];
+    final ok = value.delays[name] != null && (speed == null || speed.works);
+    if (ok || running != null) return;
+    final delay = (await pingNodes([name]))[name];
+    if (delay == null || running != null) return;
+    final speeds = {...state.value.speeds};
+    if (speeds[name]?.works == false) speeds.remove(name);
+    _set(state.value.copyWith(speeds: speeds));
+    _log('auto_working', {'node': name, 'delay': delay});
+    await _save();
   }
 
   /// «Автовыбор» decides now: the first decision of a first check uses the
@@ -1097,7 +1162,20 @@ class FreedoomServersCheckService {
       if (take) {
         stop();
         await _loadContext();
-        _set(saved.state);
+        var state = saved.state;
+        final speed = inUse == null ? null : state.speeds[inUse];
+        if (inUse != null &&
+            state.delays.containsKey(inUse) &&
+            (state.delays[inUse] == null || speed?.works == false)) {
+          // The node in use: its live state, not an old failure (owner,
+          // 28.12.2026, notes п. 46).
+          state = FreedoomServersCheckState(
+            delays: {...state.delays}..remove(inUse),
+            speeds: {...state.speeds}..remove(inUse),
+            finishedAt: state.finishedAt,
+          );
+        }
+        _set(state);
         _log('network_results', {'network': key, 'age_s': age.inSeconds});
         if (decide) {
           _first = true;

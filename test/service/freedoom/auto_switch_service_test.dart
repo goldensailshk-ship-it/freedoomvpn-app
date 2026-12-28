@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
+import 'package:onexray/core/freedoom/recon.dart';
+import 'package:onexray/core/freedoom/traffic_watch.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/auto_switch_service.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
@@ -53,8 +55,23 @@ class _Guard extends FreedoomVpnGuardClient {
   Future<bool> vpnActive() async => false;
 }
 
+class _Recon extends FreedoomRecon {
+  _Recon(this.answers);
+
+  final List<int?> answers;
+  var calls = 0;
+
+  @override
+  Future<({int? kbps, int bytes})> measure() async {
+    final answer = answers[calls < answers.length ? calls : answers.length - 1];
+    calls++;
+    return (kbps: answer, bytes: 1000);
+  }
+}
+
 class _Harness {
   _Harness({
+    this.recon,
     this.groups = false,
     this.russianC = false,
     this.saved,
@@ -100,6 +117,7 @@ class _Harness {
       pingMethod: () async => FreedoomPingMethod.classic,
       autoPingMethod: FreedoomPingMethod.classic,
       store: saved,
+      recon: recon,
       network: () async => networkKey,
       now: () => now,
     );
@@ -117,6 +135,9 @@ class _Harness {
       networkSettle: Duration.zero,
     )..start();
   }
+
+  /// «Разведка»; `null`: the connection counts as good.
+  final _Recon? recon;
 
   /// The phone's storage of the check and the node in use (notes п. 39).
   final FreedoomStore? saved;
@@ -285,6 +306,85 @@ void main() {
       expect(h.check.state.value.speeds[current], same(before));
     },
   );
+
+  test('a dropped node: the 3 best are dead, the connection is good — a ping '
+      'of all the others and the first alive by ping (notes п. 46)', () async {
+    final h = _Harness(extra: 3);
+    addTearDown(h.dispose);
+    h.kbps
+      ..['A'] = 20000
+      ..['B'] = 15000
+      ..['C'] = 12000
+      ..['D'] = 10000
+      ..['E'] = 3000
+      ..['F'] = 2000;
+    h.delays
+      ..['E.example.org'] = 150
+      ..['F.example.org'] = 60;
+    await h.diagnose();
+    await h.connect();
+    expect(h.service.active.value, 'A');
+    h.cut.addAll(['A', 'B', 'C', 'D']);
+    h.probed.clear();
+    h.now = h.now.add(const Duration(minutes: 5));
+    await h.service.checkNow();
+    await h._settle();
+    // A measured; B, C, D (the best by score) dead; then F, the best ping.
+    expect(h.probed, ['A', 'B', 'C', 'D', 'F']);
+    expect(h.service.active.value, 'F');
+  });
+
+  test(
+    '«Авария»: the traffic stalled and the connection is 50–500 КБ/с — '
+    'the first alive by ping, at most once per 2 minutes (notes п. 46)',
+    () async {
+      // Three «разведки» of the first check good, then 375 КБ/с.
+      final h = _Harness(extra: 2, recon: _Recon([8000, 8000, 8000, 3000]));
+      addTearDown(h.dispose);
+      h.kbps
+        ..['A'] = 20000
+        ..['B'] = 9000
+        ..['C'] = 8000
+        ..['D'] = 7000
+        ..['E'] = 6000;
+      h.delays['D.example.org'] = 50;
+      await h.connect();
+      await h._settle();
+      await h._settle();
+      expect(h.service.active.value, 'A');
+      h.cut.add('A');
+      h.probed.clear();
+      h.service.watchEvent(FreedoomWatchEvent.stall);
+      await h.service.checkNow();
+      await h._settle();
+      // No speed measured: a ping of all, D (the best ping) alive.
+      expect(h.probed, ['D']);
+      expect(h.service.active.value, 'D');
+      // D stalls at once: the next «Авария» waits 2 minutes.
+      h.cut.add('D');
+      h.probed.clear();
+      h.service.watchEvent(FreedoomWatchEvent.stall);
+      await h.service.checkNow();
+      await h._settle();
+      expect(h.probed, isEmpty);
+      expect(h.service.active.value, 'D');
+    },
+  );
+
+  test('the node in use carries traffic: an old «нет ответа» of it gives way '
+      'to a fresh ping (notes п. 46)', () async {
+    final h = _Harness();
+    addTearDown(h.dispose);
+    h.kbps['A'] = 20000;
+    await h.diagnose();
+    await h.connect();
+    expect(h.service.active.value, 'A');
+    final value = h.check.state.value;
+    h.check.state.value = value.copyWith(delays: {...value.delays, 'A': null});
+    h.service.watchEvent(FreedoomWatchEvent.healthy);
+    await h._settle();
+    expect(h.check.state.value.delays['A'], 100);
+  });
 
   test('a node better by 25 % takes over, each time (no hold)', () async {
     final h = _Harness();

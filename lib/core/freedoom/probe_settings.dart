@@ -79,6 +79,42 @@ class FreedoomProbeSettings {
   final double stabilityWeight;
   final double historyWeight;
 
+  /// «Проба жизни» (owner, 28.12.2026, notes п. 46): a node is alive when
+  /// [aliveBytes] come within [aliveTimeoutMs]; it asks «жив», not «быстр».
+  static const aliveBytes = 16 * 1024;
+  static const aliveTimeoutMs = 8000;
+
+  /// These settings for a «проба жизни»: [aliveTimeoutMs], no stall and
+  /// no drop rule (a slow node that answers is alive).
+  FreedoomProbeSettings forAlive() => FreedoomProbeSettings(
+    pingUrls: pingUrls,
+    downloadUrls: downloadUrls,
+    pingTimeoutMs: pingTimeoutMs,
+    pingSamples: pingSamples,
+    downloadBytes: downloadBytes,
+    retryBytes: retryBytes,
+    topN: topN,
+    timeoutMs: aliveTimeoutMs,
+    stallMs: aliveTimeoutMs,
+    stallAfterMinBytes: stallAfterMinBytes,
+    stallAfterMaxBytes: stallAfterMaxBytes,
+    dropRatio: 0,
+    fastKbps: fastKbps,
+    fastPingMs: fastPingMs,
+    minKbps: minKbps,
+    slowPingMs: slowPingMs,
+    retryMinutes: retryMinutes,
+    backgroundMinutes: backgroundMinutes,
+    switchGain: switchGain,
+    switchChecks: switchChecks,
+    switchMinMinutes: switchMinMinutes,
+    switchBackMinutes: switchBackMinutes,
+    speedWeight: speedWeight,
+    pingWeight: pingWeight,
+    stabilityWeight: stabilityWeight,
+    historyWeight: historyWeight,
+  );
+
   /// [url] with `{bytes}` replaced.
   static String downloadUrl(String url, int bytes) =>
       url.replaceAll('{bytes}', '$bytes');

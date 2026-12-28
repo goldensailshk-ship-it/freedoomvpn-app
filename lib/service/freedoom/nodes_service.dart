@@ -377,6 +377,42 @@ class FreedoomNodesService {
     return result;
   }
 
+  /// «Проба жизни» of [name] (owner, 28.12.2026, notes п. 46): 16 КБ within
+  /// 8 s through the node, no stall rule; `null` when the node is unknown.
+  /// Once a test address gave data, only that one is tried, so a dead node
+  /// costs at most 8 s.
+  Future<FreedoomProbeResult?> aliveTest(String name) async {
+    final settings = (await _settings()).forAlive();
+    const bytes = FreedoomProbeSettings.aliveBytes;
+    final probe = [
+      for (final p in await _probes())
+        if (p.name == name) p,
+    ].firstOrNull;
+    if (probe == null) return null;
+    FreedoomProbeResult? result;
+    for (final url in _urls.order(settings.downloadUrls, ping: false)) {
+      final known = _urls.download;
+      if (known != null && url != known) continue;
+      result = await _core.probeDownload(
+        xrayJson: probe.xrayJson,
+        outboundTag: probe.tag,
+        url: FreedoomProbeSettings.downloadUrl(url, bytes),
+        bytes: bytes,
+        settings: settings,
+      );
+      _onTraffic(result.bytes);
+      if (!result.noData) {
+        _urls.download = url;
+        break;
+      }
+    }
+    return result;
+  }
+
+  /// The «проба жизни» passed: [FreedoomProbeSettings.aliveBytes] came.
+  static bool isAlive(FreedoomProbeResult? result) =>
+      result != null && result.bytes >= FreedoomProbeSettings.aliveBytes;
+
   /// Step 2 for [names] as a job for the Android speed service (notes
   /// п. 37: the speed of «Пинг» is measured even when the App is closed):
   /// for each node, in the order asked, its fcore requests for every test

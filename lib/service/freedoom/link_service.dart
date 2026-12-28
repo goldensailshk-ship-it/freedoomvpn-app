@@ -121,6 +121,9 @@ class FreedoomLinkService {
   FreedoomLinkInfo? latest;
   int? _reference;
   DateTime? _worseAt;
+
+  /// When Android last said «стало лучше».
+  DateTime? betterAt;
   String? _lastText;
   StreamSubscription<Map<String, Object?>>? _subscription;
   final _signals = StreamController<FreedoomLinkSignal>.broadcast();
@@ -171,17 +174,22 @@ class FreedoomLinkService {
     final reference = _reference;
     final down = info.downKbps;
     if (reference == null || down <= 0) {
-      if (wasNone) _signals.add(FreedoomLinkSignal.better);
+      if (wasNone) _better();
       return;
     }
     if (down >= reference * factor || wasNone) {
       _reference = down;
-      _signals.add(FreedoomLinkSignal.better);
+      _better();
     } else if (down * factor <= reference) {
       _reference = down;
       _worseAt = _now();
       _signals.add(FreedoomLinkSignal.worse);
     }
+  }
+
+  void _better() {
+    betterAt = _now();
+    _signals.add(FreedoomLinkSignal.better);
   }
 
   void dispose() {

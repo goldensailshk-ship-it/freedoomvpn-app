@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
+import 'package:onexray/core/freedoom/traffic_watch.dart';
 import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
@@ -167,6 +168,32 @@ class FreedoomAutoSwitchService {
   /// Pinged nodes that let a VPN connected without a node get one.
   static const firstNodes = 5;
 
+  /// «Авария» (owner, 28.12.2026, notes п. 46): a «разведка» from this
+  /// (50 КБ/с, kilobits per second) up to
+  /// [FreedoomServersCheckService.slowKbps] (500 КБ/с) is too slow for the
+  /// speed of the nodes but enough to find one that is alive: a ping of all
+  /// and a «проба жизни» of the [emergencyTries] best by ping. Below it the
+  /// connection is waited for.
+  static const emergencyKbps = 400;
+  static const emergencyTries = 6;
+
+  /// At most one «Авария» per this.
+  static const emergencyGap = Duration(minutes: 2);
+
+  /// After this many searches in a row found no live node, the next one
+  /// waits for Android's «стало лучше».
+  static const searchTries = 10;
+
+  /// A stall of the traffic this recent means the node in use does not work.
+  static const deadWindow = Duration(minutes: 2);
+
+  /// The last event of [FreedoomNodeWatchService] and when.
+  FreedoomWatchEvent? _watchEvent;
+  DateTime? _watchAt;
+  DateTime? _emergencyAt;
+  int _failedSearches = 0;
+  DateTime? _failedAt;
+
   void _onCheck() {
     if (!_unassigned || !_isConnected) return;
     final delays = _check.state.value.delays;
@@ -189,8 +216,10 @@ class FreedoomAutoSwitchService {
     final connection = _connection ?? ConnectionCoordinator.instance.state;
     _listening = connection;
     _check.state.addListener(_onCheck);
+    _check.inUseNode = () => active.value;
     _subscriptions
       ..add(_check.autoDone.listen((first) => unawaited(_onDone(first))))
+      ..add(_check.lowLink.listen((kbps) => unawaited(_onLowLink(kbps))))
       ..add(
         (_networkChanges ?? FreedoomNetworkService.instance.changes).listen(
           (info) => unawaited(_onNetwork(info.key)),
@@ -284,6 +313,8 @@ class FreedoomAutoSwitchService {
     if (!now) {
       _unassigned = false;
       active.value = null;
+      _watchEvent = null;
+      _failedSearches = 0;
       return;
     }
     unawaited(_onConnected().catchError((Object _) {}));
@@ -387,6 +418,10 @@ class FreedoomAutoSwitchService {
 
   Future<void> _settled(String key) async {
     if (_networkNow != key) return;
+    // Another network: the searches count again, the old stall is not of
+    // this network.
+    _failedSearches = 0;
+    _watchEvent = null;
     if (_pausedFrom != null) {
       _pausedFrom = null;
       _check.stop();
@@ -425,7 +460,9 @@ class FreedoomAutoSwitchService {
       if (best != null) await _switchTo(best, reason: 'network');
       return;
     }
-    await _moveAlive(current, reason: 'network', better: true);
+    // The node in use works: only a node better by [gain]; it does not:
+    // any node alive now (owner, 28.12.2026, notes п. 46).
+    await _moveAlive(current, reason: 'network', better: !_dead(current));
   }
 
   /// The gap is over: the network now, once it has held [networkSettle].
@@ -499,11 +536,18 @@ class FreedoomAutoSwitchService {
     if (await nodes.choice() != null) return;
     final current = active.value;
     if (current == null) return;
+    if (!_searchAllowed()) {
+      _log('auto_search_wait', {'node': current, 'failed': _failedSearches});
+      return;
+    }
     final base = _baseKbps;
     // Scheme 3 (owner, 25.12.2026): the connection first.
     bool good(int? kbps) =>
         !_check.reconAvailable ||
         (kbps != null && (base == null || kbps >= base * dropKeep));
+    // The traffic stopped altogether and the connection is in the band of
+    // the «Авария»: find a live node now (notes п. 46).
+    bool crash(int? kbps) => _band(kbps) == _Band.emergency && _stalled();
     bool cancelled() =>
         !_isConnected || active.value != current || _check.running != null;
     int? recon;
@@ -512,15 +556,19 @@ class FreedoomAutoSwitchService {
       recon = await _check.reconNow(stage: 'спад');
       wait = !good(recon);
     }
-    if (wait) {
+    if (wait && !crash(recon)) {
       _log('auto_drop_link', {'node': current, 'recon': recon, 'base': base});
       recon = await _check.waitLink(
         every: dropWait,
-        ok: good,
+        ok: (kbps) => good(kbps) || crash(kbps),
         cancelled: cancelled,
         stage: 'спад',
       );
       if (recon == null || cancelled()) return;
+    }
+    if (!good(recon) && crash(recon)) {
+      await _emergency(current, reason: 'drop', recon: recon);
+      return;
     }
     final speeds = await nodes.speedTest(names: [current]);
     final result = speeds[current];
@@ -546,35 +594,149 @@ class FreedoomAutoSwitchService {
     if (moved) await _check.record(current, result);
   }
 
-  /// At most this many candidates get a «проба жизни».
+  /// At most this many candidates by score get a «проба жизни» first.
   static const aliveTries = 3;
 
-  /// Moves from [current] to the first candidate (the best first) whose
-  /// «проба жизни» (64 КБ) passes now; [better]: only candidates better than
-  /// [current]. `false`: none is alive, nothing moves.
-  Future<bool> _moveAlive(
-    String current, {
+  /// The node in use does not work: none, no answer to the last ping in
+  /// this zone, or its traffic stalled within [deadWindow].
+  bool _dead(String? node) {
+    if (node == null) return true;
+    final delays = _check.state.value.delays;
+    if (delays.containsKey(node) && delays[node] == null) return true;
+    return _stalled();
+  }
+
+  bool _stalled() {
+    final at = _watchAt;
+    return _watchEvent == FreedoomWatchEvent.stall &&
+        at != null &&
+        _now().difference(at) <= deadWindow;
+  }
+
+  /// [FreedoomNodeWatchService] saw [event] on the node in use.
+  void watchEvent(FreedoomWatchEvent event) {
+    _watchEvent = event;
+    _watchAt = _now();
+    if (event != FreedoomWatchEvent.healthy) return;
+    _failedSearches = 0;
+    final current = active.value;
+    if (current == null || !_isConnected) return;
+    // It carries traffic: in this zone it works (owner, 28.12.2026).
+    unawaited(
+      () async {
+        if (await _nodes().choice() != null) return;
+        await _check.markWorking(current);
+      }().catchError((Object _) {}),
+    );
+  }
+
+  _Band _band(int? kbps) {
+    if (!_check.reconAvailable) return _Band.normal;
+    final value = kbps ?? 0;
+    if (value >= FreedoomServersCheckService.slowKbps) return _Band.normal;
+    if (value >= emergencyKbps) return _Band.emergency;
+    return _Band.wait;
+  }
+
+  /// After [searchTries] fruitless searches in a row, only Android's
+  /// «стало лучше» lets the next one run.
+  bool _searchAllowed() {
+    if (_failedSearches < searchTries) return true;
+    final better = _link?.betterAt;
+    final failed = _failedAt;
+    return better != null && failed != null && better.isAfter(failed);
+  }
+
+  bool _searched(bool moved) {
+    if (moved) {
+      _failedSearches = 0;
+    } else {
+      _failedSearches++;
+      _failedAt = _now();
+    }
+    return moved;
+  }
+
+  /// «Разведка» 2 of a check was below 500 КБ/с: an «Авария» when the VPN
+  /// runs and its node does not work; otherwise nothing (notes п. 46).
+  Future<void> _onLowLink(int? kbps) async {
+    if (!_isConnected || await _nodes().choice() != null) return;
+    final current = active.value;
+    if (_band(kbps) != _Band.emergency || !_dead(current)) return;
+    await _emergency(current, reason: 'low_link', recon: kbps);
+  }
+
+  /// «Авария» (owner, 28.12.2026, notes п. 46): a ping of the nodes of the
+  /// mode not [tried], then a «проба жизни» of at most [emergencyTries] of
+  /// them by ping; the first alive takes over. At most once per
+  /// [emergencyGap]. Its results are not the network's history.
+  Future<bool> _emergency(
+    String? current, {
     required String reason,
-    required bool better,
+    int? recon,
+    Set<String> tried = const {},
   }) async {
-    final candidates = [
-      for (final name in _check.ranked())
-        if (name != current &&
-            (!better || _check.scoreOf(name) > _check.scoreOf(current)))
+    final at = _emergencyAt;
+    if (at != null && _now().difference(at) < emergencyGap) {
+      _log('emergency_skip', {'reason': reason});
+      return false;
+    }
+    _emergencyAt = _now();
+    final answered = await _pingAnswered(current, tried, recon);
+    _log('emergency', {
+      'reason': reason,
+      'node': current,
+      'КБ/с': recon == null ? null : (recon / 8).round(),
+      'answered': answered.length,
+    });
+    final moved = await _probeInOrder(
+      current,
+      answered.take(emergencyTries),
+      reason: 'emergency',
+    );
+    if (moved) _check.markFirst();
+    return moved;
+  }
+
+  /// A quick ping of the nodes of the mode other than [current] and
+  /// [tried]: those that answered, the best ping first.
+  Future<List<String>> _pingAnswered(
+    String? current,
+    Set<String> tried,
+    int? recon,
+  ) async {
+    final names = [
+      for (final name in await _nodes().names())
+        if (name != current && !tried.contains(name) && _check.inMode(name))
           name,
-    ].take(aliveTries);
+    ];
+    final delays = await _check.pingNodes(names, reconKbps: recon);
+    return [
+      for (final entry in delays.entries)
+        if (entry.value != null) entry.key,
+    ]..sort((a, b) => delays[a]!.compareTo(delays[b]!));
+  }
+
+  /// A «проба жизни» (16 КБ in 8 s) of [candidates] one by one; the first
+  /// alive takes over. [tried] gets every node probed.
+  Future<bool> _probeInOrder(
+    String? current,
+    Iterable<String> candidates, {
+    required String reason,
+    Set<String>? tried,
+  }) async {
     final nodes = _nodes();
     for (final candidate in candidates) {
       if (!_isConnected || active.value != current) return false;
-      final probe = (await nodes.speedTest(
-        names: [candidate],
-        retry: true,
-      ))[candidate];
-      final alive = probe != null && probe.works;
+      tried?.add(candidate);
+      final probe = await nodes.aliveTest(candidate);
+      final alive = FreedoomNodesService.isAlive(probe);
       _log('alive_probe', {
         'node': candidate,
         'alive': alive,
-        'kbps': probe?.kbps,
+        'КБ': probe == null ? null : probe.bytes ~/ 1024,
+        'ms': probe?.firstByteMs,
+        'error': probe?.error,
         'reason': reason,
       });
       if (alive) {
@@ -582,8 +744,81 @@ class FreedoomAutoSwitchService {
         return true;
       }
     }
-    _log('auto_stay', {'node': current, 'reason': reason});
     return false;
+  }
+
+  /// Moves from [current] to a node alive now (owner, 26–28.12.2026, notes
+  /// п. 44, 46). [better]: the node in use works — only a node better by
+  /// [gain], of the [aliveTries] best by score. Otherwise any live node:
+  /// the [aliveTries] best by score; none alive and the connection good —
+  /// a ping of all the others and a «проба жизни» of those that answered,
+  /// the best ping first; the connection in the band of the «Авария» — an
+  /// «Авария». `false`: none is alive, nothing moves.
+  Future<bool> _moveAlive(
+    String current, {
+    required String reason,
+    required bool better,
+  }) async {
+    final tried = <String>{current};
+    final now = _check.scoreOf(current);
+    if (better && now <= 0) {
+      // It works and this zone has no score of it: nothing to compare with.
+      _log('auto_stay', {'node': current, 'reason': reason, 'works': true});
+      return false;
+    }
+    final candidates = [
+      for (final name in _check.ranked())
+        if (name != current &&
+            (!better || _check.scoreOf(name) >= now * (1 + gain)))
+          name,
+    ].take(aliveTries).toList();
+    if (await _probeInOrder(
+      current,
+      candidates,
+      reason: reason,
+      tried: tried,
+    )) {
+      return _searched(true);
+    }
+    if (better) {
+      _log('auto_stay', {'node': current, 'reason': reason, 'works': true});
+      return false;
+    }
+    if (!_isConnected || active.value != current) return false;
+    // The connection or the nodes (notes п. 46, Н2).
+    final recon = await _check.reconNow(stage: 'поиск');
+    if (!_isConnected || active.value != current) return false;
+    final band = _band(recon);
+    var moved = false;
+    if (band == _Band.normal) {
+      final answered = await _pingAnswered(current, tried, recon);
+      _log('auto_search', {
+        'node': current,
+        'reason': reason,
+        'answered': answered.length,
+      });
+      moved = await _probeInOrder(
+        current,
+        answered,
+        reason: 'search',
+        tried: tried,
+      );
+    } else if (band == _Band.emergency) {
+      moved = await _emergency(
+        current,
+        reason: reason,
+        recon: recon,
+        tried: tried,
+      );
+    }
+    if (!moved) {
+      _log('auto_stay', {
+        'node': current,
+        'reason': reason,
+        'КБ/с': recon == null ? null : (recon / 8).round(),
+      });
+    }
+    return _searched(moved);
   }
 
   /// Moves the VPN to [node]: within the running group through the private
@@ -593,7 +828,16 @@ class FreedoomAutoSwitchService {
     final nodes = _nodes();
     final socket = await _socket();
     final groups = FreedoomRouteGroups.build(await nodes.xray());
-    if (socket == null || groups.isEmpty) return;
+    if (socket == null || groups.isEmpty) {
+      // Test build: why the VPN did not move (notes п. 46, Т6).
+      _log('switch_failed', {
+        'to': node,
+        'reason': reason,
+        'socket': socket != null,
+        'groups': groups.length,
+      });
+      return;
+    }
     final running = FreedoomSubscriptionSource.runningGroup(
       groups,
       await nodes.groupChoice(),
@@ -614,11 +858,14 @@ class FreedoomAutoSwitchService {
       await _moveToGroup(node);
       return;
     }
-    await _core.overrideBalancer(
+    final done = await _core.overrideBalancer(
       socket: socket,
       tag: FreedoomRouteGroups.balancerTag,
       target: tag,
     );
+    if (!done) {
+      _log('switch_failed', {'to': node, 'reason': reason, 'override': false});
+    }
     active.value = node;
     _saveActive(node);
     _ask?.cancel();
@@ -674,3 +921,7 @@ class FreedoomAutoSwitchService {
     return active.value;
   }
 }
+
+/// The connection by a «разведка» (notes п. 46): speeds can be measured;
+/// an «Авария» can find a live node; only waiting.
+enum _Band { normal, emergency, wait }
