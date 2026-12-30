@@ -384,4 +384,25 @@ void main() {
       isNot(contains('x-hwid')),
     );
   });
+
+  test('/app/config with a token: the daily pass inside net_map '
+      '(OpenAPI 0.13)', () async {
+    await store.write('tokens', jsonEncode(_tokens('device', 'dev')));
+    api.routes['GET /app/config'] = (
+      200,
+      {
+        'payments_enabled': false,
+        'net_map': _fixture('net_map_with_ticket_signed.json'),
+      },
+    );
+    await session.remoteConfig();
+    expect(api.requests.last.headers['Authorization'], startsWith('Bearer '));
+    expect(await session.reportTicket(), 'rt_in_map');
+  });
+
+  test('/app/config without a token goes anonymous', () async {
+    api.routes['GET /app/config'] = (200, {'payments_enabled': false});
+    await session.remoteConfig();
+    expect(api.requests.last.headers.containsKey('Authorization'), isFalse);
+  });
 }

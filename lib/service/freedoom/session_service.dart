@@ -130,8 +130,19 @@ class FreedoomSessionService {
   }
 
   /// `GET /app/config`; applies a newer signed endpoint list from it.
+  /// With a token (device, account or link) the backend adds the daily
+  /// report pass (OpenAPI 0.13: `report_ticket` in the `net_map` payload).
   Future<AppRemoteConfig> remoteConfig() async {
-    final json = await api.send('GET', '/app/config');
+    Map<String, dynamic> json;
+    if (_decodeTokens(await store.read(_tokensKey)) == null) {
+      json = await api.send('GET', '/app/config');
+    } else {
+      try {
+        json = await _authorized('GET', '/app/config');
+      } on SessionExpiredException {
+        json = await api.send('GET', '/app/config');
+      }
+    }
     final config = AppRemoteConfig.fromJson(json);
     api.applySignedEndpoints(config.endpointsEnvelope);
     final probe = api.openSigned(config.probeEnvelope);
@@ -147,7 +158,10 @@ class FreedoomSessionService {
     if (netMap != null) {
       await store.write(netMapKey, jsonEncode(netMap));
     }
-    final ticket = config.reportTicket;
+    final inMap = netMap?['report_ticket'];
+    final ticket =
+        config.reportTicket ??
+        (inMap is String && inMap.isNotEmpty ? inMap : null);
     if (ticket != null) {
       // Replaces the previous pass: only the current one is kept.
       await store.write(

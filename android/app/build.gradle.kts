@@ -28,6 +28,9 @@ val dartDefines = providers.gradleProperty("dart-defines").orNull.orEmpty()
     .filter { it.isNotBlank() }
     .map { encoded -> String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }
 val freedoomTest = "FREEDOOM_TEST=true" in dartDefines
+// FreedoomVPN Stage (owner, 30.12.2026): the working App against the test
+// backend, installed next to the working App and FreedoomVPN Test.
+val freedoomStage = "FREEDOOM_STAGE=true" in dartDefines
 
 android {
     namespace = "net.yuandev.onexray"
@@ -50,6 +53,10 @@ android {
         if (freedoomTest) {
             applicationIdSuffix = ".test"
             manifestPlaceholders["appLabel"] = "FreedoomVPN Test"
+            manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+        } else if (freedoomStage) {
+            applicationIdSuffix = ".stage"
+            manifestPlaceholders["appLabel"] = "FreedoomVPN Stage"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
         } else {
             manifestPlaceholders["appLabel"] = "FreedoomVPN"

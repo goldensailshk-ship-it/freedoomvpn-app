@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "kid": "mock",
+  "payload": "eyJva19taW51dGVzIjoxNSwiZmFpbF9taW51dGVzIjozMCwic3RhbGVfbWludXRlcyI6NjAsIm1pbl9kZXZpY2VzIjoxLCJyZXBvcnRfdGlja2V0IjoicnRfaW5fbWFwIiwicmVwb3J0X3RpY2tldF9leHBpcmVzX2F0IjoiMjAyNi0xMi0zMVQwMDowMDowMFoifQ",
+  "sig": "w6_xHtxxQClQnuq_46BJtOQVmlshRRxKuGKo8A1_ms08-2bEdonAphwKNv9eTp5CvZIgrFZAUx1I7p4OyO-8Cg"
+}

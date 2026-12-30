@@ -58,5 +58,7 @@ write("net_map_answer.json", envelope({
     ],
     "protocol_order": ["vless/tcp/reality", "vless/xhttp/reality"],
 }))
+# OpenAPI 0.13: the daily report pass inside the net_map payload.
+write("net_map_with_ticket_signed.json", envelope(dict(NET_MAP, report_ticket="rt_in_map", report_ticket_expires_at="2026-12-31T00:00:00Z")))
 write("net_map_other_key.json", envelope({"scope": "wifi:AS1", "generated_at": "2026-12-27T10:00:00Z", "nodes": []}, seed=OTHER_SEED))
 print("fixtures written to", OUT)

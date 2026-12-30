@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:onexray/core/freedoom/constants.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
 import 'package:onexray/core/freedoom/signing_keys.dart';
+import 'package:onexray/core/freedoom/stage_build.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/device_service.dart';
 import 'package:onexray/service/freedoom/session_service.dart';
@@ -28,6 +29,8 @@ class FreedoomBuildConfig {
         site: production.site,
       );
     }
+    // FreedoomVPN Stage: the test environment of the backend.
+    if (freedoomStageBuild) return FreedoomEndpoints.testing;
     return FreedoomEndpoints.production;
   }
 }
