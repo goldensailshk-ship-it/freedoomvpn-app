@@ -452,7 +452,9 @@ class FreedoomSessionService {
       final payload = SignedPayload.open(envelope, signingKeys());
       config = ConfigPayload.fromJson(payload);
     } on SignedPayloadException catch (error) {
-      throw ConfigRejectedException(error.error.name);
+      throw ConfigRejectedException(
+        '${error.error.name} ${_describeEnvelope(envelope)}',
+      );
     } on FormatException catch (error) {
       throw ConfigRejectedException('format: ${error.message}');
     }
@@ -462,12 +464,33 @@ class FreedoomSessionService {
   Future<ConfigPayload> _checkDeviceAndExpiry(ConfigPayload config) async {
     final identity = await device();
     if (config.hwid != identity.hwid) {
-      throw const ConfigRejectedException('other device');
+      throw ConfigRejectedException(
+        'other device: config ${_short(config.hwid)}, '
+        'device ${_short(identity.hwid)}',
+      );
     }
-    if (!_now().isBefore(config.expiresAt)) {
-      throw const ConfigRejectedException('expired');
+    final now = _now();
+    if (!now.isBefore(config.expiresAt)) {
+      throw ConfigRejectedException(
+        'expired: expires_at ${config.expiresAt.toIso8601String()}, '
+        'phone ${now.toUtc().toIso8601String()}',
+      );
     }
     return config;
+  }
+
+  static String _short(String hwid) =>
+      hwid.length > 6 ? '${hwid.substring(0, 6)}…' : hwid;
+
+  /// Shape of a refused envelope for the error text (no secrets in it:
+  /// the payload is the configuration the device asked for).
+  static String _describeEnvelope(Object? envelope) {
+    if (envelope is! Map) return '(${envelope.runtimeType})';
+    String length(Object? value) =>
+        value is String ? '${value.length}' : '${value.runtimeType}';
+    return '(v ${envelope['v']}, kid ${envelope['kid']}, '
+        'payload ${length(envelope['payload'])}, '
+        'sig ${length(envelope['sig'])})';
   }
 
   /// Calls the API with the access token; refreshes it once on 401.

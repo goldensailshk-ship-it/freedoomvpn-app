@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/stage_build.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/shared/widgets/page_app_bar.dart';
@@ -24,6 +25,10 @@ String freedoomErrorText(AppLocalizations l, Object error) => switch (error) {
   FreedoomApiException(:final message) when message.isNotEmpty => message,
   FreedoomUnreachableException() => l.fvErrorUnreachable,
   ForeignLinkException() => l.fvForeignLink,
+  // FreedoomVPN Test and Stage: the exact reason for the test run report.
+  ConfigRejectedException(:final reason)
+      when freedoomTestBuild || freedoomStageBuild =>
+    '${l.fvErrorConfig}\n$reason',
   ConfigRejectedException() => l.fvErrorConfig,
   SessionExpiredException() => l.fvSessionExpired,
   // FreedoomVPN Test: the technical reason too, for the test run report.

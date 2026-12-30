@@ -144,7 +144,7 @@ void main() {
         isA<ConfigRejectedException>().having(
           (e) => e.reason,
           'reason',
-          'other device',
+          startsWith('other device'),
         ),
       ),
     );
