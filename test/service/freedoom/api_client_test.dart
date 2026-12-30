@@ -98,6 +98,27 @@ void main() {
     expect(direct, [ApiRoute(a, viaVpn: false), ApiRoute(b, viaVpn: false)]);
   });
 
+  test('a large 2xx JSON answer is decoded whole', () async {
+    final body = '{"config":${_read('config_large_signed.json')},"text":"ок"}';
+    final direct = _Hosts({'a.example': body});
+    final answer = await client(direct).send('POST', '/app/trial');
+    expect(answer.keys, ['config', 'text']);
+  });
+
+  test('a 2xx answer that is not JSON says what came', () async {
+    final direct = _Hosts({'a.example': '<html>oops</html>'});
+    await expectLater(
+      client(direct).send('POST', '/app/trial'),
+      throwsA(
+        isA<FreedoomBadAnswerException>().having(
+          (e) => e.details,
+          'details',
+          allOf(contains('String 17'), contains('start "<html>oops</html>"')),
+        ),
+      ),
+    );
+  });
+
   test('falls back to the second address and remembers it', () async {
     final direct = _Hosts({'b.example': '{"ok":true}'});
     final api = client(direct);

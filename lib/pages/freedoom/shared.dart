@@ -31,8 +31,9 @@ String freedoomErrorText(AppLocalizations l, Object error) => switch (error) {
     '${l.fvErrorConfig}\n$reason',
   ConfigRejectedException() => l.fvErrorConfig,
   SessionExpiredException() => l.fvSessionExpired,
-  // FreedoomVPN Test: the technical reason too, for the test run report.
-  _ when freedoomTestBuild => '${l.fvErrorGeneric}\n$error',
+  // FreedoomVPN Test and Stage: the technical reason too, for reports.
+  _ when freedoomTestBuild || freedoomStageBuild =>
+    '${l.fvErrorGeneric}\n$error',
   _ => l.fvErrorGeneric,
 };
 

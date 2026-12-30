@@ -150,6 +150,20 @@ void main() {
     );
   });
 
+  test('a trial answer without config names the fields that came', () async {
+    api.routes['POST /app/trial'] = (200, {'text': 'x', 'tokens': null});
+    await expectLater(
+      session.startDeviceTrial(),
+      throwsA(
+        isA<ConfigRejectedException>().having(
+          (e) => e.reason,
+          'reason',
+          'no config, answer fields: text, tokens',
+        ),
+      ),
+    );
+  });
+
   test('a used device trial is an API error with its code', () async {
     api.routes['POST /app/trial'] = (
       409,

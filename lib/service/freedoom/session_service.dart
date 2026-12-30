@@ -238,7 +238,7 @@ class FreedoomSessionService {
       '/app/trial',
       body: await _deviceBody(),
     );
-    final config = await _acceptConfig(json['config']);
+    final config = await _acceptConfig(json['config'], answer: json);
     await _saveTokens(json['tokens']);
     final expires = json['trial_expires_at'];
     if (expires is String && DateTime.tryParse(expires) != null) {
@@ -299,7 +299,7 @@ class FreedoomSessionService {
       '/app/link',
       body: {...await _deviceBody(), 'url': link.trim()},
     );
-    final config = await _acceptConfig(json['config']);
+    final config = await _acceptConfig(json['config'], answer: json);
     await _saveTokens(json['tokens']);
     return config;
   }
@@ -347,7 +347,7 @@ class FreedoomSessionService {
       '/app/subscription-config',
       query: {'link': ?link},
     );
-    return _acceptConfig(json['config']);
+    return _acceptConfig(json['config'], answer: json);
   }
 
   /// Logs out on the server (best effort) and forgets the account. The
@@ -395,7 +395,15 @@ class FreedoomSessionService {
     }
   }
 
-  Future<ConfigPayload> _acceptConfig(Object? envelope) async {
+  Future<ConfigPayload> _acceptConfig(
+    Object? envelope, {
+    Map<String, dynamic>? answer,
+  }) async {
+    if (envelope == null && answer != null) {
+      throw ConfigRejectedException(
+        'no config, answer fields: ${answer.keys.join(', ')}',
+      );
+    }
     final config = await _verify(envelope);
     await store.write(_configKey, jsonEncode(envelope));
     return config;

@@ -74,6 +74,17 @@ class FreedoomUnreachableException implements Exception {
   String toString() => 'FreedoomUnreachableException';
 }
 
+/// The API answered 2xx, but the body is not a JSON object. [details] says
+/// what came (type, length, headers, start of the text) for test reports.
+class FreedoomBadAnswerException implements Exception {
+  const FreedoomBadAnswerException(this.details);
+
+  final String details;
+
+  @override
+  String toString() => 'FreedoomBadAnswerException($details)';
+}
+
 /// Endpoint list in use and the address that answered last.
 class EndpointBook {
   EndpointBook({required this._endpoints, this._lastWorking});
@@ -271,7 +282,12 @@ class FreedoomApiClient {
       book.markWorking(route.base);
       final json = _decode(response.data);
       if (status >= 200 && status < 300) {
-        return json ?? <String, dynamic>{};
+        if (json != null) return json;
+        final data = response.data;
+        if (data == null || (data is String && data.isEmpty)) {
+          return <String, dynamic>{};
+        }
+        throw FreedoomBadAnswerException(_describe(response));
       }
       throw _error(status, json);
     }
@@ -289,6 +305,27 @@ class FreedoomApiClient {
       path: '$basePath$path',
       queryParameters: query?.map((key, value) => MapEntry(key, '$value')),
     );
+  }
+
+  static String _describe(Response<Object?> response) {
+    final data = response.data;
+    final text = data is String ? data : '$data';
+    final start = text.length > 80 ? text.substring(0, 80) : text;
+    final end = text.length > 40 ? text.substring(text.length - 40) : '';
+    String header(String name) => response.headers.value(name) ?? '-';
+    var error = '';
+    if (data is String) {
+      try {
+        jsonDecode(data);
+      } on FormatException catch (e) {
+        error = ', json: ${e.message} at ${e.offset}';
+      }
+    }
+    return '${response.statusCode} ${data.runtimeType} ${text.length}, '
+        'type ${header('content-type')}, '
+        'encoding ${header('content-encoding')}, '
+        'length ${header('content-length')}$error, '
+        'start "$start", end "$end"';
   }
 
   static Map<String, dynamic>? _decode(Object? data) {
