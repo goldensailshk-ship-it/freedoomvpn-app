@@ -52,15 +52,19 @@ android {
         versionName = flutter.versionName
         if (freedoomTest) {
             applicationIdSuffix = ".test"
-            manifestPlaceholders["appLabel"] = "FreedoomVPN Test"
+            manifestPlaceholders["appLabel"] = "FreedomVPN Test"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+            manifestPlaceholders["appLinkHost"] = "test.freedoomvpn.org"
         } else if (freedoomStage) {
             applicationIdSuffix = ".stage"
-            manifestPlaceholders["appLabel"] = "FreedoomVPN Stage"
+            manifestPlaceholders["appLabel"] = "FreedomVPN Stage"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+            // App Links (owner, 31.12.2026): the test site's return pages.
+            manifestPlaceholders["appLinkHost"] = "test.freedoomvpn.org"
         } else {
-            manifestPlaceholders["appLabel"] = "FreedoomVPN"
+            manifestPlaceholders["appLabel"] = "FreedomVPN"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+            manifestPlaceholders["appLinkHost"] = "freedoomvpn.org"
         }
         if (!splitPerAbi) {
             ndk {

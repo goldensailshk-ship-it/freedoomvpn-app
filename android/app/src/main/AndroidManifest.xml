@@ -76,6 +76,18 @@
                      Third-party schemes (vless, vmess, onexray, ...) are not handled. -->
                 <data android:scheme="freedoomvpn" />
             </intent-filter>
+            <!-- FreedoomVPN App Links (owner, 31.12.2026): the bot's «Вернуться в
+                 приложение» opens https://<site>/app/open — with the site's
+                 /.well-known/assetlinks.json Android opens the App directly,
+                 without the browser page. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${appLinkHost}" />
+                <data android:pathPrefix="/app/" />
+            </intent-filter>
         </activity>
         <receiver
             android:name=".widget.TrafficWidgetProvider"
