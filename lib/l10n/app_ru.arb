@@ -1226,7 +1226,7 @@
   "fvTrialOverTitle": "Пробный период закончился",
   "fvTrialOverText": "Оплатить можно в Telegram-боте или на сайте. Уже оплатили — войдите.",
   "fvAccount": "Аккаунт",
-  "fvAccountNone": "Не выполнен вход"
+  "fvAccountNone": "Не выполнен вход",
   "fvAccountLogin": "Войти",
   "fvAccountLoggedIn": "Вход выполнен",
   "fvLogout": "Выйти",

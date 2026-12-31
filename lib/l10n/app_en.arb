@@ -3324,8 +3324,7 @@
   "fvTrialOverTitle": "The trial is over",
   "fvTrialOverText": "You can pay in the Telegram bot or on the website. Already paid? Log in.",
   "fvAccount": "Account",
-  "fvAccountNone": "Not logged in"
-  "@fvAccountTrial": {"placeholders": {"time": {"type": "String"}}},
+  "fvAccountNone": "Not logged in",
   "fvAccountLogin": "Log in",
   "fvAccountLoggedIn": "Logged in",
   "fvLogout": "Log out",
