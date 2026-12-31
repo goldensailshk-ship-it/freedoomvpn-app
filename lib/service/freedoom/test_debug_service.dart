@@ -214,7 +214,7 @@ class FreedoomTestDebugService {
   Future<void> share() async {
     final path = await exportFile();
     await SharePlus.instance.share(
-      ShareParams(files: [XFile(path)], subject: 'FreedoomVPN Test'),
+      ShareParams(files: [XFile(path)], subject: 'FreedomVPN Test'),
     );
   }
 

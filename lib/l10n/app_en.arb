@@ -1,5 +1,5 @@
 {
-  "desktopSystemProxyInactive": "System proxy not managed by FreedoomVPN",
+  "desktopSystemProxyInactive": "System proxy not managed by FreedomVPN",
   "desktopAllViaProxy": "All proxy traffic",
   "desktopAllViaProxyDescription": "Route all proxy requests through the selected servers.",
   "desktopCaptureMode": "Connection mode",
@@ -20,8 +20,8 @@
   "tunnelUninstallSystemExtension": "Uninstall system extension",
   "tunnelVpnRemovalChecking": "Checking VPN configuration…",
   "tunnelVpnRemovalEditionFailed": "Could not identify the VPN edition",
-  "tunnelDeleteVpnConfigurationConfirmation": "This stops the VPN and deletes FreedoomVPN's VPN configuration from system settings. Your servers and app settings are kept. You will need to allow VPN access again the next time you connect.",
-  "tunnelUninstallSystemExtensionConfirmation": "This stops the VPN, deletes FreedoomVPN's VPN configuration and uninstalls its system extension. Your servers and app settings are kept. macOS may ask for administrator authentication and require a restart. You will need to approve the system extension and VPN access again the next time you connect.",
+  "tunnelDeleteVpnConfigurationConfirmation": "This stops the VPN and deletes FreedomVPN's VPN configuration from system settings. Your servers and app settings are kept. You will need to allow VPN access again the next time you connect.",
+  "tunnelUninstallSystemExtensionConfirmation": "This stops the VPN, deletes FreedomVPN's VPN configuration and uninstalls its system extension. Your servers and app settings are kept. macOS may ask for administrator authentication and require a restart. You will need to approve the system extension and VPN access again the next time you connect.",
   "tunnelVpnConfigurationRemoved": "VPN configuration deleted.",
   "tunnelSystemExtensionRemoved": "VPN configuration and system extension removed.",
   "tunnelSystemExtensionRestartRequired": "Restart your Mac to finish uninstalling the system extension.",
@@ -91,7 +91,7 @@
   "lanProxyUsernameInvalid": "Enter a username up to 255 UTF-8 bytes, without colons or control characters.",
   "lanProxyPasswordInvalid": "Enter a password up to 255 UTF-8 bytes, without control characters.",
   "lanProxyClientHint": "On other devices, enter this device's LAN IP address and this port in proxy settings. Sharing is available only while the VPN is running.",
-  "lanProxyNextStartNotice": "Applies the next time you start VPN from FreedoomVPN.",
+  "lanProxyNextStartNotice": "Applies the next time you start VPN from FreedomVPN.",
   "automationTitle": "External automation",
   "automationEnable": "Allow external automation",
   "automationSummary": "Start or stop VPN from Tasker, MacroDroid or Automate using an authenticated Android broadcast.",
@@ -100,8 +100,8 @@
   "automationParameters": "Broadcast parameters",
   "automationCopyParameters": "Copy parameters",
   "automationCopied": "Copied",
-  "automationConfigurationHint": "Uses the last generated configuration. After changes, connect once in FreedoomVPN first.",
-  "automationPermissionHint": "Complete VPN and local network permissions in FreedoomVPN first. If a request fails, tap the notification to resolve it. FreedoomVPN will not open automatically.",
+  "automationConfigurationHint": "Uses the last generated configuration. After changes, connect once in FreedomVPN first.",
+  "automationPermissionHint": "Complete VPN and local network permissions in FreedomVPN first. If a request fails, tap the notification to resolve it. FreedomVPN will not open automatically.",
   "automationHelp": "Automation setup and troubleshooting",
   "localApiTitle": "Local API",
   "localApiEnable": "Enable local API",
@@ -116,7 +116,7 @@
   "localApiResetToken": "Reset token",
   "localApiTokenCopied": "Access token copied",
   "localApiTokenReset": "Access token reset. Copy the new token to your tools.",
-  "localApiAppRequired": "Available only while FreedoomVPN is running. Listens on 127.0.0.1 and does not start or stop the VPN.",
+  "localApiAppRequired": "Available only while FreedomVPN is running. Listens on 127.0.0.1 and does not start or stop the VPN.",
   "jsonEditorErrorLocation": "Line {line}, column {column}",
   "jsonEditorLocateError": "Locate error",
   "jsonEditorCopyError": "Copy error",
@@ -156,7 +156,7 @@
     "placeholders": {"time": {"type": "String"}}
   },
   "trafficWidgetAdd": "Add traffic widget",
-  "trafficWidgetManualHint": "Add the FreedoomVPN traffic widget from your launcher's widget picker.",
+  "trafficWidgetManualHint": "Add the FreedomVPN traffic widget from your launcher's widget picker.",
   "backupAutomatic": "Automatic backup",
   "backupInterval": "Backup interval",
   "backupIntervalHint": "Applies only to automatic backups, independently of data updates.",
@@ -173,8 +173,8 @@
   "backupSwitchToLocal": "Switch to local backup",
   "backupChangeLocation": "Change backup location",
   "backupAndroidHint": "Choose or create one document in Google Drive using the system picker. Future backups overwrite that same document. Creating another file may produce a numbered copy.",
-  "backupWindowsHint": "Choose a folder already synchronized by OneDrive. FreedoomVPN writes one fixed backup file there; OneDrive manages synchronization.",
-  "backupAppleHint": "Use iCloud Drive or a file outside FreedoomVPN's data folder to keep the backup when removing the app. On iOS, choose a folder to create the file.",
+  "backupWindowsHint": "Choose a folder already synchronized by OneDrive. FreedomVPN writes one fixed backup file there; OneDrive manages synchronization.",
+  "backupAppleHint": "Use iCloud Drive or a file outside FreedomVPN's data folder to keep the backup when removing the app. On iOS, choose a folder to create the file.",
   "backupNotConfigured": "No backup location selected",
   "backupExistingTitle": "File already contains data",
   "backupExistingPrompt": "Restore the configurations in this file, or overwrite it with a backup of your current configurations.",
@@ -210,7 +210,7 @@
   "routingNormalConfiguration": "Normal configuration",
   "routingAdvancedJson": "Advanced JSON",
   "routingAdvancedTemplate": "Advanced routing template",
-  "routingAdvancedNotice": "Start outbounds with 1–3 empty objects for entry nodes. FreedoomVPN supplies selected servers, the proxy balancer, direct/block and platform settings. You control DNS and rule order. Round robin leaves unmatched traffic on the first entry node. With lowest-latency selection, managed VPN and LAN traffic also use the proxy balancer after your rules. Extra inbounds need explicit routing rules. See the documentation before editing.",
+  "routingAdvancedNotice": "Start outbounds with 1–3 empty objects for entry nodes. FreedomVPN supplies selected servers, the proxy balancer, direct/block and platform settings. You control DNS and rule order. Round robin leaves unmatched traffic on the first entry node. With lowest-latency selection, managed VPN and LAN traffic also use the proxy balancer after your rules. Extra inbounds need explicit routing rules. See the documentation before editing.",
   "routingFakeDns": "Use FakeDNS",
   "routingFakeDnsHint": "Return virtual IPs and restore domains before routing. Domains matched by local DNS still use real IPs. Cached DNS results may temporarily affect access after disconnecting or reconnecting.",
   "routingFragment": "Use Fragment",
@@ -292,7 +292,7 @@
   "resultFailed": "failed",
   "menuBarStartVpn": "Start VPN",
   "menuBarStopVpn": "Stop VPN",
-  "menuBarShowApp": "Show FreedoomVPN",
+  "menuBarShowApp": "Show FreedomVPN",
   "menuBarQuitApp": "Quit",
   "menuBarQuitAndStopVpn": "Quit and Stop VPN",
   "actionResult": "{action} {result}",
@@ -308,7 +308,7 @@
   },
   "homePageOpenSettings": "Permission is denied. Open Settings to allow it?",
   "permissionDialogTitle": "Permission Required",
-  "systemExtensionApprovalHint": "Allow FreedoomVPN’s system extension in System Settings, then try again.\nmacOS 15 or later: General → Login Items & Extensions → Network Extensions.\nmacOS 14 or earlier: Privacy & Security.",
+  "systemExtensionApprovalHint": "Allow FreedomVPN’s system extension in System Settings, then try again.\nmacOS 15 or later: General → Login Items & Extensions → Network Extensions.\nmacOS 14 or earlier: Privacy & Security.",
   "@systemExtensionApprovalHint": {
     "description": "Guidance shown after macOS system extension activation still requires approval."
   },
@@ -327,7 +327,7 @@
   "subscriptionMissingAgeSecretKey": "This encrypted subscription requires an age secret key",
   "subscriptionDecryptFailed": "Unable to decrypt the subscription with this age key",
   "subscriptionDecryptedTooLarge": "The decrypted subscription exceeds the 16 MiB limit",
-  "sharePageOneXrayLink": "FreedoomVPN link",
+  "sharePageOneXrayLink": "FreedomVPN link",
   "sharePageQRCode": "QRCode",
   "sharePageSaveQRCode": "Save QR image",
   "sharePageShowQRCode": "Show QR code",
@@ -336,11 +336,11 @@
   "settingsPageDesktop": "Desktop",
   "desktopSettingsPageSectionStartup": "Startup",
   "settingsPageLaunchAtLogin": "Launch at login",
-  "settingsPageLaunchAtLoginDescription": "Start FreedoomVPN when you sign in",
+  "settingsPageLaunchAtLoginDescription": "Start FreedomVPN when you sign in",
   "settingsPageStartHidden": "Start hidden",
   "settingsPageStartHiddenDescription": "Open without showing the main window",
   "settingsPageLaunchAtLoginRequiresApproval": "System approval required",
-  "settingsPageLaunchAtLoginApprovalDescription": "Allow FreedoomVPN in your system's login or startup app settings",
+  "settingsPageLaunchAtLoginApprovalDescription": "Allow FreedomVPN in your system's login or startup app settings",
   "settingsPageLaunchAtLoginUnavailable": "Launch at login is unavailable",
   "settingsPageLaunchAtLoginUpdateFailed": "Unable to update launch at login",
   "appUpdateAlreadyLatest": "You are using the latest version",
@@ -490,17 +490,17 @@
   "@prototypeSystemSetup": {
     "description": "Approved prototype copy: System setup"
   },
-  "prototypeWelcome": "Welcome to FreedoomVPN",
+  "prototypeWelcome": "Welcome to FreedomVPN",
   "@prototypeWelcome": {
-    "description": "Approved prototype copy: Welcome to FreedoomVPN"
+    "description": "Approved prototype copy: Welcome to FreedomVPN"
   },
   "prototypeWelcomeSubtitle": "Your servers. A simpler connection.",
   "@prototypeWelcomeSubtitle": {
     "description": "Approved prototype copy: Your servers. A simpler connection."
   },
-  "prototypeNoDataCollection": "FreedoomVPN does not collect usage or browsing data.",
+  "prototypeNoDataCollection": "FreedomVPN does not collect usage or browsing data.",
   "@prototypeNoDataCollection": {
-    "description": "Approved prototype copy: FreedoomVPN does not collect usage or browsing data."
+    "description": "Approved prototype copy: FreedomVPN does not collect usage or browsing data."
   },
   "prototypeBringOwnServers": "You need to provide your own servers or subscriptions.",
   "@prototypeBringOwnServers": {
@@ -510,9 +510,9 @@
   "@prototypePrivacyPolicy": {
     "description": "Approved prototype copy: Privacy policy"
   },
-  "prototypeNoDataUpload": "FreedoomVPN does not collect or upload usage, browsing, or analytics data.",
+  "prototypeNoDataUpload": "FreedomVPN does not collect or upload usage, browsing, or analytics data.",
   "@prototypeNoDataUpload": {
-    "description": "Approved prototype copy: FreedoomVPN does not collect or upload usage, browsing, or analytics data."
+    "description": "Approved prototype copy: FreedomVPN does not collect or upload usage, browsing, or analytics data."
   },
   "prototypeConfiguredSourcesNotice": "You provide your own servers and subscriptions. Connections and data updates contact the sources you configure.",
   "@prototypeConfiguredSourcesNotice": {
@@ -548,9 +548,9 @@
   "@prototypeVpnPermission": {
     "description": "Approved prototype copy: VPN permission"
   },
-  "prototypeAllowAddVpn": "Allow FreedoomVPN to add a VPN configuration.",
+  "prototypeAllowAddVpn": "Allow FreedomVPN to add a VPN configuration.",
   "@prototypeAllowAddVpn": {
-    "description": "Approved prototype copy: Allow FreedoomVPN to add a VPN configuration."
+    "description": "Approved prototype copy: Allow FreedomVPN to add a VPN configuration."
   },
   "prototypeAuthorized": "Authorized",
   "@prototypeAuthorized": {
@@ -576,9 +576,9 @@
   "@prototypeSetupDoesNotStartVpn": {
     "description": "Approved prototype copy: This process will not start the VPN."
   },
-  "prototypeWhereWillYouUse": "Where will you use FreedoomVPN?",
+  "prototypeWhereWillYouUse": "Where will you use FreedomVPN?",
   "@prototypeWhereWillYouUse": {
-    "description": "Approved prototype copy: Where will you use FreedoomVPN?"
+    "description": "Approved prototype copy: Where will you use FreedomVPN?"
   },
   "prototypeChooseCountryRegion": "Choose your country or region",
   "@prototypeChooseCountryRegion": {
@@ -632,9 +632,9 @@
   "@prototypeGoToHome": {
     "description": "Approved prototype copy: Go to Home"
   },
-  "prototypeStartUsingOneXray": "Start using FreedoomVPN",
+  "prototypeStartUsingOneXray": "Start using FreedomVPN",
   "@prototypeStartUsingOneXray": {
-    "description": "Approved prototype copy: Start using FreedoomVPN"
+    "description": "Approved prototype copy: Start using FreedomVPN"
   },
   "prototypeUseCompleteRawJson": "Use a complete Raw JSON configuration",
   "@prototypeUseCompleteRawJson": {
@@ -851,11 +851,11 @@
       }
     }
   },
-  "prototypeRawManagedSettingsNotice": "This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedoomVPN.",
+  "prototypeRawManagedSettingsNotice": "This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedomVPN.",
   "@prototypeRawManagedSettingsNotice": {
-    "description": "Approved prototype copy: This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedoomVPN."
+    "description": "Approved prototype copy: This complete configuration controls servers, routing, and Xray DNS when selected. TUN, interface, and logging remain managed by FreedomVPN."
   },
-  "prototypeRawAdditionalSettingsNotice": "Configure additional inbounds, DNS, FakeDNS, and advanced routing here. FreedoomVPN manages platform tunIn settings; other tunIn fields are preserved.",
+  "prototypeRawAdditionalSettingsNotice": "Configure additional inbounds, DNS, FakeDNS, and advanced routing here. FreedomVPN manages platform tunIn settings; other tunIn fields are preserved.",
   "@prototypeRawAdditionalSettingsNotice": {
     "description": "Raw JSON editor guidance: user tunIn fields are preserved except for platform-managed settings."
   },
@@ -912,13 +912,13 @@
   "@prototypeCompleteXrayConfiguration": {
     "description": "Approved prototype copy: Complete Xray configuration"
   },
-  "prototypeRawRuntimeOverrideNotice": "Uses the complete configuration. FreedoomVPN manages tunnel platform settings, logs and statistics.",
+  "prototypeRawRuntimeOverrideNotice": "Uses the complete configuration. FreedomVPN manages tunnel platform settings, logs and statistics.",
   "@prototypeRawRuntimeOverrideNotice": {
     "description": "Raw JSON runtime ownership notice, including the limited platform tunIn override."
   },
-  "prototypeAddServersToOneXray": "Add servers to FreedoomVPN",
+  "prototypeAddServersToOneXray": "Add servers to FreedomVPN",
   "@prototypeAddServersToOneXray": {
-    "description": "Approved prototype copy: Add servers to FreedoomVPN"
+    "description": "Approved prototype copy: Add servers to FreedomVPN"
   },
   "prototypeChooseAddMethod": "Choose how you want to add servers.",
   "@prototypeChooseAddMethod": {
@@ -964,7 +964,7 @@
   "@prototypeSubscriptionLink": {
     "description": "Approved prototype copy: Subscription link"
   },
-  "prototypeSubscriptionDescription": "A subscription is a server list supplied by your provider. FreedoomVPN can check it for updates later. Supports VMessAEAD / VLESS, Hysteria2, SS, SOCKS and Trojan share links.",
+  "prototypeSubscriptionDescription": "A subscription is a server list supplied by your provider. FreedomVPN can check it for updates later. Supports VMessAEAD / VLESS, Hysteria2, SS, SOCKS and Trojan share links.",
   "@prototypeSubscriptionDescription": {
     "description": "Subscription explanation and supported share formats, shown in both the add and edit forms."
   },
@@ -1617,9 +1617,9 @@
   "@prototypeLanguage": {
     "description": "Approved prototype copy: Language"
   },
-  "prototypeChooseLanguage": "Choose the language used throughout FreedoomVPN.",
+  "prototypeChooseLanguage": "Choose the language used throughout FreedomVPN.",
   "@prototypeChooseLanguage": {
-    "description": "Approved prototype copy: Choose the language used throughout FreedoomVPN."
+    "description": "Approved prototype copy: Choose the language used throughout FreedomVPN."
   },
   "prototypeLanguageSavedNotice": "Saving updates the language on every page. Server and subscription names stay as entered.",
   "@prototypeLanguageSavedNotice": {
@@ -1657,9 +1657,9 @@
   "@prototypeAbout": {
     "description": "Approved prototype copy: About"
   },
-  "prototypeAboutOneXray": "About FreedoomVPN",
+  "prototypeAboutOneXray": "About FreedomVPN",
   "@prototypeAboutOneXray": {
-    "description": "Approved prototype copy: About FreedoomVPN"
+    "description": "Approved prototype copy: About FreedomVPN"
   },
   "prototypeAppInformation": "App information, documentation, and support.",
   "@prototypeAppInformation": {
@@ -1673,9 +1673,9 @@
   "@prototypeCheckAppUpdates": {
     "description": "Approved prototype copy: Check for app updates"
   },
-  "prototypeAboutUpdateAvailable": "About FreedoomVPN — update available",
+  "prototypeAboutUpdateAvailable": "About FreedomVPN — update available",
   "@prototypeAboutUpdateAvailable": {
-    "description": "Approved prototype copy: About FreedoomVPN — update available"
+    "description": "Approved prototype copy: About FreedomVPN — update available"
   },
   "prototypeVersionAvailable": "Version {version} is available",
   "@prototypeVersionAvailable": {
@@ -1698,9 +1698,9 @@
   "@prototypeDocumentation": {
     "description": "Approved prototype copy: Documentation"
   },
-  "prototypeRateOneXray": "Rate FreedoomVPN",
+  "prototypeRateOneXray": "Rate FreedomVPN",
   "@prototypeRateOneXray": {
-    "description": "Rate FreedoomVPN in the platform app store"
+    "description": "Rate FreedomVPN in the platform app store"
   },
   "prototypeCommunity": "Community",
   "@prototypeCommunity": {
@@ -2003,9 +2003,9 @@
   "@prototypeRecentXrayConfiguration": {
     "description": "Approved prototype copy: Recently generated Xray configuration"
   },
-  "prototypeManagedLogNotice": "FreedoomVPN manages both Xray log files. log settings in Raw JSON do not apply.",
+  "prototypeManagedLogNotice": "FreedomVPN manages both Xray log files. log settings in Raw JSON do not apply.",
   "@prototypeManagedLogNotice": {
-    "description": "Approved prototype copy: FreedoomVPN manages both Xray log files. log settings in Raw JSON do not apply."
+    "description": "Approved prototype copy: FreedomVPN manages both Xray log files. log settings in Raw JSON do not apply."
   },
   "prototypeFollowing": "Following",
   "@prototypeFollowing": {
@@ -2463,9 +2463,9 @@
       }
     }
   },
-  "prototypeDeletedServerSelectionNotice": "If this server is currently selected or used as the VPN final exit, FreedoomVPN will return to Automatic selection.",
+  "prototypeDeletedServerSelectionNotice": "If this server is currently selected or used as the VPN final exit, FreedomVPN will return to Automatic selection.",
   "@prototypeDeletedServerSelectionNotice": {
-    "description": "Approved prototype copy: If this server is currently selected or used as the VPN final exit, FreedoomVPN will return to Automatic selection."
+    "description": "Approved prototype copy: If this server is currently selected or used as the VPN final exit, FreedomVPN will return to Automatic selection."
   },
   "prototypeDeletedRouteSmartNotice": "Smart Routing will be selected after this route is deleted.",
   "@prototypeDeletedRouteSmartNotice": {
@@ -2524,9 +2524,9 @@
   "@prototypeRoutingPreviewHint": {
     "description": "Approved prototype copy: With the current settings, traffic is handled like this."
   },
-  "prototypeRuleOrderMaintained": "Rule order is maintained by FreedoomVPN",
+  "prototypeRuleOrderMaintained": "Rule order is maintained by FreedomVPN",
   "@prototypeRuleOrderMaintained": {
-    "description": "Approved prototype copy: Rule order is maintained by FreedoomVPN"
+    "description": "Approved prototype copy: Rule order is maintained by FreedomVPN"
   },
   "prototypeCommonAdDomains": "Common ad domains",
   "@prototypeCommonAdDomains": {
@@ -2629,7 +2629,7 @@
     "description": "Approved prototype copy: Save QR image"
   },
   "@sharePageOneXrayLink": {
-    "description": "Approved prototype copy: FreedoomVPN link"
+    "description": "Approved prototype copy: FreedomVPN link"
   },
   "@desktopSettingsPageSectionStartup": {
     "description": "Approved prototype copy: Startup"
@@ -2638,7 +2638,7 @@
     "description": "Approved prototype copy: Launch at login"
   },
   "@settingsPageLaunchAtLoginDescription": {
-    "description": "Approved prototype copy: Start FreedoomVPN when you sign in"
+    "description": "Approved prototype copy: Start FreedomVPN when you sign in"
   },
   "@settingsPageStartHidden": {
     "description": "Approved prototype copy: Start hidden"
@@ -2867,7 +2867,7 @@
   "subscriptionUserAgentHint": "Uses a compatible UA by default; enter a custom value if needed.",
   "subscriptionUserAgentInvalid": "Use a single line of ASCII text for User-Agent.",
   "subscriptionRemnawaveFormatTitle": "Remnawave did not return JSON",
-  "subscriptionConvertToOrdinaryMessage": "Switch “{name}” to a regular subscription managed by FreedoomVPN?",
+  "subscriptionConvertToOrdinaryMessage": "Switch “{name}” to a regular subscription managed by FreedomVPN?",
   "subscriptionConvertToOrdinary": "Convert to regular subscription",
   "@subscriptionConvertToOrdinaryMessage": {
     "placeholders": {
@@ -3024,81 +3024,81 @@
   "connectionStartupProbeFailed": "Node check didn't succeed. VPN remains connected.",
   "@connectionStartupProbeFailed": {"description": "Non-blocking notice when a one-time node check after connecting fails; VPN remains connected."},
   "fvWelcomeSubtitle": "Secure VPN in one tap",
-  "@fvWelcomeSubtitle": {"description": "FreedoomVPN: first launch subtitle"},
+  "@fvWelcomeSubtitle": {"description": "FreedomVPN: first launch subtitle"},
   "fvTryFreeDays": "{days, plural, =1{Connect free for 1 day} other{Connect free for {days} days}}",
-  "@fvTryFreeDays": {"description": "FreedoomVPN: device trial button; days come from GET /app/config", "placeholders": {"days": {"type": "int"}}},
+  "@fvTryFreeDays": {"description": "FreedomVPN: device trial button; days come from GET /app/config", "placeholders": {"days": {"type": "int"}}},
   "fvTryFree": "Connect for free",
-  "@fvTryFree": {"description": "FreedoomVPN: device trial button when the trial length is unknown"},
+  "@fvTryFree": {"description": "FreedomVPN: device trial button when the trial length is unknown"},
   "fvLoginTelegram": "Log in with Telegram",
-  "@fvLoginTelegram": {"description": "FreedoomVPN: main login button"},
+  "@fvLoginTelegram": {"description": "FreedomVPN: main login button"},
   "fvHaveCodeOrLink": "I have a code or link",
-  "@fvHaveCodeOrLink": {"description": "FreedoomVPN: family member login button"},
+  "@fvHaveCodeOrLink": {"description": "FreedomVPN: family member login button"},
   "fvNoTelegramEmail": "No access to Telegram? Log in with email",
-  "@fvNoTelegramEmail": {"description": "FreedoomVPN: fallback email login button"},
+  "@fvNoTelegramEmail": {"description": "FreedomVPN: fallback email login button"},
   "fvTrialEnded": "The trial on this device has ended",
-  "@fvTrialEnded": {"description": "FreedoomVPN: device trial already used"},
+  "@fvTrialEnded": {"description": "FreedomVPN: device trial already used"},
   "fvTelegramWaitTitle": "Confirm in Telegram",
-  "@fvTelegramWaitTitle": {"description": "FreedoomVPN: Telegram login wait screen title"},
-  "fvTelegramWaitText": "Open the FreedoomVPN bot and tap “Confirm”, then return to the app.",
-  "@fvTelegramWaitText": {"description": "FreedoomVPN: Telegram login wait screen text"},
+  "@fvTelegramWaitTitle": {"description": "FreedomVPN: Telegram login wait screen title"},
+  "fvTelegramWaitText": "Open the FreedomVPN bot and tap “Confirm”, then return to the app.",
+  "@fvTelegramWaitText": {"description": "FreedomVPN: Telegram login wait screen text"},
   "fvTelegramOpenAgain": "Open Telegram again",
-  "@fvTelegramOpenAgain": {"description": "FreedoomVPN: reopen the bot deep link"},
+  "@fvTelegramOpenAgain": {"description": "FreedomVPN: reopen the bot deep link"},
   "fvTelegramDenied": "The login was declined in the bot.",
-  "@fvTelegramDenied": {"description": "FreedoomVPN: Telegram login denied"},
+  "@fvTelegramDenied": {"description": "FreedomVPN: Telegram login denied"},
   "fvTelegramExpired": "The login request has expired.",
-  "@fvTelegramExpired": {"description": "FreedoomVPN: Telegram login expired"},
+  "@fvTelegramExpired": {"description": "FreedomVPN: Telegram login expired"},
   "fvTryAgain": "Try again",
-  "@fvTryAgain": {"description": "FreedoomVPN: retry button"},
+  "@fvTryAgain": {"description": "FreedomVPN: retry button"},
   "fvCancel": "Cancel",
-  "@fvCancel": {"description": "FreedoomVPN: cancel button"},
+  "@fvCancel": {"description": "FreedomVPN: cancel button"},
   "fvContinue": "Continue",
-  "@fvContinue": {"description": "FreedoomVPN: continue button"},
+  "@fvContinue": {"description": "FreedomVPN: continue button"},
   "fvCodeTitle": "Code or link",
-  "@fvCodeTitle": {"description": "FreedoomVPN: code or link screen title"},
-  "fvCodeField": "Code or FreedoomVPN subscription link",
-  "@fvCodeField": {"description": "FreedoomVPN: code or link input label"},
+  "@fvCodeTitle": {"description": "FreedomVPN: code or link screen title"},
+  "fvCodeField": "Code or FreedomVPN subscription link",
+  "@fvCodeField": {"description": "FreedomVPN: code or link input label"},
   "fvCodeHelp": "The person who paid for the family subscription sends you a code, a QR code or a link. Telegram is not needed.",
-  "@fvCodeHelp": {"description": "FreedoomVPN: code or link screen help"},
+  "@fvCodeHelp": {"description": "FreedomVPN: code or link screen help"},
   "fvPaste": "Paste",
-  "@fvPaste": {"description": "FreedoomVPN: paste from clipboard"},
+  "@fvPaste": {"description": "FreedomVPN: paste from clipboard"},
   "fvScanQr": "Scan QR code",
-  "@fvScanQr": {"description": "FreedoomVPN: open the QR scanner"},
-  "fvForeignLink": "The app works only with a FreedoomVPN subscription.",
-  "@fvForeignLink": {"description": "FreedoomVPN: a foreign link or config was refused"},
+  "@fvScanQr": {"description": "FreedomVPN: open the QR scanner"},
+  "fvForeignLink": "The app works only with a FreedomVPN subscription.",
+  "@fvForeignLink": {"description": "FreedomVPN: a foreign link or config was refused"},
   "fvEmailTitle": "Log in with email",
-  "@fvEmailTitle": {"description": "FreedoomVPN: email login title"},
+  "@fvEmailTitle": {"description": "FreedomVPN: email login title"},
   "fvEmailHelp": "Only for accounts with a linked email. You can link it in the Telegram bot.",
-  "@fvEmailHelp": {"description": "FreedoomVPN: email login help"},
+  "@fvEmailHelp": {"description": "FreedomVPN: email login help"},
   "fvEmailField": "Email",
-  "@fvEmailField": {"description": "FreedoomVPN: email input label"},
+  "@fvEmailField": {"description": "FreedomVPN: email input label"},
   "fvEmailSendCode": "Send code",
-  "@fvEmailSendCode": {"description": "FreedoomVPN: request an email code"},
+  "@fvEmailSendCode": {"description": "FreedomVPN: request an email code"},
   "fvEmailCodeField": "Code from the email",
-  "@fvEmailCodeField": {"description": "FreedoomVPN: email code input label"},
+  "@fvEmailCodeField": {"description": "FreedomVPN: email code input label"},
   "fvEmailCodeSent": "We sent a code to {email}.",
-  "@fvEmailCodeSent": {"description": "FreedoomVPN: email code was sent", "placeholders": {"email": {"type": "String"}}},
+  "@fvEmailCodeSent": {"description": "FreedomVPN: email code was sent", "placeholders": {"email": {"type": "String"}}},
   "fvResultTitle": "You are logged in",
-  "@fvResultTitle": {"description": "FreedoomVPN: login result title"},
+  "@fvResultTitle": {"description": "FreedomVPN: login result title"},
   "fvPayHint": "You can pay in the Telegram bot or on the website.",
-  "@fvPayHint": {"description": "FreedoomVPN: payment hint while in-app payment is off"},
+  "@fvPayHint": {"description": "FreedomVPN: payment hint while in-app payment is off"},
   "fvOpenBot": "Open the bot",
-  "@fvOpenBot": {"description": "FreedoomVPN: open the Telegram bot"},
+  "@fvOpenBot": {"description": "FreedomVPN: open the Telegram bot"},
   "fvPayInBot": "Pay in the Telegram bot",
-  "@fvPayInBot": {"description": "FreedoomVPN: pay in the bot (payments_enabled)"},
+  "@fvPayInBot": {"description": "FreedomVPN: pay in the bot (payments_enabled)"},
   "fvPayOnSite": "Pay on the website",
-  "@fvPayOnSite": {"description": "FreedoomVPN: pay on the site (payments_enabled)"},
+  "@fvPayOnSite": {"description": "FreedomVPN: pay on the site (payments_enabled)"},
   "fvLinksTitle": "Which link to use on this device?",
-  "@fvLinksTitle": {"description": "FreedoomVPN: link choice title"},
+  "@fvLinksTitle": {"description": "FreedomVPN: link choice title"},
   "fvLinkNumber": "Link {number}",
-  "@fvLinkNumber": {"description": "FreedoomVPN: unnamed link", "placeholders": {"number": {"type": "int"}}},
-  "fvErrorUnreachable": "No connection to FreedoomVPN. Check the internet and try again.",
-  "@fvErrorUnreachable": {"description": "FreedoomVPN: no API address answered"},
+  "@fvLinkNumber": {"description": "FreedomVPN: unnamed link", "placeholders": {"number": {"type": "int"}}},
+  "fvErrorUnreachable": "No connection to FreedomVPN. Check the internet and try again.",
+  "@fvErrorUnreachable": {"description": "FreedomVPN: no API address answered"},
   "fvErrorGeneric": "Something went wrong. Try again.",
-  "@fvErrorGeneric": {"description": "FreedoomVPN: unexpected error"},
+  "@fvErrorGeneric": {"description": "FreedomVPN: unexpected error"},
   "fvErrorConfig": "The server's answer did not pass verification.",
-  "@fvErrorConfig": {"description": "FreedoomVPN: signed config refused"},
+  "@fvErrorConfig": {"description": "FreedomVPN: signed config refused"},
   "fvSessionExpired": "Please log in again.",
-  "@fvSessionExpired": {"description": "FreedoomVPN: refresh token refused"},
+  "@fvSessionExpired": {"description": "FreedomVPN: refresh token refused"},
   "fvServersTitle": "Servers",
   "fvServersAuto": "Auto select",
   "fvServersAutoHint": "The fastest server is chosen for you",
@@ -3163,9 +3163,9 @@
   "fvAboutSupport": "Support in Telegram",
   "fvAboutOpenSource": "Open source",
   "fvAboutBasedOn": "Based on OneXray",
-  "fvAboutSource": "FreedoomVPN source code",
+  "fvAboutSource": "FreedomVPN source code",
   "fvAboutLicenses": "Licenses",
-  "fvAboutLicenseNote": "FreedoomVPN is free software under GPL-3.0 with the OneXray exception for VPN providers. Core: Xray-core (MPL-2.0) and libXray (MIT).",
+  "fvAboutLicenseNote": "FreedomVPN is free software under GPL-3.0 with the OneXray exception for VPN providers. Core: Xray-core (MPL-2.0) and libXray (MIT).",
   "fvUpdateTitle": "Version {version} is available",
   "@fvUpdateTitle": {
     "placeholders": {
@@ -3174,11 +3174,11 @@
       }
     }
   },
-  "fvUpdateRequired": "This version is no longer supported. Update to keep using FreedoomVPN.",
+  "fvUpdateRequired": "This version is no longer supported. Update to keep using FreedomVPN.",
   "fvUpdateNow": "Update",
   "fvUpdateLater": "Later",
   "fvUpdateDownloading": "Downloading the update…",
-  "fvUpdatePermission": "Allow installing apps from FreedoomVPN, then tap \"Update\" again.",
+  "fvUpdatePermission": "Allow installing apps from FreedomVPN, then tap \"Update\" again.",
   "fvUpdateFailed": "Could not download the update. Try again later.",
   "fvUpdateDamaged": "The downloaded file is damaged. Try again later.",
   "fvUpdateCheck": "Check for updates",

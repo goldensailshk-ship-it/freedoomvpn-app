@@ -110,7 +110,7 @@ void main() {
     );
     expect(root.effectiveIpv6, isTrue);
     expect(
-      find.text('Applies the next time you start VPN from FreedoomVPN.'),
+      find.text('Applies the next time you start VPN from FreedomVPN.'),
       findsOneWidget,
     );
     expect(find.byType(PolicyActions), findsNothing);

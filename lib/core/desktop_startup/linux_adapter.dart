@@ -105,7 +105,7 @@ final class LinuxLaunchAtLoginAdapter extends LaunchAtLoginAdapter {
   String get _desktopEntry =>
       '[Desktop Entry]\n'
       'Type=Application\n'
-      'Name=FreedoomVPN\n'
+      'Name=FreedomVPN\n'
       'Exec=$_execValue\n'
       'TryExec=$_tryExecValue\n'
       'Terminal=false\n';

@@ -172,7 +172,7 @@ void main() {
       ),
     );
     expect(
-      find.text('Приложение работает только с подпиской FreedoomVPN.'),
+      find.text('Приложение работает только с подпиской FreedomVPN.'),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('freedoom-code-scan')), findsNothing);

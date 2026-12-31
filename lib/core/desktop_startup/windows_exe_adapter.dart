@@ -263,7 +263,7 @@ final class Win32WindowsLaunchAtLoginStore
         shellLink.setPath(arena.pcwstr(target));
         shellLink.setWorkingDirectory(arena.pcwstr(workingDirectory));
         shellLink.setArguments(arena.pcwstr(arguments));
-        shellLink.setDescription(arena.pcwstr('FreedoomVPN'));
+        shellLink.setDescription(arena.pcwstr('FreedomVPN'));
         shellLink.setIconLocation(arena.pcwstr(target), 0);
         shellLink.setShowCmd(SW_SHOWNORMAL);
 

@@ -3,7 +3,11 @@
 class FreedoomConstants {
   FreedoomConstants._();
 
-  static const appName = 'FreedoomVPN';
+  /// The brand the person sees (owner, 30.12.2026): «FreedomVPN».
+  static const appName = 'FreedomVPN';
+
+  /// Technical name — User-Agent, files (not changed with the brand).
+  static const technicalName = 'FreedoomVPN';
 
   /// Xray-core version in the pinned libXray (build.yml LIBXRAY_REF); the
   /// nodes run the same version (checked 13.12.2026).
@@ -38,5 +42,5 @@ class FreedoomConstants {
     required String appVersion,
     required String os,
     required String xrayVersion,
-  }) => '$appName/$appVersion ($os; xray $xrayVersion)';
+  }) => '$technicalName/$appVersion ($os; xray $xrayVersion)';
 }

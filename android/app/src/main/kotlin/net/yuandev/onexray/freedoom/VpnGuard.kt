@@ -99,7 +99,7 @@ class FreedoomVpnFlashService : VpnService() {
             var tun: ParcelFileDescriptor? = null
             try {
                 tun = Builder()
-                    .setSession("FreedoomVPN")
+                    .setSession("FreedomVPN")
                     .addAddress("10.111.222.1", 32)
                     .establish()
                 Thread.sleep(HOLD_MS)
