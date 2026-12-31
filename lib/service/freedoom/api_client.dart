@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
 import 'package:onexray/core/freedoom/signed_payload.dart';
+import 'package:onexray/core/freedoom/stage_build.dart';
 
 /// One way to reach an API address: directly or through the running VPN.
 class ApiRoute {
@@ -199,7 +200,15 @@ class FreedoomApiClient {
   bool applySignedEndpoints(Object? envelope) {
     try {
       final payload = SignedPayload.open(envelope, signingKeys());
-      return book.offer(FreedoomEndpoints.fromJson(payload));
+      final list = FreedoomEndpoints.fromJson(payload);
+      // FreedoomVPN Stage: only a list of the test environment — a list
+      // with the working API would send it to a backend whose key it does
+      // not have (31.12.2026).
+      if (freedoomStageBuild &&
+          !list.api.any(FreedoomEndpoints.testing.api.contains)) {
+        return false;
+      }
+      return book.offer(list);
     } on SignedPayloadException {
       return false;
     } on FormatException {

@@ -109,6 +109,9 @@ class FreedoomSessionService {
   /// login, logout): screens that show the account state reload it.
   final changes = ValueNotifier<int>(0);
 
+  /// The phone clock may run ahead of the backend by this much.
+  static const clockMargin = Duration(minutes: 10);
+
   /// Reads the stored session; a stored config that no longer checks out
   /// (other device, expired, unknown key) is dropped.
   Future<FreedoomSession> load() async {
@@ -488,7 +491,9 @@ class FreedoomSessionService {
       );
     }
     final now = _now();
-    if (!now.isBefore(config.expiresAt)) {
+    // A phone clock a little ahead does not end the configuration early
+    // (proposal of 31.12.2026: a margin of [clockMargin]).
+    if (!now.isBefore(config.expiresAt.add(clockMargin))) {
       throw ConfigRejectedException(
         'expired: expires_at ${config.expiresAt.toIso8601String()}, '
         'phone ${now.toUtc().toIso8601String()}',
