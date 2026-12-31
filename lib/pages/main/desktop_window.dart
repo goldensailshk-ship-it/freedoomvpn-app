@@ -5,6 +5,7 @@ import 'package:onexray/pages/theme/color.dart';
 import 'package:onexray/pages/theme/font.dart';
 import 'package:onexray/pages/theme/layout.dart';
 import 'package:onexray/service/shared/menu/window/service.dart';
+import 'package:onexray/core/freedoom/constants.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// Linux uses its system frame. macOS controls use local safe areas, while
@@ -101,7 +102,7 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame> {
                     backgroundColor: palette.header,
                     brightness: theme.brightness,
                     title: Text(
-                      'OneXray',
+                      FreedoomConstants.appName,
                       style: AppTypography.supporting.copyWith(
                         color: palette.foreground,
                       ),

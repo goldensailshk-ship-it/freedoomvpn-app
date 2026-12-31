@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "kid": "mock",
+  "payload": "eyJzY29wZSI6IndpZmk6QVMxIiwiZ2VuZXJhdGVkX2F0IjoiMjAyNi0xMi0yN1QxMDowMDowMFoiLCJub2RlcyI6W119",
+  "sig": "uH_T7x6xa52X2VBl-Qq6fwI28dz54JIdOY8inaky3s6hiG4HyVJYfOhugFuHmXqNLIa70BD_ozTb-o78kkdZBg"
+}

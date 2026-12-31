@@ -71,6 +71,24 @@ void main() {
     expect(service.claimNextAppLink(), isNull);
   });
 
+  test('FreedoomVPN return links only bring the App to the front', () {
+    for (final link in [
+      'freedoomvpn://login-done',
+      'freedoomvpn://open',
+      'https://test.freedoomvpn.org/app/open/',
+      'https://freedoomvpn.org/app/open?x=1',
+    ]) {
+      links.add(Uri.parse(link));
+    }
+    expect(service.claimNextAppLink(), isNull);
+    links.add(Uri.parse('freedoomvpn://access?code=ABC'));
+    expect(service.claimNextAppLink()?.uri.host, 'access');
+    expect(
+      isFreedoomReturnLink(Uri.parse('https://freedoomvpn.org/cabinet')),
+      isFalse,
+    );
+  });
+
   test('old completion after teardown cannot finish a newer event', () async {
     links.add(first);
     final old = service.claimNextAppLink()!;

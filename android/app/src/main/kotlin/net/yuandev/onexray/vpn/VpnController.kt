@@ -84,9 +84,36 @@ object VpnController {
             action = OneVpnService.ACTION_START
         }
 
-    fun queryPermission(context: Context): PlatformPermissionResult {
+    private const val CONSENT_PREFS = "freedoom_vpn"
+    private const val CONSENT_KEY = "consented"
+
+    /** The person has consented to our VPN (remembered, see [queryPermission]). */
+    fun rememberConsent(context: Context) {
+        context.getSharedPreferences(CONSENT_PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(CONSENT_KEY, true).apply()
+    }
+
+    private fun consented(context: Context): Boolean =
+        context.getSharedPreferences(CONSENT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(CONSENT_KEY, false)
+
+    /**
+     * FreedoomVPN: [claim] = false only reads the permission. VpnService.prepare
+     * makes this App the VPN app and Android stops another app's VPN, so a plain
+     * status read (App start) must not call it once consent is known; it runs
+     * when connecting (owner, trial run 21.12.2026: opening the App turned
+     * INCY's VPN off).
+     */
+    fun queryPermission(context: Context, claim: Boolean = true): PlatformPermissionResult {
+        val vpnMissing = if (!claim && consented(context)) {
+            false
+        } else {
+            (VpnService.prepare(context) != null).also { missing ->
+                if (!missing) rememberConsent(context)
+            }
+        }
         val kind = when {
-            VpnService.prepare(context) != null -> PlatformPermissionKind.ANDROID_VPN
+            vpnMissing -> PlatformPermissionKind.ANDROID_VPN
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
                 context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) !=
                 PackageManager.PERMISSION_GRANTED -> PlatformPermissionKind.ANDROID_LOCAL_NETWORK

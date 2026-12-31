@@ -21,9 +21,9 @@ Add Flutter, Go and Go-installed tools (`GOBIN`, or `GOPATH/bin`) to `PATH`.
 From your workspace, clone only missing repositories:
 
 ```shell
-git clone https://github.com/YuanDevTeam/OneXray.git
+git clone https://github.com/goldensailshk-ship-it/freedoomvpn-app.git
 git clone https://github.com/XTLS/libXray.git
-cd OneXray
+cd freedoomvpn-app
 ```
 
 Keep the checkouts as siblings. All commands below start in the App root.

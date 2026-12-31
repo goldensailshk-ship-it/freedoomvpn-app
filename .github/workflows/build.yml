@@ -31,7 +31,7 @@
 #   and libXray to `libXray/` at the workspace root.
 
 name: Build
-run-name: Build ${{ inputs.target || 'all' }}${{ inputs.variant == 'test' && ' (test)' || '' }} · ${{ github.ref_name }}
+run-name: Build ${{ inputs.target || 'all' }}${{ (inputs.variant == 'test' || inputs.variant == 'stage') && format(' ({0})', inputs.variant) || '' }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -48,13 +48,14 @@ on:
           - windows
           - linux
       variant:
-        description: "Android: working App or FreedoomVPN Test (test run without the backend)"
+        description: "Android: working App, FreedoomVPN Test (without the backend) or FreedoomVPN Stage (test backend)"
         required: false
         type: choice
         default: release
         options:
           - release
           - test
+          - stage
   push:
     tags:
       - "v*"
@@ -286,7 +287,7 @@ jobs:
 
       - uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: "27"
           check-latest: true
 
@@ -375,7 +376,7 @@ jobs:
   # =================================================================
   test_release:
     needs: android
-    if: inputs.variant == 'test' && needs.android.result == 'success'
+    if: (inputs.variant == 'test' || inputs.variant == 'stage') && needs.android.result == 'success'
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -390,24 +391,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.run_number }}
           SHA: ${{ github.sha }}
+          VARIANT: ${{ inputs.variant }}
         run: |
           set -euo pipefail
-          files=$(find artifacts -type f -name 'FreedoomVPN-Test-*' | sort)
+          if [ "$VARIANT" = stage ]; then
+            kind=Stage; about="работает с тестовым бэкендом api-test.freedoomnetwork.org"
+          else
+            kind=Test; about="без бэкенда"
+          fi
+          files=$(find artifacts -type f -name "FreedoomVPN-$kind-*" | sort)
           test -n "$files"
-          version=$(basename "$(ls artifacts/FreedoomVPN-Test-*-android.sha256)" | sed -E 's/^FreedoomVPN-Test-(.+)-android\.sha256$/\1/')
-          tag="test-$version-$RUN"
+          version=$(basename "$(ls artifacts/FreedoomVPN-$kind-*-android.sha256)" | sed -E "s/^FreedoomVPN-$kind-(.+)-android\.sha256$/\1/")
+          tag="$VARIANT-$version-$RUN"
           {
-            echo "FreedoomVPN Test $version (сборка $RUN) — только для пробного пуска, не для клиентов."
+            echo "FreedoomVPN $kind $version (сборка $RUN) — $about; только для пробного пуска, не для клиентов."
             echo
             echo "Коммит: $SHA"
             echo
             echo "SHA-256:"
             echo '```'
-            cat artifacts/FreedoomVPN-Test-*-android.sha256
+            cat artifacts/FreedoomVPN-$kind-*-android.sha256
             echo '```'
           } > notes.md
           gh release create "$tag" $files -R "$GITHUB_REPOSITORY" --target "$SHA" \
-            --title "FreedoomVPN Test $version ($RUN)" --notes-file notes.md --prerelease
+            --title "FreedoomVPN $kind $version ($RUN)" --notes-file notes.md --prerelease
           echo "Выпуск: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
 
   # =================================================================

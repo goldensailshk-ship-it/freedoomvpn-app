@@ -128,6 +128,7 @@ class OneVpnService : VpnService() {
                 } catch (error: Exception) {
                     XLog.e("Update VPN notification failed", error)
                 }
+                SpeedNotification.show(this, sample?.downloadSpeed)
             }
         }
     }
@@ -288,6 +289,7 @@ class OneVpnService : VpnService() {
     private fun stopTun() {
         if (!releaseTun()) {
             trafficMonitor.stop()
+            SpeedNotification.cancel(this)
             updateWidget(VpnStatus.DISCONNECTED)
             stopForeground(STOP_FOREGROUND_REMOVE)
             sendStatusBroadcast(false)
@@ -301,6 +303,7 @@ class OneVpnService : VpnService() {
         }
         startGeneration.incrementAndGet()
         trafficMonitor.stop()
+        SpeedNotification.cancel(this)
         updateWidget(VpnStatus.DISCONNECTING)
         XLog.d("OneVpnService: stopTun")
         stopForeground(STOP_FOREGROUND_REMOVE)

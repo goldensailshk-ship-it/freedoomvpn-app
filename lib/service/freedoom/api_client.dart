@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
 import 'package:onexray/core/freedoom/signed_payload.dart';
+import 'package:onexray/core/freedoom/stage_build.dart';
 
 /// One way to reach an API address: directly or through the running VPN.
 class ApiRoute {
@@ -72,6 +73,17 @@ class FreedoomUnreachableException implements Exception {
 
   @override
   String toString() => 'FreedoomUnreachableException';
+}
+
+/// The API answered 2xx, but the body is not a JSON object. [details] says
+/// what came (type, length, headers, start of the text) for test reports.
+class FreedoomBadAnswerException implements Exception {
+  const FreedoomBadAnswerException(this.details);
+
+  final String details;
+
+  @override
+  String toString() => 'FreedoomBadAnswerException($details)';
 }
 
 /// Endpoint list in use and the address that answered last.
@@ -147,8 +159,16 @@ class FreedoomApiClient {
     Map<String, dynamic>? query,
     String? accessToken,
     bool anonymous = false,
+    Map<String, String>? headers,
   }) async {
-    final request = _Request(method, '$apiPrefix$path', body, query, anonymous);
+    final request = _Request(
+      method,
+      '$apiPrefix$path',
+      body,
+      query,
+      anonymous,
+      headers,
+    );
     final first = await _tryRoutes(request, accessToken);
     if (first != null) {
       return first;
@@ -180,7 +200,15 @@ class FreedoomApiClient {
   bool applySignedEndpoints(Object? envelope) {
     try {
       final payload = SignedPayload.open(envelope, signingKeys());
-      return book.offer(FreedoomEndpoints.fromJson(payload));
+      final list = FreedoomEndpoints.fromJson(payload);
+      // FreedoomVPN Stage: only a list of the test environment — a list
+      // with the working API would send it to a backend whose key it does
+      // not have (31.12.2026).
+      if (freedoomStageBuild &&
+          !list.api.any(FreedoomEndpoints.testing.api.contains)) {
+        return false;
+      }
+      return book.offer(list);
     } on SignedPayloadException {
       return false;
     } on FormatException {
@@ -197,11 +225,12 @@ class FreedoomApiClient {
           FreedoomEndpoints.githubFallback,
           options: Options(responseType: ResponseType.plain),
         );
-        final text = response.data;
-        if (text is! String) {
+        final data = response.data;
+        final list = data is String ? jsonDecode(data) : data;
+        if (list is! Map) {
           continue;
         }
-        return applySignedEndpoints(jsonDecode(text));
+        return applySignedEndpoints(list);
       } on DioException {
         continue;
       } on FormatException {
@@ -237,6 +266,7 @@ class FreedoomApiClient {
             ...device,
             if (accessToken != null) 'Authorization': 'Bearer $accessToken',
           };
+    requestHeaders.addAll(request.headers ?? const {});
     for (final route in routes) {
       final client = route.viaVpn ? _viaVpn! : _direct;
       final Response<Object?> response;
@@ -262,7 +292,12 @@ class FreedoomApiClient {
       book.markWorking(route.base);
       final json = _decode(response.data);
       if (status >= 200 && status < 300) {
-        return json ?? <String, dynamic>{};
+        if (json != null) return json;
+        final data = response.data;
+        if (data == null || (data is String && data.isEmpty)) {
+          return <String, dynamic>{};
+        }
+        throw FreedoomBadAnswerException(_describe(response));
       }
       throw _error(status, json);
     }
@@ -282,7 +317,37 @@ class FreedoomApiClient {
     );
   }
 
+  static String _describe(Response<Object?> response) {
+    final data = response.data;
+    final text = data is String ? data : '$data';
+    final start = text.length > 80 ? text.substring(0, 80) : text;
+    final end = text.length > 40 ? text.substring(text.length - 40) : '';
+    String header(String name) => response.headers.value(name) ?? '-';
+    var error = '';
+    if (data is String) {
+      try {
+        jsonDecode(data);
+      } on FormatException catch (e) {
+        error = ', json: ${e.message} at ${e.offset}';
+      }
+    }
+    return '${response.statusCode} ${data.runtimeType} ${text.length}, '
+        'type ${header('content-type')}, '
+        'encoding ${header('content-encoding')}, '
+        'length ${header('content-length')}$error, '
+        'start "$start", end "$end"';
+  }
+
+  /// Dio's default transformer decodes large `application/json` answers
+  /// (over 50 KB) itself, even with [ResponseType.plain], so a map comes
+  /// instead of the text: accept both.
   static Map<String, dynamic>? _decode(Object? data) {
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    if (data is Map) {
+      return data.map((key, value) => MapEntry('$key', value));
+    }
     if (data is! String || data.isEmpty) {
       return null;
     }
@@ -313,9 +378,13 @@ class _Request {
     this.body,
     this.query, [
     this.anonymous = false,
+    this.headers,
   ]);
 
   final bool anonymous;
+
+  /// Extra headers, e.g. `X-Report-Ticket`.
+  final Map<String, String>? headers;
 
   final String method;
   final String path;

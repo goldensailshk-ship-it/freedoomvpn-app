@@ -15,9 +15,17 @@ Test controls (not part of the real API), under /mock:
   POST /mock/telegram/deny    {"login_id": "..."}
   POST /mock/state            {"sub_status": "active" | "paused" | "expired",
        "trial_days": 2, "payments_enabled": false}
+
+Map of working servers (answer of the main chat, 27.12.2026): GET /app/config
+gives a daily `report_ticket` and the signed `net_map` thresholds;
+POST /app/probe-report (with X-Report-Ticket) feeds GET /app/net-map. The
+Wi-Fi provider is the request IP's ASN on the real backend; here it is
+MOCK_ASN ("AS0" by default).
 """
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -101,6 +109,39 @@ def sample_xray(n_nodes=3, ru_nodes=0):
     return configs
 
 
+# Thresholds of the map of working servers (owner, 27.12.2026), signed.
+NET_MAP = {"ok_minutes": 15, "fail_minutes": 30, "stale_minutes": 60, "min_devices": 1}
+TICKET_SECRET = b"mock-report-ticket"
+TICKET_HOURS = 24
+
+
+def make_ticket(moment):
+    """A random string signed by the server, bound to nothing (24 h)."""
+    body = secrets.token_urlsafe(12) + "." + str(int(moment.timestamp()))
+    sig = hmac.new(TICKET_SECRET, body.encode(), hashlib.sha256).hexdigest()[:16]
+    return "rt_" + body + "." + sig
+
+
+def ticket_ok(ticket, moment):
+    if not isinstance(ticket, str) or not ticket.startswith("rt_"):
+        return False
+    try:
+        rand, issued, sig = ticket[3:].split(".")
+        good = hmac.new(TICKET_SECRET, (rand + "." + issued).encode(), hashlib.sha256).hexdigest()[:16]
+        age = moment.timestamp() - int(issued)
+    except ValueError:
+        return False
+    return hmac.compare_digest(sig, good) and 0 <= age <= TICKET_HOURS * 3600
+
+
+def scope_of(net, mcc_mnc=None, zone=None):
+    if net == "mobile" and mcc_mnc:
+        return "mobile:" + mcc_mnc + (":" + zone if zone else "")
+    if net == "wifi":
+        return "wifi:" + (os.environ.get("MOCK_ASN", "AS0").strip() or "AS0")
+    return None
+
+
 class State:
     def __init__(self):
         self.lock = threading.Lock()
@@ -110,6 +151,8 @@ class State:
         self.device_trials = {}  # hwid -> expires_at
         self.logins = {}  # login_id -> {"status", "hwid", "transfer"}
         self.tokens = {}  # access token -> {"scope", "hwid", "link_n"}
+        # scope -> (remarks, protocol) -> {"group", "ok": [(at, ticket)], "fail": [(at, ticket)]}
+        self.net_map = {}
         self.notifications = [
             {"id": 1, "title": "Добро пожаловать", "text": "Это тестовое уведомление заглушки.", "read": False}
         ]
@@ -287,6 +330,10 @@ def app_config(h, body, query):
             # country by IP and the thresholds, signed together. The mock
             # country comes from MOCK_COUNTRY ("RU" by default, "" = null).
             "mode": envelope(mode_payload()),
+            # Map of working servers: the daily anonymous pass and the
+            # thresholds (main chat, 27.12.2026).
+            "report_ticket": make_ticket(now()),
+            "net_map": envelope(NET_MAP),
             "speedtest": {"url_204": "/speedtest/204", "url_file": "/speedtest/file"},
         },
     )
@@ -440,7 +487,12 @@ def notifications_read(h, body, query):
 
 
 # Anonymous: the App sends these without X-HWID / X-Install-Id (plan п. 7.4).
-REPORT_FIELDS = {"node", "group", "connection", "at", "operator_code", "operator_name", "protocol", "delay_ms", "kbps", "cut_off", "limited"}
+REPORT_FIELDS = {
+    "node", "group", "connection", "at", "operator_code", "operator_name", "protocol", "delay_ms", "kbps", "cut_off", "limited",
+    # Map of working servers (27.12.2026).
+    "net", "mcc_mnc", "zone", "ttfb_ms", "status",
+}
+STATUSES = {"ok", "limited", "na"}
 
 
 def probe_report(h, body, query):
@@ -449,10 +501,68 @@ def probe_report(h, body, query):
         return h._error(400, "bad_reports", "reports")
     if h.headers.get("X-HWID") or h.headers.get("X-Install-Id") or h.headers.get("Authorization"):
         return h._error(400, "not_anonymous", "probe reports must not identify the device")
+    ticket = h.headers.get("X-Report-Ticket")
+    moment = now()
+    if not ticket_ok(ticket, moment):
+        return h._error(401, "bad_ticket", "a daily report_ticket from /app/config is required")
     for item in reports:
         if not isinstance(item, dict) or not {"node", "connection", "at"} <= set(item) or set(item) - REPORT_FIELDS:
             return h._error(400, "bad_reports", "record fields")
+        if "status" in item and item["status"] not in STATUSES:
+            return h._error(400, "bad_reports", "status")
+    for item in reports:
+        scope = scope_of(item.get("net"), item.get("mcc_mnc"), item.get("zone"))
+        status = item.get("status")
+        if scope is None or status is None:
+            continue
+        key = (item["node"], item.get("protocol"))
+        entry = STATE.net_map.setdefault(scope, {}).setdefault(key, {"group": item.get("group", "foreign"), "ok": [], "fail": []})
+        (entry["ok"] if status == "ok" else entry["fail"]).append((moment, ticket))
     h._json(200, {"ok": True, "accepted": len(reports)})
+
+
+def node_state(entry, moment):
+    """ok: a success within ok_minutes; limited / blocked: failures of
+    min_devices devices within fail_minutes and no success after them;
+    older than stale_minutes: unknown."""
+    oks = [at for at, _ in entry["ok"]]
+    fails = entry["fail"]
+    last_ok = max(oks) if oks else None
+    last_any = max([*oks, *[at for at, _ in fails]], default=None)
+    if last_any is None or moment - last_any > timedelta(minutes=NET_MAP["stale_minutes"]):
+        return "unknown", last_ok
+    if last_ok and moment - last_ok <= timedelta(minutes=NET_MAP["ok_minutes"]):
+        return "ok", last_ok
+    recent = [(at, t) for at, t in fails if moment - at <= timedelta(minutes=NET_MAP["fail_minutes"]) and (last_ok is None or at > last_ok)]
+    if len({t for _, t in recent}) >= NET_MAP["min_devices"]:
+        return ("blocked" if len(recent) >= 3 else "limited"), last_ok
+    return "unknown", last_ok
+
+
+def net_map(h, body, query):
+    if not ticket_ok(h.headers.get("X-Report-Ticket"), now()):
+        return h._error(401, "bad_ticket", "a daily report_ticket from /app/config is required")
+    scope = scope_of(query.get("net"), query.get("mcc_mnc"), query.get("zone"))
+    if scope is None:
+        return h._error(400, "bad_scope", "net=mobile&mcc_mnc=…[&zone=…] or net=wifi")
+    moment = now()
+    nodes = []
+    for (remarks, protocol), entry in sorted(STATE.net_map.get(scope, {}).items(), key=lambda kv: kv[0][0]):
+        state, last_ok = node_state(entry, moment)
+        devices = len({t for _, t in entry["ok"] + entry["fail"]})
+        nodes.append({
+            "remarks": remarks, "group": entry["group"], "protocol": protocol, "state": state,
+            "last_ok_at": iso(last_ok) if last_ok else None, "devices": devices,
+        })
+    rank = {}
+    for node in nodes:
+        if node["protocol"]:
+            score = rank.setdefault(node["protocol"], 0)
+            rank[node["protocol"]] = score + (1 if node["state"] == "ok" else -1 if node["state"] in ("limited", "blocked") else 0)
+    order = [p for p, _ in sorted(rank.items(), key=lambda kv: -kv[1])]
+    h._json(200, envelope({
+        "scope": scope, "generated_at": iso(moment), "ttl_s": 300, "nodes": nodes, "protocol_order": order,
+    }))
 
 
 def app_version(h, body, query):
@@ -469,6 +579,7 @@ ROUTES = {
     ("GET", "/app/subscription-config"): subscription_config,
     ("POST", "/app/heartbeat"): heartbeat,
     ("POST", "/app/probe-report"): probe_report,
+    ("GET", "/app/net-map"): net_map,
     ("GET", "/app/version"): app_version,
     ("POST", "/auth/telegram/start"): telegram_start,
     ("GET", "/auth/telegram/status"): telegram_status,

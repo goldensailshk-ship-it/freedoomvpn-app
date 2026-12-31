@@ -17,6 +17,7 @@ import 'package:onexray/service/connect/runtime.dart';
 import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/settings/language/locale.dart';
 import 'package:onexray/service/shared/event_bus/service.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
@@ -72,12 +73,18 @@ void main() {
       );
       await tester.pumpAndSettle();
       final l = AppLocalizations.of(tester.element(find.byType(LanProxyPage)))!;
+      // FreedoomVPN: the page is «Раздать VPN» (notes п. 34).
+      const share = !freedoomOneXrayExtras;
+      final title = share ? l.fvShareTitle : l.lanProxyTitle;
       expect(find.text(l.lanProxyProtocolHint), findsNothing);
       expect(find.text(l.lanProxyRawJsonNotice), findsNothing);
-      await tester.tap(find.byTooltip('${l.pageHelp} · ${l.lanProxyTitle}'));
+      await tester.tap(find.byTooltip('${l.pageHelp} · $title'));
       await tester.pumpAndSettle();
       expect(find.text(l.lanProxyProtocolHint), findsOneWidget);
-      expect(find.text(l.lanProxyRawJsonNotice), findsOneWidget);
+      expect(
+        find.text(l.lanProxyRawJsonNotice),
+        share ? findsNothing : findsOneWidget,
+      );
       await tester.tap(find.byTooltip(l.prototypeCloseDialog));
       await tester.pumpAndSettle();
       expect(find.text(l.lanProxySecurityHint), findsOneWidget);
@@ -91,7 +98,11 @@ void main() {
       );
       expect(find.text(l.prototypeSave), findsOneWidget);
       expect(find.text(l.prototypeSaveAndReconnect), findsNothing);
-      expect(find.text('0.0.0.0'), findsOneWidget);
+      expect(find.text('0.0.0.0'), share ? findsNothing : findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('fv-share-address')),
+        share ? findsOneWidget : findsNothing,
+      );
       expect(find.byType(TextField), findsOneWidget);
       expect(controller.portController.text, '11024');
       expect(find.byType(PageActionBar), findsOneWidget);
@@ -215,7 +226,11 @@ void main() {
       of: find.byKey(const ValueKey('lan-proxy-password')),
       matching: find.byType(TextField),
     );
-    expect(tester.widget<TextField>(password).obscureText, isTrue);
+    // «Раздать VPN»: the password is typed on the other device, readable.
+    expect(
+      tester.widget<TextField>(password).obscureText,
+      freedoomOneXrayExtras,
+    );
     final save = find.text(l.prototypeSave);
 
     await tester.tap(save);
@@ -242,6 +257,46 @@ void main() {
     expect(service.configuration.policy.lanProxyPassword, 'test-password');
     expect(coordinator.state.value.phase, ConnectionPhase.connected);
     expect(tester.takeException(), isNull);
+    await tester.runAsync(controller.close);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('«Раздать VPN» on: a login and password are filled in', (
+    tester,
+  ) async {
+    if (freedoomOneXrayExtras) {
+      markTestSkipped('FreedoomVPN page');
+      return;
+    }
+    final controller = LanProxyController(
+      draft: await service.load(),
+      service: service,
+    );
+    registerCleanup(tester, controller.close);
+    await tester.pumpWidget(
+      _app(LanProxyPage(createController: () => controller)),
+    );
+    await tester.pumpAndSettle();
+    final switchControl = find.descendant(
+      of: find.byKey(const ValueKey('fv-share-enabled')),
+      matching: find.byType(AppSwitch),
+    );
+    await tester.tap(switchControl);
+    await tester.pumpAndSettle();
+    expect(controller.sharing, isTrue);
+    expect(controller.authEnabled, isTrue);
+    expect(controller.usernameController.text, 'freedoom');
+    expect(controller.passwordController.text, hasLength(8));
+    await tester.tap(
+      find.text(
+        AppLocalizations.of(tester.element(find.byType(LanProxyPage)))!
+            .prototypeSave,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.configuration.policy.lanProxyEnabled, isTrue);
+    expect(service.configuration.policy.lanProxyAuthEnabled, isTrue);
     await tester.runAsync(controller.close);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

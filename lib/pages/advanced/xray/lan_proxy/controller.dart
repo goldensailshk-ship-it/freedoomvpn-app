@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/advanced/tunnel/controller.dart';
 import 'package:onexray/service/advanced/policy_editor.dart';
@@ -22,6 +25,36 @@ class LanProxyController extends PolicyEditorController {
   String _lastPortText = '';
 
   bool get authEnabled => group('lanProxy')['authEnabled'] == true;
+  bool get sharing => group('lanProxy')['enabled'] == true;
+
+  /// FreedoomVPN «Раздать VPN» (notes п. 34): turning it on asks for a login
+  /// and password, filled in when empty, so strangers in the network cannot
+  /// use the VPN.
+  @override
+  void update(String key, Object value, {String? section}) {
+    super.update(key, value, section: section);
+    if (freedoomOneXrayExtras ||
+        section != 'lanProxy' ||
+        key != 'enabled' ||
+        value != true) {
+      return;
+    }
+    if (!authEnabled) super.update('authEnabled', true, section: 'lanProxy');
+    if (usernameController.text.trim().isEmpty) {
+      usernameController.text = 'freedoom';
+    }
+    if (passwordController.text.trim().isEmpty) {
+      passwordController.text = _password();
+    }
+  }
+
+  static String _password() {
+    const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+    final random = Random.secure();
+    return [for (var i = 0; i < 8; i++) letters[random.nextInt(letters.length)]]
+        .join();
+  }
+
   String? get portError => _invalidPort ? state.error : null;
   String? credentialError(LanProxyAuthField field) =>
       _invalidCredential == field ? state.error : null;

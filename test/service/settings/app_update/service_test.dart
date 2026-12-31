@@ -20,7 +20,7 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const releaseUrl =
-      'https://github.com/YuanDevTeam/OneXray/releases/tag/v26.11.6';
+      'https://github.com/goldensailshk-ship-it/freedoomvpn-app/releases/tag/v26.11.6';
   const appStoreUrl = 'https://apps.apple.com/us/app/onexray/id6745748773';
   const googlePlayUrl =
       'https://play.google.com/store/apps/details?id=net.yuandev.onexray';
@@ -113,7 +113,7 @@ void main() {
         expect(response.requests.single.method, 'GET');
         expect(
           response.requests.single.uri.toString(),
-          'https://api.github.com/repos/YuanDevTeam/OneXray/releases/latest',
+          'https://api.github.com/repos/goldensailshk-ship-it/freedoomvpn-app/releases/latest',
         );
         expect(launched, isEmpty);
 
@@ -183,7 +183,7 @@ void main() {
       expect(result.status, AppUpdateCheckStatus.available);
       await service.openUpdate(result.updateInfo!);
       expect(launched, [
-        'https://github.com/YuanDevTeam/OneXray/releases/latest',
+        'https://github.com/goldensailshk-ship-it/freedoomvpn-app/releases/latest',
       ]);
     },
   );

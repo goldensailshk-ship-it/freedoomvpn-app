@@ -16,7 +16,7 @@ import 'package:onexray/service/connect/settings.dart';
 import 'package:onexray/service/advanced/tunnel/apple/removal.dart';
 import 'package:onexray/service/shared/failure.dart';
 
-enum TunnelDestination { dns, network, apple, android, windows }
+enum TunnelDestination { dns, network, apple, android, windows, share }
 
 typedef OpenTunnelPage = Future<bool?> Function(
   BuildContext context,

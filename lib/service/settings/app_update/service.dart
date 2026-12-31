@@ -77,9 +77,9 @@ class AppUpdateService {
   final Future<bool> Function() _useSystemExtension;
 
   static const _githubLatestReleaseApi =
-      "https://api.github.com/repos/YuanDevTeam/OneXray/releases/latest";
+      "https://api.github.com/repos/goldensailshk-ship-it/freedoomvpn-app/releases/latest";
   static const _githubLatestReleaseUrl =
-      "https://github.com/YuanDevTeam/OneXray/releases/latest";
+      "https://github.com/goldensailshk-ship-it/freedoomvpn-app/releases/latest";
   static const _appStoreUrl =
       "https://apps.apple.com/us/app/onexray/id6745748773";
   static const _googlePlayUrl =

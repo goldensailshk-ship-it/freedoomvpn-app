@@ -45,7 +45,7 @@ final class NativeTrayPlatform implements TrayPlatform {
           : native.ContextMenuTrigger.none,
     );
     tray.iconSize = nativeapi.Size(width: 18, height: 18);
-    tray.setTooltip('FreedoomVPN');
+    tray.setTooltip('FreedomVPN');
     if (AppPlatform.isMacOS) tray.setTitle('');
     if (!hostShowsMenu) {
       _listener = tray.addListener((event) {

@@ -234,6 +234,8 @@ class AppRemoteConfig {
     this.endpointsEnvelope,
     this.probeEnvelope,
     this.modeEnvelope,
+    this.reportTicket,
+    this.netMapEnvelope,
   });
 
   final bool paymentsEnabled;
@@ -254,10 +256,18 @@ class AppRemoteConfig {
   /// `country` by IP, see FreedoomModeSettings.
   final Object? modeEnvelope;
 
+  /// Daily anonymous pass for `X-Report-Ticket` (27.12.2026): bound to
+  /// nothing, renewed with every config, the old one is not kept.
+  final String? reportTicket;
+
+  /// Signed `net_map` thresholds, see FreedoomNetMapSettings.
+  final Object? netMapEnvelope;
+
   factory AppRemoteConfig.fromJson(Map<String, dynamic> json) {
     final days = json['trial_days'];
     final min = json['min_version'];
     final bot = json['bot_username'];
+    final ticket = json['report_ticket'];
     return AppRemoteConfig(
       paymentsEnabled: json['payments_enabled'] == true,
       whitelistEnabled: json['whitelist_enabled'] == true,
@@ -267,6 +277,8 @@ class AppRemoteConfig {
       endpointsEnvelope: json['api_endpoints'],
       probeEnvelope: json['probe'],
       modeEnvelope: json['mode'],
+      reportTicket: ticket is String && ticket.isNotEmpty ? ticket : null,
+      netMapEnvelope: json['net_map'],
     );
   }
 }

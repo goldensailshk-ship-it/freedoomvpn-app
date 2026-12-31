@@ -36,6 +36,7 @@ class AppHostApi(
             val callback = permissionCallback
             permissionCallback = null
             if (it.resultCode == RESULT_OK) {
+                VpnController.rememberConsent(context)
                 callback?.invoke(queryPermissionNow())
             } else {
                 callback?.invoke(androidPermissionDenied())
@@ -89,7 +90,7 @@ class AppHostApi(
                 val (status, sessionId) = vpnStatus.readSession()
                 callback(Result.success(NativeVpnCommandResult(
                     state = NativeVpnCommandState.SUCCESS,
-                    permission = queryPermissionNow(),
+                    permission = readPermissionNow(),
                     status = status,
                     message = if (status == VpnStatus.DISCONNECTED) VpnController.lastError else null,
                     sessionId = probeSessionId(sessionId),
@@ -98,7 +99,7 @@ class AppHostApi(
                 // FreedoomVPN: where the status read failed, for the test run
                 // (the message is shown only when the App cannot start).
                 VpnController.lastError = describe("readVpnStatus", error)
-                callback(Result.success(commandFailed(queryPermissionNow())))
+                callback(Result.success(commandFailed(readPermissionNow())))
             }
         }
     }
@@ -162,7 +163,7 @@ class AppHostApi(
 
     override fun queryPlatformPermission(callback: (Result<PlatformPermissionResult>) -> Unit) {
         scope.launch {
-            callback(Result.success(queryPermissionNow()))
+            callback(Result.success(readPermissionNow()))
         }
     }
 
@@ -312,6 +313,10 @@ class AppHostApi(
     }
 
     private fun queryPermissionNow(): PlatformPermissionResult = VpnController.queryPermission(context)
+
+    /** Reads the permission without taking the VPN from another app. */
+    private fun readPermissionNow(): PlatformPermissionResult =
+        VpnController.queryPermission(context, claim = false)
 
     private fun commandFailed(permission: PlatformPermissionResult): NativeVpnCommandResult =
         NativeVpnCommandResult(

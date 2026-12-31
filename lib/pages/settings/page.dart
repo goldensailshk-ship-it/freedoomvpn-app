@@ -1,9 +1,11 @@
+import 'package:onexray/pages/freedoom/account/account.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
+import 'package:onexray/pages/freedoom/background/ask.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/freedoom/mode/setting_row.dart';
 import 'package:onexray/core/tools/platform.dart';
@@ -56,12 +58,15 @@ class SettingsPage extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   dividerIndent: 0,
                   children: [
-                    _ThemeOptions(
-                      selected: preferences.themeCode,
-                      onSelected: (theme) =>
-                          controller.setTheme(context, theme),
-                    ),
-                    const SizedBox(height: 12),
+                    // FreedoomVPN: one dark theme; hidden OneXray function.
+                    if (freedoomOneXrayExtras) ...[
+                      _ThemeOptions(
+                        selected: preferences.themeCode,
+                        onSelected: (theme) =>
+                            controller.setTheme(context, theme),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     SettingRow(
                       title: l10n.prototypeLanguage,
                       leading: const Icon(LucideIcons.languages),
@@ -112,6 +117,10 @@ class SettingsPage extends StatelessWidget {
                     ),
                     // FreedoomVPN: automatic server mode by country.
                     const FreedoomAutoModeRow(),
+                    // FreedoomVPN: work in the background (notes п. 37).
+                    const FreedoomBackgroundRow(),
+                    // FreedoomVPN: the cell zone for «Автовыбор» (п. 44).
+                    const FreedoomLocationRow(),
                     // FreedoomVPN Test only: the debug screen.
                     if (freedoomTestBuild)
                       SettingRow(
@@ -248,6 +257,9 @@ class SettingsPage extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // FreedoomVPN: log in on a device trial, log out
+                            // after a login (owner, 31.12.2026).
+                            const FreedoomAccountRow(),
                             appearance,
                             SizedBox(height: sectionGap),
                             startup,

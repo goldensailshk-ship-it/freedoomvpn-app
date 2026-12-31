@@ -10,6 +10,7 @@ import 'package:onexray/l10n/localizations/app_localizations.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/main/url.dart';
 import 'package:onexray/pages/shared/page_cubit.dart';
+import 'package:onexray/pages/theme/color.dart';
 import 'package:onexray/pages/shared/widgets/button_progress.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
 import 'package:onexray/service/freedoom/services.dart';
@@ -201,11 +202,7 @@ class FreedoomWelcomeView extends StatelessWidget {
       title: FreedoomConstants.appName,
       children: [
         const SizedBox(height: 24),
-        Icon(
-          LucideIcons.shieldCheck,
-          size: 72,
-          color: theme.colorScheme.primary,
-        ),
+        Icon(LucideIcons.shieldCheck, size: 72, color: FreedoomColors.sun),
         const SizedBox(height: 16),
         Text(
           FreedoomConstants.appName,

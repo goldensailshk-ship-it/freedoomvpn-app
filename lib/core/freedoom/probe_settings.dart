@@ -7,7 +7,7 @@ class FreedoomProbeSettings {
     this.downloadUrls = defaultDownloadUrls,
     this.pingTimeoutMs = 4000,
     this.pingSamples = 3,
-    this.downloadBytes = 393216,
+    this.downloadBytes = 262144,
     this.retryBytes = 65536,
     this.topN = 3,
     this.timeoutMs = 15000,
@@ -40,6 +40,14 @@ class FreedoomProbeSettings {
     'https://speed.cloudflare.com/__down?bytes={bytes}',
   ];
 
+  /// The first bytes of a download, while the connection speeds up, are not
+  /// counted in its speed (owner, 21.12.2026: 256 KB, the first 128 KB
+  /// skipped). Only for downloads of at least twice this size.
+  static const rampBytes = 128 * 1024;
+
+  /// Bytes of a download of [bytes] left out of its speed.
+  static int skipBytes(int bytes) => bytes >= 2 * rampBytes ? rampBytes : 0;
+
   /// Speed of the first bytes compared with the end (`drop_ratio`).
   static const startWindowBytes = 32 * 1024;
   static const endWindowBytes = 128 * 1024;
@@ -70,6 +78,42 @@ class FreedoomProbeSettings {
   final double pingWeight;
   final double stabilityWeight;
   final double historyWeight;
+
+  /// «Проба жизни» (owner, 28.12.2026, notes п. 46): a node is alive when
+  /// [aliveBytes] come within [aliveTimeoutMs]; it asks «жив», not «быстр».
+  static const aliveBytes = 16 * 1024;
+  static const aliveTimeoutMs = 8000;
+
+  /// These settings for a «проба жизни»: [aliveTimeoutMs], no stall and
+  /// no drop rule (a slow node that answers is alive).
+  FreedoomProbeSettings forAlive() => FreedoomProbeSettings(
+    pingUrls: pingUrls,
+    downloadUrls: downloadUrls,
+    pingTimeoutMs: pingTimeoutMs,
+    pingSamples: pingSamples,
+    downloadBytes: downloadBytes,
+    retryBytes: retryBytes,
+    topN: topN,
+    timeoutMs: aliveTimeoutMs,
+    stallMs: aliveTimeoutMs,
+    stallAfterMinBytes: stallAfterMinBytes,
+    stallAfterMaxBytes: stallAfterMaxBytes,
+    dropRatio: 0,
+    fastKbps: fastKbps,
+    fastPingMs: fastPingMs,
+    minKbps: minKbps,
+    slowPingMs: slowPingMs,
+    retryMinutes: retryMinutes,
+    backgroundMinutes: backgroundMinutes,
+    switchGain: switchGain,
+    switchChecks: switchChecks,
+    switchMinMinutes: switchMinMinutes,
+    switchBackMinutes: switchBackMinutes,
+    speedWeight: speedWeight,
+    pingWeight: pingWeight,
+    stabilityWeight: stabilityWeight,
+    historyWeight: historyWeight,
+  );
 
   /// [url] with `{bytes}` replaced.
   static String downloadUrl(String url, int bytes) =>

@@ -26,7 +26,7 @@ enum AppPrimaryDestination {
   /// FreedoomVPN: hidden OneXray function (core/freedoom/features.dart).
   static const freedoomHidden = freedoomOneXrayExtras
       ? <AppPrimaryDestination>{}
-      : {servers, routing, xray};
+      : {routing, xray};
 
   bool get visible => !freedoomHidden.contains(this);
 

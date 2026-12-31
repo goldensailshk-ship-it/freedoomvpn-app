@@ -34,7 +34,25 @@ class _Hosts implements HttpClientAdapter {
       const error = '{"ok":false,"error":{"code":"trial_used","message":"x"}}';
       return ResponseBody.fromString(error, value);
     }
-    return ResponseBody.fromString(value as String, 200);
+    if (value is String && value.startsWith('html:')) {
+      return ResponseBody.fromString(
+        value.substring(5),
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['text/html'],
+        },
+      );
+    }
+    // Real API answers are application/json: Dio's default transformer
+    // then decodes the large ones itself.
+    return ResponseBody.fromString(
+      value as String,
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+        Headers.contentLengthHeader: ['${utf8.encode(value).length}'],
+      },
+    );
   }
 
   @override
@@ -96,6 +114,27 @@ void main() {
       vpnAvailable: false,
     );
     expect(direct, [ApiRoute(a, viaVpn: false), ApiRoute(b, viaVpn: false)]);
+  });
+
+  test('a large 2xx JSON answer is decoded whole', () async {
+    final body = '{"config":${_read('config_large_signed.json')},"text":"ок"}';
+    final direct = _Hosts({'a.example': body});
+    final answer = await client(direct).send('POST', '/app/trial');
+    expect(answer.keys, ['config', 'text']);
+  });
+
+  test('a 2xx answer that is not JSON says what came', () async {
+    final direct = _Hosts({'a.example': 'html:<html>oops</html>'});
+    await expectLater(
+      client(direct).send('POST', '/app/trial'),
+      throwsA(
+        isA<FreedoomBadAnswerException>().having(
+          (e) => e.details,
+          'details',
+          allOf(contains('String 17'), contains('start "<html>oops</html>"')),
+        ),
+      ),
+    );
   });
 
   test('falls back to the second address and remembers it', () async {

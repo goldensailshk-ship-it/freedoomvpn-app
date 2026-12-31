@@ -63,6 +63,13 @@ final class ShareService {
         if ((_receiveWidgetUri ?? AppleWidgetService().receiveOpenUri)(uri)) {
           return;
         }
+        // FreedoomVPN widget «Автовыбор» / «Ручной выбор»: handled by
+        // FreedoomWidgetSync, not an import link.
+        if (uri.scheme == 'freedoomvpn' && uri.host == 'mode') return;
+        // Return from the bot or the site (freedoomvpn://login-done, open;
+        // App Links https://<site>/app/open): only brings the App to the
+        // front — the login screen is already waiting for the bot.
+        if (isFreedoomReturnLink(uri)) return;
         if (_activeAppLink?.uri == uri ||
             _pendingAppLinks.any((event) => event.uri == uri)) {
           return;
@@ -136,4 +143,16 @@ final class ShareService {
     }
     return null;
   }
+}
+
+/// FreedoomVPN return links: `freedoomvpn://login-done`, `freedoomvpn://open`
+/// and the site pages `https://freedoomvpn.org/app/…`,
+/// `https://test.freedoomvpn.org/app/…` (App Links, owner 31.12.2026).
+bool isFreedoomReturnLink(Uri uri) {
+  if (uri.scheme == 'freedoomvpn') {
+    return uri.host == 'login-done' || uri.host == 'open';
+  }
+  return uri.scheme == 'https' &&
+      const {'freedoomvpn.org', 'test.freedoomvpn.org'}.contains(uri.host) &&
+      uri.path.startsWith('/app/');
 }

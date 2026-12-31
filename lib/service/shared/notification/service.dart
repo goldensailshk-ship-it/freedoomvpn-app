@@ -26,7 +26,7 @@ final class NotificationService {
     );
     final WindowsInitializationSettings initializationSettingsWindows =
         WindowsInitializationSettings(
-          appName: 'FreedoomVPN',
+          appName: 'FreedomVPN',
           appUserModelId: 'net.yuandev.onexray',
           // Search online for GUID generators to make your own
           guid: '835d7bbd-85bb-4c73-97f8-ce0740f151a7',
@@ -86,8 +86,8 @@ final class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         'org.freedoomvpn.messages',
-        'FreedoomVPN',
-        channelDescription: 'FreedoomVPN',
+        'FreedomVPN',
+        channelDescription: 'FreedomVPN',
         importance: Importance.high,
         priority: Priority.high,
       ),
@@ -119,11 +119,11 @@ final class NotificationService {
       const details = NotificationDetails(
         android: AndroidNotificationDetails(
           'net.yuandev.onexray',
-          'FreedoomVPN',
-          channelDescription: 'FreedoomVPN',
+          'FreedomVPN',
+          channelDescription: 'FreedomVPN',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
-          ticker: 'FreedoomVPN',
+          ticker: 'FreedomVPN',
         ),
       );
       await _localNotification.show(

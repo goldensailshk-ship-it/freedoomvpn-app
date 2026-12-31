@@ -1,13 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FreedoomVPN (owner, 31.12.2026): the App's dark palette in light and dark. -->
 <resources>
-    <color name="traffic_background">#E6FEFEFE</color>
-    <color name="traffic_foreground">#0E1020</color>
-    <color name="traffic_secondary">#565D6D</color>
-    <color name="traffic_primary">#1F6AF9</color>
-    <color name="traffic_border">#140E1020</color>
-    <color name="traffic_action">#1F6AF9</color>
-    <color name="traffic_on_action">#FFFFFF</color>
-    <color name="traffic_action_border">#A6B0C1</color>
-    <color name="traffic_ripple">#201F6AF9</color>
-    <color name="traffic_status_connected">#20B34B</color>
-    <color name="traffic_status_idle">#939DAE</color>
+    <color name="traffic_background">#F20A1626</color>
+    <color name="traffic_foreground">#EAF1F7</color>
+    <color name="traffic_secondary">#9DB2C8</color>
+    <color name="traffic_primary">#8CC6F0</color>
+    <color name="traffic_border">#22395A</color>
+    <color name="traffic_action">#2C5E94</color>
+    <color name="traffic_on_action">#F4F8FC</color>
+    <color name="traffic_action_border">#4A79A8</color>
+    <color name="traffic_ripple">#402C5E94</color>
+    <color name="traffic_status_connected">#7FDB5A</color>
+    <color name="traffic_status_idle">#9DB2C8</color>
+    <color name="traffic_cell">#162B45</color>
 </resources>

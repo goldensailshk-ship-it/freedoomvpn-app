@@ -9,6 +9,7 @@ import 'package:onexray/service/freedoom/store.dart';
 
 typedef FreedoomReportSender = Future<void> Function(
   List<Map<String, dynamic>> records,
+  String ticket,
 );
 
 /// Node check traffic counter and the anonymous `POST /app/probe-report`
@@ -18,14 +19,21 @@ class FreedoomTelemetryService {
   FreedoomTelemetryService({
     FreedoomStore? store,
     FreedoomReportSender? send,
+    Future<String?> Function()? ticket,
     DateTime Function()? now,
   }) : _store = store ?? FreedoomServices.instance.store,
        _send = send ?? _defaultSend,
+       _ticket = ticket ?? FreedoomServices.instance.session.reportTicket,
        _now = now ?? DateTime.now;
 
   static final instance = FreedoomTelemetryService();
 
   static const trafficKey = 'probe_traffic';
+
+  /// Bytes of node checks by hour (local time, the last [keepHours]):
+  /// the debug screen of the test build shows them (notes п. 36).
+  static const hoursKey = 'probe_traffic_hours';
+  static const keepHours = 48;
   static const queueKey = 'probe_queue';
   static const sentKey = 'probe_sent_at';
 
@@ -38,17 +46,23 @@ class FreedoomTelemetryService {
 
   final FreedoomStore _store;
   final FreedoomReportSender _send;
+
+  /// The daily pass of `GET /app/config` (`X-Report-Ticket`).
+  final Future<String?> Function() _ticket;
   final DateTime Function() _now;
   Timer? _timer;
   Future<void> _chain = Future.value();
 
-  static Future<void> _defaultSend(List<Map<String, dynamic>> records) =>
-      FreedoomServices.instance.api.send(
-        'POST',
-        '/app/probe-report',
-        body: {'reports': records},
-        anonymous: true,
-      );
+  static Future<void> _defaultSend(
+    List<Map<String, dynamic>> records,
+    String ticket,
+  ) => FreedoomServices.instance.api.send(
+    'POST',
+    '/app/probe-report',
+    body: {'reports': records},
+    anonymous: true,
+    headers: {'X-Report-Ticket': ticket},
+  );
 
   /// Serializes store updates (counters and queue are read-modify-write).
   Future<T> _locked<T>(Future<T> Function() action) {
@@ -69,7 +83,37 @@ class FreedoomTelemetryService {
     if (bytes <= 0) return;
     final next = (await traffic()).add(bytes, _now());
     await _store.write(trafficKey, jsonEncode(next.toJson()));
+    final hours = await this.hours();
+    final hour = hourOf(_now());
+    hours[hour] = (hours[hour] ?? 0) + bytes;
+    final kept = hours.keys.toList()..sort();
+    if (kept.length > keepHours) {
+      for (final old in kept.take(kept.length - keepHours)) {
+        hours.remove(old);
+      }
+    }
+    await _store.write(hoursKey, jsonEncode(hours));
   });
+
+  /// «2026-12-22 21»: the local hour a byte count belongs to.
+  static String hourOf(DateTime time) {
+    final t = time.toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}';
+  }
+
+  /// Bytes of node checks by hour, oldest first.
+  Future<Map<String, int>> hours() async {
+    final raw = await _store.read(hoursKey);
+    final json = raw == null ? null : _decode(raw);
+    final result = <String, int>{
+      if (json is Map<String, dynamic>)
+        for (final entry in json.entries)
+          if (entry.value is num) entry.key: (entry.value as num).toInt(),
+    };
+    final keys = result.keys.toList()..sort();
+    return {for (final key in keys) key: result[key]!};
+  }
 
   Future<List<Map<String, dynamic>>> _queue() async {
     final raw = await _store.read(queueKey);
@@ -106,9 +150,12 @@ class FreedoomTelemetryService {
             minInterval) {
       return false;
     }
+    // No daily pass yet: the queue waits for the next config.
+    final ticket = await _ticket();
+    if (ticket == null) return false;
     final part = queue.take(batch).toList();
     try {
-      await _send(part);
+      await _send(part, ticket);
     } on FreedoomApiException {
       return false;
     } on FreedoomUnreachableException {

@@ -210,7 +210,36 @@ class FreedoomRouteGroup {
   /// [FreedoomServerGroup] of all its nodes.
   final String serverGroup;
 
-  /// Complete Xray JSON (panel inbounds, routing, dns; balancer added).
+  /// The server address of the outbound [tag] in [xrayJson] (vnext,
+  /// servers or address/port settings); `null` when there is none.
+  static ({String host, int port})? serverAddress(String xrayJson, String tag) {
+    try {
+      final config = jsonDecode(xrayJson) as Map<String, dynamic>;
+      for (final outbound in (config['outbounds'] as List? ?? const [])) {
+        if (outbound is! Map || outbound['tag'] != tag) continue;
+        final settings = outbound['settings'];
+        if (settings is! Map) return null;
+        Map? first(Object? list) =>
+            list is List && list.isNotEmpty && list.first is Map
+            ? list.first as Map
+            : null;
+        final server =
+            first(settings['vnext']) ?? first(settings['servers']) ?? settings;
+        final host = server['address'];
+        final port = server['port'];
+        if (host is String && host.isNotEmpty && port is num) {
+          return (host: host, port: port.toInt());
+        }
+        return null;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
+
+  /// Complete Xray JSON (panel routing and dns, balancer added; no panel
+  /// inbounds).
   final Map<String, dynamic> config;
 
   /// Proxy outbounds in panel order.
@@ -411,9 +440,15 @@ class _GroupBuilder {
       }
     }
 
+    // The panel's own inbounds (Remnawave: socks 127.0.0.1:10808, http
+    // 10809) are dropped: the App adds the inbounds it needs. A fixed
+    // loopback port clashed with other VPN apps on the same panel ("address
+    // already in use", trial run 20.12.2026), and an open proxy without a
+    // password lets any app on the phone see the VPN and its server.
     final config = _copy(base.source)
       ..remove('remarks')
-      ..remove('group');
+      ..remove('group')
+      ..remove('inbounds');
     final routing = FreedoomRouteGroups._routing(
       _copy(base.routing),
       catchAll: base.defaultIsProxy,

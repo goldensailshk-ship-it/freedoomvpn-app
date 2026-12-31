@@ -27,6 +27,7 @@ class TunnelRootPage extends StatelessWidget {
             TunnelDestination.apple => AppPageDestination.appleVpn,
             TunnelDestination.android => AppPageDestination.androidVpn,
             TunnelDestination.windows => AppPageDestination.windowsVpn,
+            TunnelDestination.share => AppPageDestination.lanProxy,
           }, extra: draft),
     ),
   );

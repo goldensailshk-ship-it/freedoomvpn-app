@@ -23,6 +23,10 @@ import 'package:onexray/service/connect/traffic.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/settings/backup/service.dart';
 
+// FreedoomVPN: the connection state once, without the OneXray badge
+// (owner, 31.12.2026).
+final _stateTexts = freedoomOneXrayExtras ? findsNWidgets(2) : findsOneWidget;
+
 void main() {
   test('connection traffic keeps byte conversion and prototype precision', () {
     expect(formatTraffic(0, connection: true), '0 B');
@@ -41,6 +45,9 @@ void main() {
     bool expert = false,
     String? runningPath,
     String? locationHealth,
+    String? sessionName,
+    String? idleSessionName,
+    String? idleSessionDetail,
     String? fallbackMessage,
     bool methodEnabled = true,
     VoidCallback? onMethod,
@@ -63,6 +70,9 @@ void main() {
     location: 'Automatic selection',
     runningPath: runningPath,
     locationHealth: locationHealth,
+    sessionName: sessionName,
+    idleSessionName: idleSessionName,
+    idleSessionDetail: idleSessionDetail,
     fallbackMessage: fallbackMessage,
     method: method,
     methodDetail: methodDetail,
@@ -240,7 +250,7 @@ void main() {
       );
       await tester.pump();
       final l = AppLocalizations.of(tester.element(find.byType(ConnectView)))!;
-      expect(find.text(l.connectionPreparing), findsNWidgets(2));
+      expect(find.text(l.connectionPreparing), _stateTexts);
       expect(
         find.byType(CircularProgressIndicator),
         reduceMotion || disableAnimations ? findsNothing : findsOneWidget,
@@ -470,7 +480,7 @@ void main() {
           ConnectionPhase.disconnecting => l.prototypePleaseWait,
           ConnectionPhase.failed => l.prototypeTryAgain,
         };
-        expect(find.text(title), findsNWidgets(2));
+        expect(find.text(title), _stateTexts);
         expect(
           tester
               .widget<FilledButton>(find.widgetWithText(FilledButton, action))
@@ -481,6 +491,56 @@ void main() {
       },
     );
   }
+
+  testWidgets('FreedoomVPN: the session shows the node in use', (tester) async {
+    await tester.pumpWidget(
+      app(
+        screen(
+          view: ConnectionView(
+            phase: ConnectionPhase.connected,
+            runtime: _runtime(rawName: 'Old row'),
+          ),
+          sessionName: 'UK_2_REALITY',
+        ),
+      ),
+    );
+    await tester.pump();
+    final runtime = find.byKey(const ValueKey('connection-session-runtime'));
+    expect(
+      find.descendant(of: runtime, matching: find.text('UK_2_REALITY')),
+      findsOneWidget,
+    );
+    expect(find.text('Old row'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'FreedoomVPN: with the VPN off the session shows the prediction',
+    (tester) async {
+      await tester.pumpWidget(
+        app(
+          screen(
+            idleSessionName: 'Switzerland_H2',
+            idleSessionDetail: 'Автовыбор · будет выбран',
+          ),
+        ),
+      );
+      await tester.pump();
+      final runtime = find.byKey(const ValueKey('connection-session-runtime'));
+      expect(
+        find.descendant(of: runtime, matching: find.text('Switzerland_H2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: runtime,
+          matching: find.text('Автовыбор · будет выбран'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('runtime placeholder hides stale or missing session metadata', (
     tester,
@@ -825,7 +885,7 @@ void main() {
         );
         expect(find.text(l.prototypeConnectionFailed), findsNothing);
         expect(find.text(l.prototypeCheckNetwork), findsNothing);
-        expect(find.text(l.prototypeConnected), findsNWidgets(2));
+        expect(find.text(l.prototypeConnected), _stateTexts);
         expect(tester.takeException(), isNull);
       },
     );

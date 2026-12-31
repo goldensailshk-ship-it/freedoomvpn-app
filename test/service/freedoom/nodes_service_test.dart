@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/route_groups.dart';
+import 'package:onexray/core/freedoom/ping_method.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
@@ -35,7 +37,9 @@ FreedoomNodesService _service(
   FreedoomPingRunner? ping,
   FreedoomCoreInvoke? invoke,
   FreedoomStore? store,
+  FreedoomTcpConnect? tcp,
 }) => FreedoomNodesService(
+  tcpConnect: tcp,
   xray: () async => nodes,
   settings: () async => const FreedoomProbeSettings(),
   store: store ?? MemoryFreedoomStore(),
@@ -48,7 +52,7 @@ FreedoomNodesService _service(
 );
 
 void main() {
-  test('step 1: median of samples, batches of five, best per name', () async {
+  test('step 1: median of samples, one node per call, best per name', () async {
     final nodes = [
       for (var i = 0; i < 6; i++) _node('N$i', 'n$i.example.org'),
       _node('N0', 'backup.example.org'),
@@ -77,10 +81,13 @@ void main() {
     expect(await service.names(), ['N0', 'N1', 'N2', 'N3', 'N4', 'N5']);
     expect(await service.choice(), 'N2');
     final delays = await service.quickTest();
-    expect(calls.map((c) => c.$1), [5, 5, 5, 2, 2, 2]);
+    // A sliding window: each node on its own, 3 samples each.
+    expect(calls.map((c) => c.$1).toSet(), {1});
+    expect(calls, hasLength(7 * 3));
     expect(calls.first.$2, FreedoomProbeSettings.defaultPingUrls.first);
     expect(calls.first.$3, 4000);
-    expect(delays['N0'], 105);
+    // The better of the two N0 nodes (the backup answers in 100+ ms).
+    expect(delays['N0'], inInclusiveRange(101, 130));
     expect(delays['N1'], 200);
     expect(delays.containsKey('N3'), isTrue);
     expect(delays['N3'], isNull);
@@ -150,7 +157,7 @@ void main() {
     );
     // A: our address gives nothing, Cloudflare does; then Cloudflare only.
     expect(requests, hasLength(4));
-    expect(requests.first.$2, contains('size=393216'));
+    expect(requests.first.$2, contains('size=262144'));
     expect(requests.last.$2, contains('speed.cloudflare.com'));
     expect(speeds['A']!.kbps, 9000);
     expect(speeds['B']!.works, isTrue);
@@ -161,7 +168,8 @@ void main() {
     expect(requests.first.$3, 65536);
   });
 
-  test('step 1 reports batch by batch and stops when cancelled', () async {
+  test('step 1: every result at once, a window of nodes; cancelled stops '
+      'new starts', () async {
     final nodes = [
       for (var i = 0; i < 12; i++) _node('N$i', 'n$i.example.org'),
     ];
@@ -173,13 +181,15 @@ void main() {
       ],
     );
     await service.quickTest(onProgress: (d) => progress.add(d.length));
-    expect(progress, [5, 10, 12]);
+    expect(progress, [for (var i = 1; i <= 12; i++) i]);
     progress.clear();
     final partial = await service.quickTest(
+      window: () => 3,
       onProgress: (d) => progress.add(d.length),
       isCancelled: () => progress.isNotEmpty,
     );
-    expect(partial, hasLength(5));
+    // The first window of 3 finishes; nothing new starts.
+    expect(partial, hasLength(3));
   });
 
   test('the address that answered goes first next time', () async {
@@ -195,5 +205,73 @@ void main() {
     final service = _service(const []);
     expect(await service.names(), isEmpty);
     expect(await service.quickTest(), isEmpty);
+  });
+
+  test('«Ping Freedoom»: fcore pings each node, the median per node', () async {
+    final requests = <Map<String, dynamic>>[];
+    final service = _service(
+      [_node('A', 'a.example.org'), _node('B', 'b.example.org')],
+      invoke: (raw) async {
+        final request = jsonDecode(raw) as Map<String, dynamic>;
+        requests.add(request);
+        final items = request['payload']['items'] as List;
+        return jsonEncode({
+          'success': true,
+          'data': {
+            'delays': [
+              for (final item in items)
+                _address(item['xrayJson'] as String) == 'a.example.org'
+                    ? [140, 120, 160]
+                    : [-1, -1, -1],
+            ],
+          },
+        });
+      },
+    );
+    final delays = await service.quickTest(method: FreedoomPingMethod.freedoom);
+    expect(delays, {'A': 140, 'B': null});
+    expect(requests.first['method'], 'probePing');
+    expect(requests.first['payload']['mode'], 'freedoom');
+    expect(requests.first['payload']['items'], hasLength(1));
+    expect(requests, hasLength(2));
+  });
+
+  test('TCP: the handshake with the server address, no fcore', () async {
+    final targets = <String>[];
+    final service = _service(
+      [_node('A', 'a.example.org'), _node('B', 'b.example.org')],
+      tcp: (host, port, _) async {
+        targets.add('$host:$port');
+        return host.startsWith('a') ? 90 : null;
+      },
+    );
+    final delays = await service.quickTest(method: FreedoomPingMethod.tcp);
+    expect(delays, {'A': 90, 'B': null});
+    expect(targets.toSet(), {'a.example.org:443', 'b.example.org:443'});
+  });
+
+  test('the server address of an outbound', () {
+    final config = jsonEncode({
+      'outbounds': [
+        {
+          'tag': 'v',
+          'settings': {
+            'vnext': [
+              {'address': 'v.example.org', 'port': 443},
+            ],
+          },
+        },
+        {
+          'tag': 'h',
+          'settings': {'address': 'h.example.org', 'port': 8443},
+        },
+      ],
+    });
+    expect(FreedoomRouteGroup.serverAddress(config, 'v'), (
+      host: 'v.example.org',
+      port: 443,
+    ));
+    expect(FreedoomRouteGroup.serverAddress(config, 'h')?.port, 8443);
+    expect(FreedoomRouteGroup.serverAddress(config, 'x'), isNull);
   });
 }

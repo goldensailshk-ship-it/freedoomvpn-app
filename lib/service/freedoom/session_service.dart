@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/core/freedoom/country_watch.dart';
@@ -7,6 +8,7 @@ import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/config_payload.dart';
 import 'package:onexray/core/freedoom/device_identity.dart';
 import 'package:onexray/core/freedoom/endpoints.dart';
+import 'package:onexray/core/freedoom/net_map.dart';
 import 'package:onexray/core/freedoom/signed_payload.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/service/freedoom/api_client.dart';
@@ -99,7 +101,16 @@ class FreedoomSessionService {
   static const _trialKey = 'trial_expires_at';
   static const _probeKey = 'probe_settings';
   static const _modeKey = 'mode_settings';
+  static const netMapKey = 'net_map_settings';
+  static const ticketKey = 'report_ticket';
   static const _configKey = 'config';
+
+  /// Bumped when tokens or the stored configuration change (trial started,
+  /// login, logout): screens that show the account state reload it.
+  final changes = ValueNotifier<int>(0);
+
+  /// The phone clock may run ahead of the backend by this much.
+  static const clockMargin = Duration(minutes: 10);
 
   /// Reads the stored session; a stored config that no longer checks out
   /// (other device, expired, unknown key) is dropped.
@@ -127,8 +138,19 @@ class FreedoomSessionService {
   }
 
   /// `GET /app/config`; applies a newer signed endpoint list from it.
+  /// With a token (device, account or link) the backend adds the daily
+  /// report pass (OpenAPI 0.13: `report_ticket` in the `net_map` payload).
   Future<AppRemoteConfig> remoteConfig() async {
-    final json = await api.send('GET', '/app/config');
+    Map<String, dynamic> json;
+    if (_decodeTokens(await store.read(_tokensKey)) == null) {
+      json = await api.send('GET', '/app/config');
+    } else {
+      try {
+        json = await _authorized('GET', '/app/config');
+      } on SessionExpiredException {
+        json = await api.send('GET', '/app/config');
+      }
+    }
     final config = AppRemoteConfig.fromJson(json);
     api.applySignedEndpoints(config.endpointsEnvelope);
     final probe = api.openSigned(config.probeEnvelope);
@@ -139,6 +161,21 @@ class FreedoomSessionService {
     _country = FreedoomModeSettings.countryOf(mode);
     if (mode != null) {
       await store.write(_modeKey, jsonEncode(mode));
+    }
+    final netMap = api.openSigned(config.netMapEnvelope);
+    if (netMap != null) {
+      await store.write(netMapKey, jsonEncode(netMap));
+    }
+    final inMap = netMap?['report_ticket'];
+    final ticket =
+        config.reportTicket ??
+        (inMap is String && inMap.isNotEmpty ? inMap : null);
+    if (ticket != null) {
+      // Replaces the previous pass: only the current one is kept.
+      await store.write(
+        ticketKey,
+        jsonEncode({'ticket': ticket, 'at': _now().toUtc().toIso8601String()}),
+      );
     }
     return config;
   }
@@ -158,6 +195,34 @@ class FreedoomSessionService {
       return FreedoomModeSettings.fromJson(jsonDecode(raw));
     } on FormatException {
       return const FreedoomModeSettings();
+    }
+  }
+
+  /// Thresholds of the map of working servers: the last signed `net_map`
+  /// object, else defaults.
+  Future<FreedoomNetMapSettings> netMapSettings() async {
+    final raw = await store.read(netMapKey);
+    if (raw == null) return const FreedoomNetMapSettings();
+    try {
+      return FreedoomNetMapSettings.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return const FreedoomNetMapSettings();
+    }
+  }
+
+  /// The daily report pass, `null` when none or older than a day.
+  Future<String?> reportTicket() async {
+    final raw = await store.read(ticketKey);
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map) return null;
+      final ticket = json['ticket'];
+      final at = DateTime.tryParse(json['at'] as String? ?? '');
+      if (ticket is! String || at == null) return null;
+      return _now().difference(at) < const Duration(days: 1) ? ticket : null;
+    } on FormatException {
+      return null;
     }
   }
 
@@ -181,11 +246,12 @@ class FreedoomSessionService {
       '/app/trial',
       body: await _deviceBody(),
     );
-    final config = await _acceptConfig(json['config']);
+    final config = await _acceptConfig(json['config'], answer: json);
     await _saveTokens(json['tokens']);
     final expires = json['trial_expires_at'];
     if (expires is String && DateTime.tryParse(expires) != null) {
       await store.write(_trialKey, expires);
+      changes.value++;
     }
     return config;
   }
@@ -242,7 +308,7 @@ class FreedoomSessionService {
       '/app/link',
       body: {...await _deviceBody(), 'url': link.trim()},
     );
-    final config = await _acceptConfig(json['config']);
+    final config = await _acceptConfig(json['config'], answer: json);
     await _saveTokens(json['tokens']);
     return config;
   }
@@ -290,7 +356,7 @@ class FreedoomSessionService {
       '/app/subscription-config',
       query: {'link': ?link},
     );
-    return _acceptConfig(json['config']);
+    return _acceptConfig(json['config'], answer: json);
   }
 
   /// Logs out on the server (best effort) and forgets the account. The
@@ -312,6 +378,7 @@ class FreedoomSessionService {
     for (final key in [_tokensKey, _linkKey, _configKey]) {
       await store.write(key, null);
     }
+    changes.value++;
   }
 
   // ---- internals
@@ -329,18 +396,29 @@ class FreedoomSessionService {
     await store.write(_tokensKey, jsonEncode(tokens.toJson()));
     await store.write(_linkKey, null);
     await store.write(_configKey, null);
+    changes.value++;
   }
 
   Future<void> _saveTokens(Object? json) async {
     if (json is Map<String, dynamic>) {
       final tokens = ApiTokens.fromJson(json);
       await store.write(_tokensKey, jsonEncode(tokens.toJson()));
+      changes.value++;
     }
   }
 
-  Future<ConfigPayload> _acceptConfig(Object? envelope) async {
+  Future<ConfigPayload> _acceptConfig(
+    Object? envelope, {
+    Map<String, dynamic>? answer,
+  }) async {
+    if (envelope == null && answer != null) {
+      throw ConfigRejectedException(
+        'no config, answer fields: ${answer.keys.join(', ')}',
+      );
+    }
     final config = await _verify(envelope);
     await store.write(_configKey, jsonEncode(envelope));
+    changes.value++;
     return config;
   }
 
@@ -395,7 +473,9 @@ class FreedoomSessionService {
       final payload = SignedPayload.open(envelope, signingKeys());
       config = ConfigPayload.fromJson(payload);
     } on SignedPayloadException catch (error) {
-      throw ConfigRejectedException(error.error.name);
+      throw ConfigRejectedException(
+        '${error.error.name} ${_describeEnvelope(envelope)}',
+      );
     } on FormatException catch (error) {
       throw ConfigRejectedException('format: ${error.message}');
     }
@@ -405,12 +485,35 @@ class FreedoomSessionService {
   Future<ConfigPayload> _checkDeviceAndExpiry(ConfigPayload config) async {
     final identity = await device();
     if (config.hwid != identity.hwid) {
-      throw const ConfigRejectedException('other device');
+      throw ConfigRejectedException(
+        'other device: config ${_short(config.hwid)}, '
+        'device ${_short(identity.hwid)}',
+      );
     }
-    if (!_now().isBefore(config.expiresAt)) {
-      throw const ConfigRejectedException('expired');
+    final now = _now();
+    // A phone clock a little ahead does not end the configuration early
+    // (proposal of 31.12.2026: a margin of [clockMargin]).
+    if (!now.isBefore(config.expiresAt.add(clockMargin))) {
+      throw ConfigRejectedException(
+        'expired: expires_at ${config.expiresAt.toIso8601String()}, '
+        'phone ${now.toUtc().toIso8601String()}',
+      );
     }
     return config;
+  }
+
+  static String _short(String hwid) =>
+      hwid.length > 6 ? '${hwid.substring(0, 6)}…' : hwid;
+
+  /// Shape of a refused envelope for the error text (no secrets in it:
+  /// the payload is the configuration the device asked for).
+  static String _describeEnvelope(Object? envelope) {
+    if (envelope is! Map) return '(${envelope.runtimeType})';
+    String length(Object? value) =>
+        value is String ? '${value.length}' : '${value.runtimeType}';
+    return '(v ${envelope['v']}, kid ${envelope['kid']}, '
+        'payload ${length(envelope['payload'])}, '
+        'sig ${length(envelope['sig'])})';
   }
 
   /// Calls the API with the access token; refreshes it once on 401.

@@ -12,8 +12,6 @@ import 'package:onexray/core/tools/logger.dart';
 import 'package:onexray/pages/freedoom/shared.dart';
 import 'package:onexray/pages/freedoom/update/dialog.dart';
 import 'package:onexray/service/freedoom/update_service.dart';
-import 'package:onexray/service/freedoom/auto_switch_service.dart';
-import 'package:onexray/service/freedoom/subscription_source.dart';
 import 'package:onexray/pages/main/navigation.dart';
 import 'package:onexray/pages/main/desktop_window.dart';
 import 'package:onexray/pages/main/menu_actions.dart';
@@ -31,6 +29,7 @@ import 'package:onexray/service/shared/menu/short_cut/service.dart';
 import 'package:onexray/service/shared/menu/settings/service.dart';
 import 'package:onexray/service/shared/menu/tray/service.dart';
 import 'package:onexray/service/shared/share/service.dart';
+import 'package:onexray/core/freedoom/constants.dart';
 
 class AdaptiveMainShell extends StatefulWidget {
   const AdaptiveMainShell({
@@ -61,7 +60,6 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       widget.settingsMenuService ?? MacOSSettingsMenuService();
   late final _shareService = widget.shareService ?? ShareService();
   StreamSubscription<void>? _appLinkSubscription;
-  StreamSubscription<FreedoomSwitchSuggestion>? _suggestionSubscription;
   GoRouter? _router;
   IncomingAppLink? _activeAppLink;
   bool _appLinkDrainScheduled = false;
@@ -126,8 +124,6 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
       // Links received during Setup or service initialization precede this
       // subscription. Read once after the main navigation has rendered.
       _scheduleAppLinkDrain();
-      _suggestionSubscription = FreedoomAutoSwitchService.instance.suggestions
-          .listen(_showSwitchSuggestion);
       unawaited(_checkFreedoomUpdate());
       // FreedoomVPN: the «outside Russia» question of automatic mode choice.
       FreedoomCountryService.instance.onAsk = _askFreedoomMode;
@@ -161,29 +157,11 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
   Future<FreedoomModeAnswer?> _askFreedoomMode() async =>
       mounted ? showFreedoomModeQuestion(context) : null;
 
-  /// FreedoomVPN manual mode: the chosen server is limited, offer another.
-  void _showSwitchSuggestion(FreedoomSwitchSuggestion suggestion) {
-    if (!mounted) return;
-    final l = AppLocalizations.of(context)!;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        content: Text(l.fvSwitchSuggestion(suggestion.better)),
-        action: SnackBarAction(
-          label: l.fvSwitchAction,
-          onPressed: () =>
-              unawaited(FreedoomSubscriptionSource.choose(suggestion.better)),
-        ),
-      ),
-    );
-  }
-
   @override
   void dispose() {
     _router?.routerDelegate.removeListener(_scheduleAppLinkDrain);
     widget.modalChanges?.removeListener(_scheduleAppLinkDrain);
     unawaited(_appLinkSubscription?.cancel());
-    unawaited(_suggestionSubscription?.cancel());
     if (FreedoomCountryService.instance.onAsk == _askFreedoomMode) {
       FreedoomCountryService.instance.onAsk = null;
     }
@@ -532,7 +510,7 @@ class _AdaptiveMainShellState extends State<AdaptiveMainShell> {
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'OneXray',
+                                FreedoomConstants.appName,
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.ellipsis,

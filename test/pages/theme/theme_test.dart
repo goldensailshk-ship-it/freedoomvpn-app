@@ -96,11 +96,13 @@ void main() {
       expect(shad.border, palette.border);
       expect(shad.input, palette.input);
       expect(material.colorScheme.outline, shad.border);
-      expect(palette.border, const Color(0xFF35363E));
-      expect(palette.input, const Color(0xFF50525B));
-      expect(palette.primary, const Color(0xFF91B3FF));
-      expect(palette.primarySolid, const Color(0xFF3268EF));
-      expect(palette.foreground, const Color(0xFFF2F3F5));
+      // FreedoomVPN: the palette of the logo (owner, 31.12.2026).
+      expect(palette.border, const Color(0xFF22395A));
+      expect(palette.input, const Color(0xFF33507A));
+      expect(palette.primary, const Color(0xFF8CC6F0));
+      // Pressed controls: blue, white text (owner, 31.12.2026).
+      expect(palette.primarySolid, const Color(0xFF2C5E94));
+      expect(palette.foreground, const Color(0xFFEAF1F7));
     });
 
     test(
@@ -174,7 +176,10 @@ void main() {
             filled.backgroundColor!.resolve({WidgetState.hovered}),
             palette.primarySolidHover,
           );
-          expect(filled.foregroundColor!.resolve({}), Colors.white);
+          expect(
+            filled.foregroundColor!.resolve({}),
+            palette.primaryForeground,
+          );
           expect(
             material.textButtonTheme.style!.foregroundColor!.resolve({}),
             palette.primaryText,
@@ -184,7 +189,10 @@ void main() {
             shad.primaryButtonTheme.hoverBackgroundColor,
             palette.primarySolidHover,
           );
-          expect(shad.primaryButtonTheme.foregroundColor, Colors.white);
+          expect(
+            shad.primaryButtonTheme.foregroundColor,
+            palette.primaryForeground,
+          );
           expect(
             shad.destructiveButtonTheme.backgroundColor,
             palette.destructiveSolid,
@@ -203,7 +211,7 @@ void main() {
             shad.switchTheme.uncheckedTrackColor,
             material.switchTheme.trackColor!.resolve({}),
           );
-          expect(shad.switchTheme.thumbColor, Colors.white);
+          expect(shad.switchTheme.thumbColor, palette.primaryForeground);
           expect(shad.switchTheme.width, 44);
           expect(shad.switchTheme.height, 26);
           expect(shad.switchTheme.margin, 3);
@@ -320,21 +328,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(primary.backgroundColor!.resolve({}), palette.primarySolid);
+      // FreedoomVPN: «Подключение» transparent with a green border,
+      // «Отключить» filled with the muted green (owner, 21.12.2026).
+      expect(primary.backgroundColor!.resolve({}), Colors.transparent);
+      expect(primary.side!.resolve({})!.color, FreedoomColors.outline);
+      expect(primary.foregroundColor!.resolve({}), FreedoomColors.outlineText);
+      expect(destructive.backgroundColor!.resolve({}), palette.primarySolid);
       expect(
-        primary.backgroundColor!.resolve({WidgetState.disabled}),
+        destructive.backgroundColor!.resolve({WidgetState.disabled}),
         Color.alphaBlend(
           palette.primarySolid.withValues(alpha: 0.52),
           palette.card,
         ),
       );
       expect(
-        destructive.backgroundColor!.resolve({}),
-        palette.destructiveSolid,
-      );
-      expect(
         destructive.backgroundColor!.resolve({WidgetState.hovered}),
-        palette.destructiveSolidHover,
+        palette.primarySolidHover,
       );
       expect(
         primary.overlayColor!.resolve({WidgetState.pressed}),

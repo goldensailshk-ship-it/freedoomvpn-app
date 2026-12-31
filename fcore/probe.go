@@ -38,6 +38,9 @@ type ProbeRequest struct {
 	DropRatio   float64 `json:"dropRatio"`
 	StartWindow int64   `json:"startWindow"`
 	EndWindow   int64   `json:"endWindow"`
+	// SkipBytes: the first bytes (the connection speeding up) are not
+	// counted in Kbps; 0 = all bytes count.
+	SkipBytes int64 `json:"skipBytes"`
 }
 
 // ProbeResult is what the App ranks nodes by.
@@ -46,7 +49,8 @@ type ProbeResult struct {
 	FirstByteMs int64 `json:"firstByteMs"`
 	Bytes       int64 `json:"bytes"`
 	DurationMs  int64 `json:"durationMs"`
-	// Kbps over the body transfer (first byte to the end), kilobits/s.
+	// Kbps over the body transfer (first byte, or the first byte after
+	// SkipBytes, to the end), kilobits/s.
 	Kbps int64 `json:"kbps"`
 	// Complete: MaxBytes or the whole body arrived.
 	Complete bool `json:"complete"`
@@ -110,6 +114,21 @@ func windowSpeeds(samples []sample, start, end int64) (int64, int64) {
 		}
 	}
 	return startKbps, endKbps
+}
+
+// afterSkip: speed from the first sample at or past skip bytes to the last
+// sample; 0 when skip is off or nothing came after it.
+func afterSkip(samples []sample, skip int64) int64 {
+	if skip <= 0 || len(samples) < 2 {
+		return 0
+	}
+	last := samples[len(samples)-1]
+	for _, s := range samples[:len(samples)-1] {
+		if s.bytes >= skip {
+			return kbps(s, last)
+		}
+	}
+	return 0
 }
 
 // ProbeDownload starts a private Xray instance with the node's outbounds
@@ -264,6 +283,9 @@ func measure(dial dialFunc, req ProbeRequest) ProbeResult {
 			result.Kbps = result.Bytes * 8 * int64(time.Second) /
 				int64(elapsed) / 1000
 		}
+	}
+	if skipped := afterSkip(samples, req.SkipBytes); skipped > 0 {
+		result.Kbps = skipped
 	}
 	result.StartKbps, result.EndKbps = windowSpeeds(samples, startWindow, endWindow)
 	if result.StartKbps > 0 && result.EndKbps > 0 &&

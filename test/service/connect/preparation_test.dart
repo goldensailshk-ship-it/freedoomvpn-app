@@ -28,6 +28,23 @@ import 'package:onexray/service/shared/xray/provider_geodata.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('loopback ports: distinct, free and without excluded ones', () async {
+    final first = await loopbackFreePorts(2);
+    expect(first, hasLength(2));
+    expect(first.toSet(), hasLength(2));
+    final ports = await loopbackFreePorts(3, excludePorts: first);
+    expect(ports, hasLength(3));
+    expect(ports.toSet().intersection(first.toSet()), isEmpty);
+    // Closed again: the VPN can listen on them.
+    for (final port in ports) {
+      final socket = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      await socket.close();
+    }
+  });
+
   test('retries allocations that overlap Raw inbound ranges', () async {
     final candidates = [
       [11000, 12001],

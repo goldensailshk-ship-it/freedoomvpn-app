@@ -21,9 +21,9 @@
 在工作空间中只 clone 尚未准备的仓库：
 
 ```shell
-git clone https://github.com/YuanDevTeam/OneXray.git
+git clone https://github.com/goldensailshk-ship-it/freedoomvpn-app.git
 git clone https://github.com/XTLS/libXray.git
-cd OneXray
+cd freedoomvpn-app
 ```
 
 两个仓库放在同一级。下文命令均从 App 根目录执行。

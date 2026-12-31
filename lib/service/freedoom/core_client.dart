@@ -17,8 +17,95 @@ class FreedoomCoreClient {
   final FreedoomCoreInvoke _invoke;
   final bool supported;
 
+  /// Pings [items] (xrayJson with outbounds only, and the outbound tag) by
+  /// [mode] (`freedoom`, `get`, `head`). Per item, the delay of each sample;
+  /// `null` = no answer.
+  Future<List<List<int?>>> probePing({
+    required List<({String xrayJson, String tag})> items,
+    required String url,
+    required String mode,
+    int samples = 3,
+    int timeoutMs = 4000,
+  }) async {
+    List<List<int?>> none() => [
+      for (final _ in items) List<int?>.filled(samples, null),
+    ];
+    if (!supported || items.isEmpty) return none();
+    try {
+      final raw = await _invoke(
+        jsonEncode({
+          'method': 'probePing',
+          'payload': {
+            'items': [
+              for (final item in items)
+                {'xrayJson': item.xrayJson, 'tag': item.tag},
+            ],
+            'url': url,
+            'mode': mode,
+            'samples': samples,
+            'timeoutMs': timeoutMs,
+          },
+        }),
+      );
+      final response = jsonDecode(raw) as Map<String, dynamic>;
+      if (response['success'] != true) return none();
+      final data = response['data'] as Map<String, dynamic>;
+      final delays = (data['delays'] as List?) ?? const [];
+      return [
+        for (var i = 0; i < items.length; i++)
+          i < delays.length
+              ? [
+                  for (final value in delays[i] as List)
+                    (value as num) < 0 ? null : value.toInt(),
+                ]
+              : List<int?>.filled(samples, null),
+      ];
+    } on Exception {
+      return none();
+    }
+  }
+
   /// Downloads [url] through [outboundTag] of [xrayJson] (outbounds only)
   /// with the methodology thresholds of [settings].
+  /// The fcore request of one download probe (also run by the Android
+  /// speed service while the App is closed, notes п. 37).
+  static String probeRequest({
+    required String xrayJson,
+    required String outboundTag,
+    required String url,
+    required int bytes,
+    FreedoomProbeSettings settings = const FreedoomProbeSettings(),
+  }) => jsonEncode({
+    'method': 'probeDownload',
+    'payload': {
+      'xrayJson': xrayJson,
+      'outboundTag': outboundTag,
+      'url': url,
+      'maxBytes': bytes,
+      'timeoutMs': settings.timeoutMs,
+      'stallMs': settings.stallMs,
+      'stallAfterMin': settings.stallAfterMinBytes,
+      'stallAfterMax': settings.stallAfterMaxBytes,
+      'dropRatio': settings.dropRatio,
+      'startWindow': FreedoomProbeSettings.startWindowBytes,
+      'endWindow': FreedoomProbeSettings.endWindowBytes,
+      'skipBytes': FreedoomProbeSettings.skipBytes(bytes),
+    },
+  });
+
+  /// The result in an fcore response; a failed probe otherwise.
+  static FreedoomProbeResult probeResponse(Object? response) {
+    if (response is! Map || response['success'] != true) {
+      return FreedoomProbeResult.failed(
+        (response is Map ? response['error'] as String? : null) ??
+            'fcore error',
+      );
+    }
+    return FreedoomProbeResult.fromJson(
+      Map<String, dynamic>.from(response['data'] as Map),
+    );
+  }
+
   Future<FreedoomProbeResult> probeDownload({
     required String xrayJson,
     required String outboundTag,
@@ -31,32 +118,15 @@ class FreedoomCoreClient {
     }
     try {
       final raw = await _invoke(
-        jsonEncode({
-          'method': 'probeDownload',
-          'payload': {
-            'xrayJson': xrayJson,
-            'outboundTag': outboundTag,
-            'url': url,
-            'maxBytes': bytes,
-            'timeoutMs': settings.timeoutMs,
-            'stallMs': settings.stallMs,
-            'stallAfterMin': settings.stallAfterMinBytes,
-            'stallAfterMax': settings.stallAfterMaxBytes,
-            'dropRatio': settings.dropRatio,
-            'startWindow': FreedoomProbeSettings.startWindowBytes,
-            'endWindow': FreedoomProbeSettings.endWindowBytes,
-          },
-        }),
+        probeRequest(
+          xrayJson: xrayJson,
+          outboundTag: outboundTag,
+          url: url,
+          bytes: bytes,
+          settings: settings,
+        ),
       );
-      final response = jsonDecode(raw) as Map<String, dynamic>;
-      if (response['success'] != true) {
-        return FreedoomProbeResult.failed(
-          response['error'] as String? ?? 'fcore error',
-        );
-      }
-      return FreedoomProbeResult.fromJson(
-        response['data'] as Map<String, dynamic>,
-      );
+      return probeResponse(jsonDecode(raw));
     } on Exception catch (error) {
       return FreedoomProbeResult.failed(error.toString());
     }

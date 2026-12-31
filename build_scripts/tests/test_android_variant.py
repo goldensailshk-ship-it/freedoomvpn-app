@@ -38,6 +38,38 @@ class AndroidVariantTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 android.check_marker(clean, test=True)
 
+    def test_stage_variant(self):
+        with mock.patch.dict(os.environ, {"FREEDOOM_VARIANT": "stage"}):
+            self.assertEqual(android.variant(), "stage")
+            self.assertFalse(android.is_test_variant())
+        with mock.patch.dict(os.environ, {"FREEDOOM_VARIANT": "other"}):
+            self.assertEqual(android.variant(), "release")
+        self.assertEqual(
+            android.variant_arguments(False, True),
+            ["--dart-define=FREEDOOM_STAGE=true"],
+        )
+
+    def test_test_environment_key_only_in_stage(self):
+        key = android.STAGE_MARKER
+        with tempfile.TemporaryDirectory() as directory:
+            clean = _apk(Path(directory) / "clean.apk", b"code")
+            stage = _apk(Path(directory) / "stage.apk", b".." + key + b"..")
+            android.check_marker(clean, test=False)
+            android.check_marker(stage, test=False, stage=True)
+            with self.assertRaises(RuntimeError):
+                android.check_marker(stage, test=False)
+            with self.assertRaises(RuntimeError):
+                android.check_marker(clean, test=False, stage=True)
+        gradle = (
+            Path(__file__).resolve().parents[2] / "android/app/build.gradle.kts"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"FREEDOOM_STAGE=true" in dartDefines', gradle)
+        self.assertIn('applicationIdSuffix = ".stage"', gradle)
+        dart = (
+            Path(__file__).resolve().parents[2] / "lib/core/freedoom/stage_build.dart"
+        ).read_text(encoding="utf-8")
+        self.assertIn(key.decode(), dart)
+
     def test_test_manifest_lists_every_apk(self):
         import json
 

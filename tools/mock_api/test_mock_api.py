@@ -33,7 +33,7 @@ class MockApiTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.httpd.shutdown()
 
-    def call(self, method, path, body=None, token=None, prefix=server.PREFIX, anonymous=False):
+    def call(self, method, path, body=None, token=None, prefix=server.PREFIX, anonymous=False, ticket=None):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + prefix + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
@@ -41,6 +41,8 @@ class MockApiTest(unittest.TestCase):
             req.add_header("X-HWID", "hwid-test")
         if token:
             req.add_header("Authorization", "Bearer " + token)
+        if ticket:
+            req.add_header("X-Report-Ticket", ticket)
         try:
             with urllib.request.urlopen(req) as resp:
                 raw = resp.read()
@@ -131,15 +133,53 @@ class MockApiTest(unittest.TestCase):
         self.assertEqual(_open(body["config"])["sub_status"], "paused")
         self.call("POST", "/mock/state", {"sub_status": "active"}, prefix="")
 
+    def ticket(self):
+        _, body = self.call("GET", "/app/config")
+        return body["report_ticket"]
+
     def test_probe_report_is_anonymous(self):
         record = {"node": "Moscow", "group": "ru", "connection": "mobile", "at": "2026-12-16T12:10:00Z", "operator_code": "25001", "kbps": 9000, "cut_off": False}
-        status, body = self.call("POST", "/app/probe-report", {"reports": [record]}, anonymous=True)
+        ticket = self.ticket()
+        status, body = self.call("POST", "/app/probe-report", {"reports": [record]}, anonymous=True, ticket=ticket)
         self.assertEqual((status, body["accepted"]), (200, 1))
-        status, _ = self.call("POST", "/app/probe-report", {"reports": [record]})
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [record]}, ticket=ticket)
         self.assertEqual(status, 400)
-        status, _ = self.call("POST", "/app/probe-report", {"reports": [dict(record, hwid="x")]}, anonymous=True)
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [dict(record, hwid="x")]}, anonymous=True, ticket=ticket)
         self.assertEqual(status, 400)
-        status, _ = self.call("POST", "/app/probe-report", {"reports": [record] * 101}, anonymous=True)
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [record] * 101}, anonymous=True, ticket=ticket)
+        self.assertEqual(status, 400)
+        # No daily pass: rejected.
+        status, _ = self.call("POST", "/app/probe-report", {"reports": [record]}, anonymous=True)
+        self.assertEqual(status, 401)
+
+    def test_config_has_ticket_and_net_map_thresholds(self):
+        _, body = self.call("GET", "/app/config")
+        self.assertTrue(body["report_ticket"].startswith("rt_"))
+        self.assertEqual(_open(body["net_map"]), {"ok_minutes": 15, "fail_minutes": 30, "stale_minutes": 60, "min_devices": 1})
+
+    def test_net_map_from_reports(self):
+        ticket = self.ticket()
+        base = {"group": "foreign", "connection": "mobile", "net": "mobile", "mcc_mnc": "25099", "zone": "4242", "at": "2026-12-27T10:00:00Z"}
+        reports = [
+            dict(base, node="UK_REALITY", protocol="vless/tcp/reality", status="ok", ttfb_ms=300, delay_ms=110, kbps=9000),
+            dict(base, node="NL_XHTTP", protocol="vless/xhttp/reality", status="limited", ttfb_ms=900, delay_ms=120),
+        ]
+        status, _ = self.call("POST", "/app/probe-report", {"reports": reports}, anonymous=True, ticket=ticket)
+        self.assertEqual(status, 200)
+        status, body = self.call("GET", "/app/net-map?net=mobile&mcc_mnc=25099&zone=4242", anonymous=True, ticket=ticket)
+        self.assertEqual(status, 200)
+        payload = _open(body)
+        self.assertEqual(payload["scope"], "mobile:25099:4242")
+        self.assertEqual(payload["ttl_s"], 300)
+        states = {n["remarks"]: n["state"] for n in payload["nodes"]}
+        self.assertEqual(states, {"NL_XHTTP": "limited", "UK_REALITY": "ok"})
+        self.assertEqual(payload["protocol_order"][0], "vless/tcp/reality")
+        # Another zone knows nothing yet; no pass — rejected.
+        _, body = self.call("GET", "/app/net-map?net=mobile&mcc_mnc=25099&zone=1", anonymous=True, ticket=ticket)
+        self.assertEqual(_open(body)["nodes"], [])
+        status, _ = self.call("GET", "/app/net-map?net=wifi", anonymous=True)
+        self.assertEqual(status, 401)
+        status, _ = self.call("GET", "/app/net-map?net=other", anonymous=True, ticket=ticket)
         self.assertEqual(status, 400)
 
     def test_speedtest(self):

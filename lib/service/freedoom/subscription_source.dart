@@ -113,14 +113,25 @@ abstract final class FreedoomSubscriptionSource {
     );
   }
 
-  /// Saves the manual node choice (`null` = automatic) and rebuilds the
-  /// profiles from the stored configuration, without the network.
+  /// Saves the manual node choice (`null` = automatic), rebuilds the
+  /// profiles from the stored configuration (no network) and reconnects a
+  /// running VPN.
   static Future<void> choose(
     String? node, [
     SubscriptionService? service,
   ]) async {
+    if (node == null && freedoomTestBuild) {
+      // Trial run 21.12.2026: the manual choice was found gone; who cleared it.
+      unawaited(
+        FreedoomTestLog.instance.add('choice', {
+          'stage': 'automatic',
+          'by': StackTrace.current.toString().split('\n').take(6).join(' | '),
+        }),
+      );
+    }
     await FreedoomServices.instance.store.write(choiceKey, node);
-    await rebuild(service: service);
+    // A running VPN moves to the new choice at once (owner, trial run).
+    await rebuild(reconnect: true, service: service);
   }
 
   static FreedoomSourceContent content(
@@ -200,9 +211,39 @@ abstract final class FreedoomSubscriptionSource {
       _reuseStored = false;
     }
     if (!reconnect) return;
+    await _reconnect();
+  }
+
+  static Future<void> _reconnect() async {
     final coordinator = ConnectionCoordinator.instance;
     if (coordinator.state.value.phase == ConnectionPhase.connected) {
       await coordinator.apply(await coordinator.configuration);
+    }
+  }
+
+  /// Button ↻ on the servers screen: loads the subscription from the
+  /// network again; a running VPN restarts with the new list.
+  static Future<void> refresh({SubscriptionService? service}) async {
+    await sync(service);
+    await _reconnect();
+  }
+
+  /// App start (owner, trial run 20.12.2026): the subscription is loaded
+  /// again in the background. Without a session or a network the App keeps
+  /// the last list.
+  static Future<void> refreshOnStart() async {
+    try {
+      if ((await FreedoomServices.instance.session.load()).isEmpty) return;
+      await sync();
+    } on Object catch (error) {
+      if (freedoomTestBuild) {
+        unawaited(
+          FreedoomTestLog.instance.add('sync', {
+            'stage': 'start_refresh_failed',
+            'error': '$error',
+          }),
+        );
+      }
     }
   }
 
@@ -236,16 +277,15 @@ abstract final class FreedoomSubscriptionSource {
         ? await subscriptions
               .insertSubscription(input)
               .then((r) => (r.success ? null : r.status, r.error))
-        : await subscriptions
-              .refreshSubscriptionResult(existing)
-              .then(
-                (r) => (
-                  r.status == SubscriptionUpdateResult.success
-                      ? null
-                      : r.status,
-                  r.error,
-                ),
-              );
+        : await _withoutRunningProtection(
+            subscriptions,
+            () => subscriptions.refreshSubscriptionResult(existing),
+          ).then(
+            (r) => (
+              r.status == SubscriptionUpdateResult.success ? null : r.status,
+              r.error,
+            ),
+          );
     trace(existing == null ? 'inserted' : 'refreshed', {
       'status': status?.name ?? 'success',
       if (error != null) 'error': '$error',
@@ -264,6 +304,26 @@ abstract final class FreedoomSubscriptionSource {
       throw error;
     }
     throw FreedoomSourceException(status);
+  }
+}
+
+/// OneXray keeps the profiles of the running VPN when it refreshes a
+/// subscription. For the FreedoomVPN source that kept the first connected
+/// server for good: a new choice added its profile next to the old one and
+/// the restarted VPN took the old one again (trial run 27.12.2026, the IP
+/// never changed). The source is rebuilt as a whole, so nothing is kept; the
+/// running VPN has its own copy of the configuration until it restarts.
+Future<T> _withoutRunningProtection<T>(
+  SubscriptionService subscriptions,
+  Future<T> Function() refresh,
+) async {
+  final previous = subscriptions.referenceReader;
+  subscriptions.referenceReader = () async =>
+      const SubscriptionNodeReferences();
+  try {
+    return await refresh();
+  } finally {
+    subscriptions.referenceReader = previous;
   }
 }
 

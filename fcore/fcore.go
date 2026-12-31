@@ -21,9 +21,11 @@ const (
 	MethodBalancerInfo = "balancerInfo"
 	// MethodOverrideBalancer switches the balancer without a restart.
 	MethodOverrideBalancer = "overrideBalancer"
+	// MethodProbePing pings nodes by a chosen mode (ping.go).
+	MethodProbePing = "probePing"
 
 	// APIVersion changes when a method or its payload changes.
-	APIVersion = 2
+	APIVersion = 3
 
 	maxRequestBytes = 4 * 1024 * 1024
 )
@@ -57,6 +59,13 @@ func Invoke(requestJSON string) string {
 			return encode(nil, err)
 		}
 		result, err := ProbeDownload(payload)
+		return encode(result, err)
+	case MethodProbePing:
+		var payload PingRequest
+		if err := json.Unmarshal(req.Payload, &payload); err != nil {
+			return encode(nil, err)
+		}
+		result, err := ProbePing(payload)
 		return encode(result, err)
 	case MethodBalancerInfo, MethodOverrideBalancer:
 		var payload BalancerRequest

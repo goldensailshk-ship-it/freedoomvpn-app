@@ -195,3 +195,44 @@ func TestWindowSpeeds(t *testing.T) {
 		t.Fatalf("short transfer: %d %d", s, e)
 	}
 }
+
+func TestAfterSkip(t *testing.T) {
+	at := time.Unix(0, 0)
+	samples := []sample{
+		{at: at, bytes: 32 * 1024},
+		{at: at.Add(400 * time.Millisecond), bytes: 128 * 1024},
+		{at: at.Add(500 * time.Millisecond), bytes: 256 * 1024},
+	}
+	// 128 KiB in 100 ms after the ramp: 10 485 kbit/s.
+	if got := afterSkip(samples, 128*1024); got != 10485 {
+		t.Fatalf("after skip %d", got)
+	}
+	if got := afterSkip(samples, 0); got != 0 {
+		t.Fatalf("skip off %d", got)
+	}
+	if got := afterSkip(samples, 300*1024); got != 0 {
+		t.Fatalf("nothing after skip %d", got)
+	}
+}
+
+func TestMeasureSkipsRampUp(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		flusher := w.(http.Flusher)
+		// A slow start, then fast: the slow part must not lower the speed.
+		for i := 0; i < 4; i++ {
+			_, _ = w.Write([]byte(strings.Repeat("s", 32*1024)))
+			flusher.Flush()
+			time.Sleep(60 * time.Millisecond)
+		}
+		_, _ = w.Write([]byte(strings.Repeat("f", 128*1024)))
+	}))
+	defer server.Close()
+
+	whole := measure(plainDial, ProbeRequest{URL: server.URL, MaxBytes: 256 * 1024})
+	skipped := measure(plainDial, ProbeRequest{
+		URL: server.URL, MaxBytes: 256 * 1024, SkipBytes: 128 * 1024,
+	})
+	if !skipped.Complete || skipped.Kbps <= whole.Kbps {
+		t.Fatalf("whole %+v skipped %+v", whole, skipped)
+	}
+}

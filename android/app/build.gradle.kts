@@ -28,6 +28,9 @@ val dartDefines = providers.gradleProperty("dart-defines").orNull.orEmpty()
     .filter { it.isNotBlank() }
     .map { encoded -> String(Base64.getDecoder().decode(encoded), Charsets.UTF_8) }
 val freedoomTest = "FREEDOOM_TEST=true" in dartDefines
+// FreedoomVPN Stage (owner, 30.12.2026): the working App against the test
+// backend, installed next to the working App and FreedoomVPN Test.
+val freedoomStage = "FREEDOOM_STAGE=true" in dartDefines
 
 android {
     namespace = "net.yuandev.onexray"
@@ -49,11 +52,19 @@ android {
         versionName = flutter.versionName
         if (freedoomTest) {
             applicationIdSuffix = ".test"
-            manifestPlaceholders["appLabel"] = "FreedoomVPN Test"
+            manifestPlaceholders["appLabel"] = "FreedomVPN Test"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+            manifestPlaceholders["appLinkHost"] = "test.freedoomvpn.org"
+        } else if (freedoomStage) {
+            applicationIdSuffix = ".stage"
+            manifestPlaceholders["appLabel"] = "FreedomVPN Stage"
+            manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_test"
+            // App Links (owner, 31.12.2026): the test site's return pages.
+            manifestPlaceholders["appLinkHost"] = "test.freedoomvpn.org"
         } else {
-            manifestPlaceholders["appLabel"] = "FreedoomVPN"
+            manifestPlaceholders["appLabel"] = "FreedomVPN"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+            manifestPlaceholders["appLinkHost"] = "freedoomvpn.org"
         }
         if (!splitPerAbi) {
             ndk {

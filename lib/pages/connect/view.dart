@@ -34,6 +34,9 @@ class ConnectView extends StatelessWidget {
     this.fallbackMessage,
     this.locationDetail,
     this.locationHealth,
+    this.sessionName,
+    this.idleSessionName,
+    this.idleSessionDetail,
     required this.method,
     this.methodDetail,
     this.methodEnabled = true,
@@ -59,6 +62,12 @@ class ConnectView extends StatelessWidget {
   final String? runningPath;
   final String? fallbackMessage;
   final String? locationDetail, locationHealth, methodDetail;
+
+  /// FreedoomVPN: the node the VPN uses now, instead of the profile name.
+  final String? sessionName;
+
+  /// FreedoomVPN with the VPN off: the node «Автовыбор» would choose.
+  final String? idleSessionName, idleSessionDetail;
   final String method;
   final bool methodEnabled;
   final bool showCaptureMode;
@@ -81,11 +90,12 @@ class ConnectView extends StatelessWidget {
     final raw = raws.where((row) => row.id == activeRawId).firstOrNull;
     final hasRuntime = view.canDisconnect && view.runtime != null;
     final runtimeName = hasRuntime
-        ? view.runtime?.profile?.name ??
+        ? sessionName ??
+              view.runtime?.profile?.name ??
               view.runtime?.rawName ??
               runningPath ??
               l.prototypeCompleteXrayConfiguration
-        : null;
+        : idleSessionName;
     Widget choice(
       IconData icon,
       String label,
@@ -291,7 +301,9 @@ class ConnectView extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               _SessionText(
-                                value: hasRuntime ? locationHealth : null,
+                                value: hasRuntime
+                                    ? locationHealth
+                                    : idleSessionDetail,
                                 style: AppTypography.supporting.copyWith(
                                   color: palette.mutedForeground,
                                 ),
@@ -362,7 +374,15 @@ class ConnectView extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final connected = view.phase == ConnectionPhase.connected;
     final canDisconnect = view.canDisconnect;
-    final failed = view.failed && !connected;
+    // FreedoomVPN: no VPN permission yet is not a failure — before the first
+    // «Подключение» (fresh install, first login) the card stays «Не
+    // подключено»; the button asks Android for the permission (notes,
+    // 31.12.2026).
+    final permissionOnly =
+        !freedoomOneXrayExtras &&
+        view.issue == 'permissionRequired' &&
+        view.phase != ConnectionPhase.failed;
+    final failed = view.failed && !connected && !permissionOnly;
     final presentationPhase = failed ? ConnectionPhase.failed : view.phase;
     final title = switch (presentationPhase) {
       ConnectionPhase.disconnected =>
@@ -405,7 +425,7 @@ class ConnectView extends StatelessWidget {
     final palette = ColorManager.palette(context);
     final color = failed
         ? palette.destructive
-        : connected
+        : connected && freedoomOneXrayExtras
         ? palette.runningText
         : _busy
         ? palette.primaryText
@@ -463,28 +483,31 @@ class ConnectView extends StatelessWidget {
               _proxy ? l.desktopLocalProxy : l.prototypeSystemVpn,
               style: AppTypography.badge,
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: failed
-                    ? palette.destructiveSurface
-                    : connected
-                    ? palette.runningSurface
-                    : _busy
-                    ? palette.selectedSurface
-                    : palette.secondary,
-                borderRadius: BorderRadius.circular(AppRadii.control),
+            // FreedoomVPN: the state once, as the title below (owner,
+            // 31.12.2026); OneXray also repeated it in a badge here.
+            if (freedoomOneXrayExtras)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: failed
+                      ? palette.destructiveSurface
+                      : connected
+                      ? palette.runningSurface
+                      : _busy
+                      ? palette.selectedSurface
+                      : palette.secondary,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: Text(
+                  title,
+                  style: AppTypography.badge.copyWith(color: color),
+                ),
               ),
-              child: Text(
-                title,
-                style: AppTypography.badge.copyWith(color: color),
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 5),
         Text(title, style: AppTypography.connectStatusTitle),
-        if (connected || _busy || failed) ...[
+        if (connected || _busy || failed || !freedoomOneXrayExtras) ...[
           const SizedBox(height: 5),
           Text(
             detail,
@@ -504,7 +527,7 @@ class ConnectView extends StatelessWidget {
               ),
             ),
           ),
-        if (view.failed && !failed)
+        if (view.failed && !failed && !permissionOnly)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(

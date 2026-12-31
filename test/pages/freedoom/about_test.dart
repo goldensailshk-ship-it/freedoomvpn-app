@@ -29,7 +29,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('О FreedoomVPN'), findsOneWidget);
+    expect(find.text('О FreedomVPN'), findsOneWidget);
     expect(find.text('Основано на OneXray'), findsOneWidget);
     for (final key in [
       'freedoom-about-onexray',

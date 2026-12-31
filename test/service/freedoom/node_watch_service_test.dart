@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/traffic_watch.dart';
 import 'package:onexray/service/freedoom/node_watch_service.dart';
 
 Map<String, dynamic> _vars(int up, int down) => {
@@ -21,6 +22,7 @@ class _Harness {
       check: () async => checks++,
       choice: () async => choice,
       confirm: (node) async => confirmed.add(node),
+      onEvent: events.add,
       now: () => now,
       supported: true,
     );
@@ -33,6 +35,7 @@ class _Harness {
   var checks = 0;
   String? choice;
   final confirmed = <String>[];
+  final events = <FreedoomWatchEvent>[];
 
   /// [seconds] of samples every 2 s with the given byte rates.
   Future<void> run(int seconds, {int upRate = 0, int downRate = 0}) async {

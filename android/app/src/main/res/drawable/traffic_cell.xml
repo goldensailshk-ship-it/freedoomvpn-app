@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cell of ping, speed or traffic. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/traffic_cell" />
+    <corners android:radius="7dp" />
+</shape>
