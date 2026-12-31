@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:onexray/core/freedoom/net_map.dart';
 import 'package:onexray/core/freedoom/route_groups.dart';
 import 'package:onexray/core/freedoom/test_build.dart';
 import 'package:onexray/core/freedoom/traffic_watch.dart';
@@ -9,6 +10,7 @@ import 'package:onexray/service/connect/coordinator.dart';
 import 'package:onexray/service/freedoom/api_socket.dart';
 import 'package:onexray/service/freedoom/core_client.dart';
 import 'package:onexray/service/freedoom/link_service.dart';
+import 'package:onexray/service/freedoom/net_map_service.dart';
 import 'package:onexray/service/freedoom/network_service.dart';
 import 'package:onexray/service/freedoom/nodes_service.dart';
 import 'package:onexray/service/freedoom/servers_check_service.dart';
@@ -58,7 +60,9 @@ class FreedoomAutoSwitchService {
     this._store,
     this._link,
     this.networkSettle = const Duration(seconds: 30),
-  }) : _nodes = nodes ?? FreedoomNodesService.new,
+    Future<FreedoomNetMap?> Function(String network)? netMap,
+  }) : _netMap = netMap ?? _zoneMap,
+       _nodes = nodes ?? FreedoomNodesService.new,
        _checkService = check,
        _core = core ?? FreedoomCoreClient(),
        _socket = socket ?? FreedoomApiSocket.path,
@@ -113,6 +117,17 @@ class FreedoomAutoSwitchService {
   static const dropRatio = 0.5;
 
   final FreedoomNodesService Function() _nodes;
+
+  /// The map of working servers of the zone (`GET /app/net-map`).
+  final Future<FreedoomNetMap?> Function(String network) _netMap;
+
+  /// Only a zone of the mobile network (location permission): without it
+  /// «Автовыбор» works as before (owner, 27.12.2026).
+  static Future<FreedoomNetMap?> _zoneMap(String network) =>
+      netMapQuery(network)?.containsKey('zone') ?? false
+      ? FreedoomNetMapService.instance.forNetwork(network)
+      : Future.value();
+
   final FreedoomServersCheckService? _checkService;
   final FreedoomCoreClient _core;
   final Future<String?> Function() _socket;
@@ -366,8 +381,44 @@ class FreedoomAutoSwitchService {
     if (_check.running == FreedoomCheckKind.auto || network == null) return;
     // Scheme 2 (owner, 25.12.2026): the network's saved results, or a
     // whole first check.
+    if (await _mapFirst(network)) return;
     _log('auto_connect_check', {'network': network});
     await _networkCheck(network);
+  }
+
+  /// The map of the zone (owner, 27.12.2026): a server working now for
+  /// other devices here needs only a «проба жизни», not a whole check.
+  /// The node in use works and the map has it as working — nothing to do.
+  /// `true`: the map decided; `false`: as before (no map, no server of the
+  /// mode working in it, none alive).
+  Future<bool> _mapFirst(String network) async {
+    if (!_isConnected || await _nodes().choice() != null) return false;
+    final FreedoomNetMap? map;
+    try {
+      map = await _netMap(network);
+    } on Object {
+      return false;
+    }
+    if (map == null) return false;
+    final names = await _nodes().names();
+    final working = map.order([
+      for (final name in names)
+        if (_check.inMode(name) && map.stateOf(name) == FreedoomNetMapState.ok)
+          name,
+    ]);
+    _log('net_map', {
+      'network': network,
+      'scope': map.scope,
+      'ok': working.length,
+      'nodes': map.nodes.length,
+    });
+    if (working.isEmpty) return false;
+    final current = active.value;
+    if (current != null && working.contains(current) && !_dead(current)) {
+      _log('auto_stay', {'node': current, 'reason': 'net_map', 'works': true});
+      return true;
+    }
+    return _probeInOrder(current, working.take(aliveTries), reason: 'net_map');
   }
 
   Future<void> _networkCheck(String network, {bool decide = true}) async {
@@ -429,6 +480,7 @@ class FreedoomAutoSwitchService {
     if (key == 'none' || !_isConnected || await _nodes().choice() != null) {
       return;
     }
+    if (await _mapFirst(key)) return;
     // At most one whole check for a change of network per [networkGap].
     final full = _fullAt;
     if (full != null) {

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onexray/core/freedoom/net_map.dart';
 import 'package:onexray/core/freedoom/probe_settings.dart';
 import 'package:onexray/core/freedoom/recon.dart';
 import 'package:onexray/core/freedoom/traffic_watch.dart';
@@ -75,6 +76,7 @@ class _Harness {
     this.groups = false,
     this.russianC = false,
     this.saved,
+    this.map,
     bool connected = false,
     int extra = 0,
   }) {
@@ -133,8 +135,12 @@ class _Harness {
       now: () => now,
       store: saved,
       networkSettle: Duration.zero,
+      netMap: (_) async => map,
     )..start();
   }
+
+  /// The zone's map of working servers (`GET /app/net-map`).
+  final FreedoomNetMap? map;
 
   /// «Разведка»; `null`: the connection counts as good.
   final _Recon? recon;
@@ -243,6 +249,48 @@ void main() {
     expect(h.probed, isEmpty);
     expect(h.check.state.value.delays.keys, containsAll(['A', 'B', 'C']));
     expect(h.check.state.value.speeds['B']?.kbps, 9000);
+  });
+
+  test('the zone map has a working server: a «проба жизни» of it and the '
+      'switch, no whole check (owner, 27.12.2026)', () async {
+    final h = _Harness(
+      map: FreedoomNetMap.fromJson({
+        'scope': 'mobile',
+        'generated_at': '2026-12-16T12:00:00Z',
+        'ttl_s': 900,
+        'nodes': [
+          {'remarks': 'A', 'state': 'blocked'},
+          {'remarks': 'C', 'state': 'ok'},
+        ],
+        'protocol_order': <String>[],
+      }),
+    );
+    addTearDown(h.dispose);
+    await h.connect();
+    await h._settle();
+    expect(h.service.active.value, 'C');
+    expect(h.probed, ['C']);
+    expect(h.check.state.value.delays, isEmpty);
+  });
+
+  test('the zone map has no working server: the check as before', () async {
+    final h = _Harness(
+      map: FreedoomNetMap.fromJson({
+        'scope': 'mobile',
+        'generated_at': '2026-12-16T12:00:00Z',
+        'ttl_s': 900,
+        'nodes': [
+          {'remarks': 'A', 'state': 'blocked'},
+        ],
+        'protocol_order': <String>[],
+      }),
+    );
+    addTearDown(h.dispose);
+    h.kbps['C'] = 9000;
+    await h.connect();
+    await h._settle();
+    expect(h.service.active.value, 'C');
+    expect(h.check.state.value.delays.keys, containsAll(['A', 'B', 'C']));
   });
 
   test('on connect the node «Автовыбор» would choose is used', () async {
