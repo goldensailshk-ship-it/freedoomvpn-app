@@ -216,11 +216,12 @@ class FreedoomApiClient {
           FreedoomEndpoints.githubFallback,
           options: Options(responseType: ResponseType.plain),
         );
-        final text = response.data;
-        if (text is! String) {
+        final data = response.data;
+        final list = data is String ? jsonDecode(data) : data;
+        if (list is! Map) {
           continue;
         }
-        return applySignedEndpoints(jsonDecode(text));
+        return applySignedEndpoints(list);
       } on DioException {
         continue;
       } on FormatException {
@@ -328,7 +329,16 @@ class FreedoomApiClient {
         'start "$start", end "$end"';
   }
 
+  /// Dio's default transformer decodes large `application/json` answers
+  /// (over 50 KB) itself, even with [ResponseType.plain], so a map comes
+  /// instead of the text: accept both.
   static Map<String, dynamic>? _decode(Object? data) {
+    if (data is Map<String, dynamic>) {
+      return data;
+    }
+    if (data is Map) {
+      return data.map((key, value) => MapEntry('$key', value));
+    }
     if (data is! String || data.isEmpty) {
       return null;
     }
