@@ -1215,5 +1215,20 @@
   "fvLocationRow": "Местоположение для Автовыбора",
   "fvLocationRowOn": "Разрешено всегда",
   "fvLocationRowPartial": "Только при использовании — нажмите, чтобы разрешить всегда",
-  "fvLocationRowOff": "Не разрешено — нажмите, чтобы разрешить"
+  "fvLocationRowOff": "Не разрешено — нажмите, чтобы разрешить",
+  "fvTrialLeftLabel": "Пробный период: осталось ",
+  "fvTimeDaysHours": "{days} д {hours} ч",
+  "fvTimeHours": "{hours} ч",
+  "fvTimeMinutes": "{minutes} мин",
+  "fvTrialPaidHint": "Уже оплатили в боте? Войдите — подписка заработает сразу.",
+  "fvLoginOther": "Другие способы входа",
+  "fvLoginTitle": "Вход в аккаунт",
+  "fvTrialOverTitle": "Пробный период закончился",
+  "fvTrialOverText": "Оплатить можно в Telegram-боте или на сайте. Уже оплатили — войдите.",
+  "fvAccount": "Аккаунт",
+  "fvAccountNone": "Не выполнен вход"
+  "fvAccountLogin": "Войти",
+  "fvAccountLoggedIn": "Вход выполнен",
+  "fvLogout": "Выйти",
+  "fvLogoutQuestion": "Выйти из аккаунта на этом устройстве?"
 }

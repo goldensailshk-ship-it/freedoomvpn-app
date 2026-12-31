@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
 
 import 'package:onexray/core/freedoom/api_models.dart';
 import 'package:onexray/core/freedoom/country_watch.dart';
@@ -103,6 +104,10 @@ class FreedoomSessionService {
   static const netMapKey = 'net_map_settings';
   static const ticketKey = 'report_ticket';
   static const _configKey = 'config';
+
+  /// Bumped when tokens or the stored configuration change (trial started,
+  /// login, logout): screens that show the account state reload it.
+  final changes = ValueNotifier<int>(0);
 
   /// Reads the stored session; a stored config that no longer checks out
   /// (other device, expired, unknown key) is dropped.
@@ -243,6 +248,7 @@ class FreedoomSessionService {
     final expires = json['trial_expires_at'];
     if (expires is String && DateTime.tryParse(expires) != null) {
       await store.write(_trialKey, expires);
+      changes.value++;
     }
     return config;
   }
@@ -369,6 +375,7 @@ class FreedoomSessionService {
     for (final key in [_tokensKey, _linkKey, _configKey]) {
       await store.write(key, null);
     }
+    changes.value++;
   }
 
   // ---- internals
@@ -386,12 +393,14 @@ class FreedoomSessionService {
     await store.write(_tokensKey, jsonEncode(tokens.toJson()));
     await store.write(_linkKey, null);
     await store.write(_configKey, null);
+    changes.value++;
   }
 
   Future<void> _saveTokens(Object? json) async {
     if (json is Map<String, dynamic>) {
       final tokens = ApiTokens.fromJson(json);
       await store.write(_tokensKey, jsonEncode(tokens.toJson()));
+      changes.value++;
     }
   }
 
@@ -406,6 +415,7 @@ class FreedoomSessionService {
     }
     final config = await _verify(envelope);
     await store.write(_configKey, jsonEncode(envelope));
+    changes.value++;
     return config;
   }
 

@@ -1,3 +1,4 @@
+import 'package:onexray/pages/freedoom/account/account.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -256,6 +257,9 @@ class SettingsPage extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // FreedoomVPN: log in on a device trial, log out
+                            // after a login (owner, 31.12.2026).
+                            const FreedoomAccountRow(),
                             appearance,
                             SizedBox(height: sectionGap),
                             startup,

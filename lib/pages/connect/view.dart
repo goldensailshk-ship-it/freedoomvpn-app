@@ -417,7 +417,7 @@ class ConnectView extends StatelessWidget {
     final palette = ColorManager.palette(context);
     final color = failed
         ? palette.destructive
-        : connected
+        : connected && freedoomOneXrayExtras
         ? palette.runningText
         : _busy
         ? palette.primaryText
@@ -475,28 +475,31 @@ class ConnectView extends StatelessWidget {
               _proxy ? l.desktopLocalProxy : l.prototypeSystemVpn,
               style: AppTypography.badge,
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: failed
-                    ? palette.destructiveSurface
-                    : connected
-                    ? palette.runningSurface
-                    : _busy
-                    ? palette.selectedSurface
-                    : palette.secondary,
-                borderRadius: BorderRadius.circular(AppRadii.control),
+            // FreedoomVPN: the state once, as the title below (owner,
+            // 31.12.2026); OneXray also repeated it in a badge here.
+            if (freedoomOneXrayExtras)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: failed
+                      ? palette.destructiveSurface
+                      : connected
+                      ? palette.runningSurface
+                      : _busy
+                      ? palette.selectedSurface
+                      : palette.secondary,
+                  borderRadius: BorderRadius.circular(AppRadii.control),
+                ),
+                child: Text(
+                  title,
+                  style: AppTypography.badge.copyWith(color: color),
+                ),
               ),
-              child: Text(
-                title,
-                style: AppTypography.badge.copyWith(color: color),
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 5),
         Text(title, style: AppTypography.connectStatusTitle),
-        if (connected || _busy || failed) ...[
+        if (connected || _busy || failed || !freedoomOneXrayExtras) ...[
           const SizedBox(height: 5),
           Text(
             detail,

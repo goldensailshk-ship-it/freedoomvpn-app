@@ -96,13 +96,13 @@ void main() {
       expect(shad.border, palette.border);
       expect(shad.input, palette.input);
       expect(material.colorScheme.outline, shad.border);
-      // FreedoomVPN: the INCY-like dark palette.
-      expect(palette.border, const Color(0xFF223326));
-      expect(palette.input, const Color(0xFF34483A));
-      expect(palette.primary, const Color(0xFFD4EC4A));
-      // Pressed controls: muted olive (owner, 21.12.2026).
-      expect(palette.primarySolid, const Color(0xFF3D5022));
-      expect(palette.foreground, const Color(0xFFE6EDE4));
+      // FreedoomVPN: the palette of the logo (owner, 31.12.2026).
+      expect(palette.border, const Color(0xFF22395A));
+      expect(palette.input, const Color(0xFF33507A));
+      expect(palette.primary, const Color(0xFF8CC6F0));
+      // Pressed controls: blue, white text (owner, 31.12.2026).
+      expect(palette.primarySolid, const Color(0xFF2C5E94));
+      expect(palette.foreground, const Color(0xFFEAF1F7));
     });
 
     test(

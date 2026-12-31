@@ -3310,5 +3310,24 @@
   "fvLocationRow": "Location for Auto choice",
   "fvLocationRowOn": "Allowed all the time",
   "fvLocationRowPartial": "Only while in use — tap to allow all the time",
-  "fvLocationRowOff": "Not allowed — tap to allow"
+  "fvLocationRowOff": "Not allowed — tap to allow",
+  "fvTrialLeftLabel": "Trial: ",
+  "fvTimeDaysHours": "{days} d {hours} h left",
+  "@fvTimeDaysHours": {"placeholders": {"days": {"type": "int"}, "hours": {"type": "int"}}},
+  "fvTimeHours": "{hours} h left",
+  "@fvTimeHours": {"placeholders": {"hours": {"type": "int"}}},
+  "fvTimeMinutes": "{minutes} min left",
+  "@fvTimeMinutes": {"placeholders": {"minutes": {"type": "int"}}},
+  "fvTrialPaidHint": "Already paid in the bot? Log in and the subscription works right away.",
+  "fvLoginOther": "Other ways to log in",
+  "fvLoginTitle": "Log in",
+  "fvTrialOverTitle": "The trial is over",
+  "fvTrialOverText": "You can pay in the Telegram bot or on the website. Already paid? Log in.",
+  "fvAccount": "Account",
+  "fvAccountNone": "Not logged in"
+  "@fvAccountTrial": {"placeholders": {"time": {"type": "String"}}},
+  "fvAccountLogin": "Log in",
+  "fvAccountLoggedIn": "Logged in",
+  "fvLogout": "Log out",
+  "fvLogoutQuestion": "Log out of the account on this device?"
 }

@@ -130,66 +130,68 @@ class AppPalette {
     chart5: Color(0xFF8C54B2),
   );
 
-  // FreedoomVPN (owner, trial run 20.12.2026): the INCY look — a dark
-  // green-black ground, dark green cards and a lime accent. The App always
-  // uses this palette (see AppTheme.freedoomMode).
+  // FreedoomVPN (owner, 31.12.2026): colours of the logo — night-sky navy
+  // ground and cards, sky-blue links and icons, white text, pressed
+  // controls a lighter blue. No yellow text: the sun colour is only the
+  // welcome shield ([FreedoomColors.sun]). Status colours stay as they were.
+  // The App always uses this palette (see AppTheme.freedoomMode).
   static const dark = AppPalette(
-    background: Color(0xFF0B120D),
-    foreground: Color(0xFFE6EDE4),
-    card: Color(0xFF132017),
-    cardForeground: Color(0xFFE6EDE4),
-    popover: Color(0xFF18271C),
-    popoverForeground: Color(0xFFE6EDE4),
-    primary: Color(0xFFD4EC4A),
-    primaryHover: Color(0xFFC3DB3A),
-    primaryText: Color(0xFFD4EC4A),
-    // Pressed / chosen controls: muted olive, one step lighter than the
-    // chosen «По пингу» chip, with lime text (owner, 21.12.2026).
-    primarySolid: Color(0xFF3D5022),
-    primarySolidHover: Color(0xFF4A6128),
-    primaryForeground: Color(0xFFD4EC4A),
-    surfaceHover: Color(0xFF1B2A1F),
-    secondary: Color(0xFF18271C),
-    secondaryForeground: Color(0xFFDCE5D8),
-    muted: Color(0xFF16231A),
-    mutedForeground: Color(0xFF9AAB9C),
-    mutedStrong: Color(0xFFB9C6BA),
-    accent: Color(0xFF2C3A1A),
-    accentForeground: Color(0xFFD4EC4A),
+    background: Color(0xFF0A1626),
+    foreground: Color(0xFFEAF1F7),
+    card: Color(0xFF12243A),
+    cardForeground: Color(0xFFEAF1F7),
+    popover: Color(0xFF162B45),
+    popoverForeground: Color(0xFFEAF1F7),
+    primary: Color(0xFF8CC6F0),
+    primaryHover: Color(0xFF7AB7E4),
+    primaryText: Color(0xFF8CC6F0),
+    // Pressed / chosen controls: blue, lighter than the cards, white text
+    // (owner, 31.12.2026).
+    primarySolid: Color(0xFF2C5E94),
+    primarySolidHover: Color(0xFF3569A3),
+    primaryForeground: Color(0xFFF4F8FC),
+    surfaceHover: Color(0xFF19304C),
+    secondary: Color(0xFF162B45),
+    secondaryForeground: Color(0xFFDCE6F0),
+    muted: Color(0xFF13263D),
+    mutedForeground: Color(0xFF9DB2C8),
+    mutedStrong: Color(0xFFB9C8D8),
+    accent: Color(0xFF1E3A5C),
+    accentForeground: Color(0xFFF4F8FC),
     destructive: Color(0xFFFF8A80),
     destructiveSolid: Color(0xFFC63632),
     destructiveSolidHover: Color(0xFF981F19),
     destructiveForeground: Color(0xFFFFFFFF),
-    border: Color(0xFF223326),
-    borderStrong: Color(0xFF34483A),
-    input: Color(0xFF34483A),
-    ring: Color(0xFFD4EC4A),
-    selection: Color(0xFF2C3A1A),
-    switchUnchecked: Color(0xFF4A5A4C),
-    scannerBackground: Color(0xFF0B120D),
-    overlay: Color.fromRGBO(4, 9, 6, 0.6),
-    header: Color(0xFF0B120D),
-    brand: Color(0xFFD4EC4A),
-    sidebar: Color(0xFF0B120D),
-    sidebarForeground: Color(0xFFB9C6BA),
-    sidebarPrimary: Color(0xFFD4EC4A),
-    sidebarPrimaryForeground: Color(0xFF172008),
-    sidebarAccent: Color(0xFF2C3A1A),
-    sidebarAccentForeground: Color(0xFFE3F27A),
-    sidebarBorder: Color(0xFF223326),
-    sidebarRing: Color(0xFFD4EC4A),
-    selectedSurface: Color(0xFF243318),
+    border: Color(0xFF22395A),
+    borderStrong: Color(0xFF33507A),
+    input: Color(0xFF33507A),
+    ring: Color(0xFF8CC6F0),
+    selection: Color(0xFF1E3A5C),
+    switchUnchecked: Color(0xFF4A5E78),
+    scannerBackground: Color(0xFF0A1626),
+    overlay: Color.fromRGBO(3, 8, 16, 0.6),
+    header: Color(0xFF0D1B2E),
+    brand: Color(0xFF8CC6F0),
+    sidebar: Color(0xFF0A1626),
+    sidebarForeground: Color(0xFFB9C8D8),
+    sidebarPrimary: Color(0xFF8CC6F0),
+    sidebarPrimaryForeground: Color(0xFF0A1626),
+    sidebarAccent: Color(0xFF1E3A5C),
+    sidebarAccentForeground: Color(0xFFF4F8FC),
+    sidebarBorder: Color(0xFF22395A),
+    sidebarRing: Color(0xFF8CC6F0),
+    selectedSurface: Color(0xFF1E3A5C),
     running: Color(0xFF7FDB5A),
     runningText: Color(0xFF9BE37C),
     runningBadge: Color(0xFF7FDB5A),
     runningBadgeForeground: Color(0xFF0E2508),
-    runningForeground: Color(0xFF0B120D),
+    runningForeground: Color(0xFF0A1626),
     runningSurface: Color(0xFF1A3320),
     restarting: Color(0xFFF2C94C),
     restartingText: Color(0xFFF2C94C),
     warningSurface: Color(0xFF3A3217),
     destructiveSurface: Color(0xFF3B1D1D),
-    chart1: Color(0xFFD4EC4A),
+    chart1: Color(0xFF8CC6F0),
     chart2: Color(0xFF3DDC84),
     chart3: Color(0xFFF2C94C),
     chart4: Color(0xFFEB5757),
@@ -415,9 +417,13 @@ class ColorManager {
   }
 }
 
-/// FreedoomVPN controls that are not pressed: transparent with a green
-/// border (owner, 21.12.2026). Pressed ones use `AppPalette.primarySolid`.
+/// FreedoomVPN controls that are not pressed: transparent with a blue
+/// border and white text (owner, 31.12.2026). Pressed ones use
+/// `AppPalette.primarySolid`.
 abstract final class FreedoomColors {
-  static const outline = Color(0xFF5A742E);
-  static const outlineText = Color(0xFFCFE08A);
+  static const outline = Color(0xFF4A79A8);
+  static const outlineText = Color(0xFFEAF1F7);
+
+  /// The sun of the logo: only the shield on the welcome screen.
+  static const sun = Color(0xFFFFE7A0);
 }

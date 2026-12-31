@@ -23,6 +23,10 @@ import 'package:onexray/service/connect/traffic.dart';
 import 'package:onexray/service/advanced/platform_policy.dart';
 import 'package:onexray/service/settings/backup/service.dart';
 
+// FreedoomVPN: the connection state once, without the OneXray badge
+// (owner, 31.12.2026).
+final _stateTexts = freedoomOneXrayExtras ? findsNWidgets(2) : findsOneWidget;
+
 void main() {
   test('connection traffic keeps byte conversion and prototype precision', () {
     expect(formatTraffic(0, connection: true), '0 B');
@@ -246,7 +250,7 @@ void main() {
       );
       await tester.pump();
       final l = AppLocalizations.of(tester.element(find.byType(ConnectView)))!;
-      expect(find.text(l.connectionPreparing), findsNWidgets(2));
+      expect(find.text(l.connectionPreparing), _stateTexts);
       expect(
         find.byType(CircularProgressIndicator),
         reduceMotion || disableAnimations ? findsNothing : findsOneWidget,
@@ -476,7 +480,7 @@ void main() {
           ConnectionPhase.disconnecting => l.prototypePleaseWait,
           ConnectionPhase.failed => l.prototypeTryAgain,
         };
-        expect(find.text(title), findsNWidgets(2));
+        expect(find.text(title), _stateTexts);
         expect(
           tester
               .widget<FilledButton>(find.widgetWithText(FilledButton, action))
@@ -881,7 +885,7 @@ void main() {
         );
         expect(find.text(l.prototypeConnectionFailed), findsNothing);
         expect(find.text(l.prototypeCheckNetwork), findsNothing);
-        expect(find.text(l.prototypeConnected), findsNWidgets(2));
+        expect(find.text(l.prototypeConnected), _stateTexts);
         expect(tester.takeException(), isNull);
       },
     );
