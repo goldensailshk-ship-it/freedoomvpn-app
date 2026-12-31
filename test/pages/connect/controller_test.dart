@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:onexray/core/freedoom/features.dart';
 import 'package:onexray/service/servers/catalog.dart';
 
 import 'package:drift/drift.dart' show Value;
@@ -41,6 +42,10 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
+
+// FreedoomVPN: no permission yet is not a failure — the button stays
+// «Подключение» and asks for it (notes, 31.12.2026).
+const _permissionRetry = freedoomOneXrayExtras ? 'Try again' : 'Connect';
 
 void main() {
   final preferences = InMemorySharedPreferencesAsync.empty();
@@ -1135,7 +1140,7 @@ void main() {
         addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
         await tester.pumpWidget(_testApp(_connectionScreen(controller)));
 
-        await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
+        await tester.tap(find.widgetWithText(FilledButton, _permissionRetry));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
 
@@ -1204,7 +1209,7 @@ void main() {
     addTearDown(coordinator.dispose);
     addTearDown(coordinator.db.close);
     await tester.pumpWidget(_testApp(_connectionScreen(controller)));
-    await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
+    await tester.tap(find.widgetWithText(FilledButton, _permissionRetry));
     await tester.pumpAndSettle();
     expect(requests, 1);
     expect(coordinator.connectCount, 1);
@@ -1237,7 +1242,7 @@ void main() {
     addTearDown(coordinator.dispose);
     addTearDown(coordinator.db.close);
     await tester.pumpWidget(_testApp(_connectionScreen(controller)));
-    await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
+    await tester.tap(find.widgetWithText(FilledButton, _permissionRetry));
     await tester.pumpAndSettle();
     expect(coordinator.connectCount, 0);
     expect(controller.pendingChange, isNull);

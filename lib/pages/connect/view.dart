@@ -374,7 +374,15 @@ class ConnectView extends StatelessWidget {
     final l = AppLocalizations.of(context)!;
     final connected = view.phase == ConnectionPhase.connected;
     final canDisconnect = view.canDisconnect;
-    final failed = view.failed && !connected;
+    // FreedoomVPN: no VPN permission yet is not a failure — before the first
+    // «Подключение» (fresh install, first login) the card stays «Не
+    // подключено»; the button asks Android for the permission (notes,
+    // 31.12.2026).
+    final permissionOnly =
+        !freedoomOneXrayExtras &&
+        view.issue == 'permissionRequired' &&
+        view.phase != ConnectionPhase.failed;
+    final failed = view.failed && !connected && !permissionOnly;
     final presentationPhase = failed ? ConnectionPhase.failed : view.phase;
     final title = switch (presentationPhase) {
       ConnectionPhase.disconnected =>
@@ -519,7 +527,7 @@ class ConnectView extends StatelessWidget {
               ),
             ),
           ),
-        if (view.failed && !failed)
+        if (view.failed && !failed && !permissionOnly)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
